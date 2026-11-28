@@ -15,7 +15,8 @@ cd server && dotnet run
 cd client && npm install && npm start
 ```
 
-`docker compose up -d` starts Postgres, an S3-compatible store (SeaweedFS) and Mailpit. Their credentials are local-only
+`docker compose up -d` starts Postgres, an S3-compatible store (SeaweedFS) and Mailpit, as the `seeds-bank` project
+(containers `seeds-bank-postgres-1`, `seeds-bank-storage-1`, `seeds-bank-mail-1`). Their credentials are local-only
 and live in `docker-compose.yml` and `dev/seaweedfs-s3.json`. Host ports are offset so this stack can run next to
 manageit's:
 
