@@ -22,19 +22,25 @@ public class HomeService : IHomeService
     {
         var mine = _db.Projects.AsNoTracking().Where(p => p.UserId == userId);
 
-        // 1. The rows shown, and the total count.
-        var projects = await mine
+        // 1. The rows shown, with the total count riding along (an uncorrelated
+        // scalar subquery), so it costs no extra round trip.
+        var rows = await mine
             .OrderByDescending(p => p.LastUpdate).ThenByDescending(p => p.StartDate).ThenBy(p => p.ProjectId)
             .Take(MaxProjects)
-            .Select(p => new HomeProjectDto
+            .Select(p => new
             {
-                ProjectId = p.ProjectId,
-                ProjectName = p.ProjectName,
-                PlantType = p.PlantType,
-                UpdatedAt = p.LastUpdate,
+                Total = mine.Count(),
+                Project = new HomeProjectDto
+                {
+                    ProjectId = p.ProjectId,
+                    ProjectName = p.ProjectName,
+                    PlantType = p.PlantType,
+                    UpdatedAt = p.LastUpdate,
+                },
             })
             .ToListAsync();
-        var projectCount = projects.Count < MaxProjects ? projects.Count : await mine.CountAsync();
+        var projects = rows.Select(r => r.Project).ToList();
+        var projectCount = rows.Count == 0 ? 0 : rows[0].Total;
 
         var summary = new HomeSummaryDto { ProjectCount = projectCount, Projects = projects };
         if (projectCount == 0) return summary;
