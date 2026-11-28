@@ -118,6 +118,12 @@ const cleanParams = (params = {}) =>
     Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== "")
   );
 
+// Cross-project summary for the breeder home. Rethrows so the page can show an error and retry.
+export const getHomeSummary = async (userId) => {
+  const response = await api.get(`/home/${encodeURIComponent(userId)}`);
+  return response.data;
+};
+
 export const getProjectOverview = async (userId, projectId) => {
   const response = await api.get(projectPath(userId, projectId));
   return response.data;
