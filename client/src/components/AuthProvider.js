@@ -39,7 +39,9 @@ function readStoredUser() {
             typeof user.token === 'string' && user.token &&
             typeof user.userId === 'string' && user.userId;
         if (valid && !isTokenExpired(user.token)) {
-            return user;
+            // isAdmin only gates the UI (the server's AdminOnly policy decides), but a
+            // tampered non-boolean value must not show admin screens.
+            return {...user, isAdmin: user.isAdmin === true};
         }
     } catch (e) {
         // fall through to clearing

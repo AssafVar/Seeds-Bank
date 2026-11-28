@@ -63,4 +63,25 @@ describe("AuthProvider stored session", () => {
     expect(screen.getByText("ready:signed-out")).toBeInTheDocument();
     expect(localStorage.getItem("activeUser")).toBeNull();
   });
+
+  it.each([
+    ["true", true, "admin"],
+    ["the string \"true\"", "true", "not-admin"],
+    ["1", 1, "not-admin"],
+    ["missing", undefined, "not-admin"],
+  ])("treats a stored isAdmin of %s as admin only when it is exactly true", (_label, isAdmin, expected) => {
+    function AdminProbe() {
+      const { activeUser } = useAuth();
+      // Truthiness, as the nav and guards check it.
+      return <div>{activeUser?.isAdmin ? "admin" : "not-admin"}</div>;
+    }
+    const token = makeToken({ exp: Math.floor(Date.now() / 1000) + 3600 });
+    localStorage.setItem("activeUser", JSON.stringify({ userId: "u1", token, isAdmin }));
+    render(
+      <AuthProvider>
+        <AdminProbe />
+      </AuthProvider>
+    );
+    expect(screen.getByText(expected)).toBeInTheDocument();
+  });
 });

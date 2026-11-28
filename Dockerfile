@@ -5,7 +5,8 @@ WORKDIR /src
 COPY client/package.json client/package-lock.json ./
 RUN npm ci
 COPY client/ ./
-# client/.env sets INLINE_RUNTIME_CHUNK=false, which the CSP's script-src 'self' needs.
+# client/.env sets INLINE_RUNTIME_CHUNK=false (the CSP's script-src 'self' needs it)
+# and GENERATE_SOURCEMAP=false (no .map files in the image).
 RUN npm run build
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS api
