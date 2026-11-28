@@ -1,8 +1,9 @@
 import React from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import Box from "@mui/material/Box";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
+import PageErrorBoundary from "../components/common/PageErrorBoundary";
 import BottomNav from "./BottomNav";
 import Rail from "./Rail";
 import { BOTTOM_NAV_HEIGHT } from "./constants";
@@ -12,6 +13,7 @@ import { BOTTOM_NAV_HEIGHT } from "./constants";
 function AppShell() {
   const theme = useTheme();
   const isPhone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true });
+  const { pathname } = useLocation();
 
   return (
     <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default", color: "text.primary" }}>
@@ -48,7 +50,9 @@ function AppShell() {
           outline: "none",
         }}
       >
-        <Outlet />
+        <PageErrorBoundary resetKey={pathname}>
+          <Outlet />
+        </PageErrorBoundary>
       </Box>
       {isPhone && <BottomNav />}
     </Box>
