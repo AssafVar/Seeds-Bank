@@ -125,6 +125,8 @@ namespace SeedsBank.Server.Migrations
 
                     b.HasIndex("ParentFieldId");
 
+                    b.HasIndex("ProjectId");
+
                     b.ToTable("fields");
                 });
 
@@ -166,6 +168,8 @@ namespace SeedsBank.Server.Migrations
                     b.HasIndex("FieldId");
 
                     b.HasIndex("WorkerId");
+
+                    b.HasIndex("FieldId", "WorkDate");
 
                     b.ToTable("field_work_logs");
                 });
@@ -403,6 +407,8 @@ namespace SeedsBank.Server.Migrations
 
                     b.HasIndex("ProjectId");
 
+                    b.HasIndex("ProjectId", "CreatedAt");
+
                     b.HasIndex("LineId", "Kind", "Generation", "Season", "Year", "FieldId")
                         .IsUnique();
 
@@ -439,6 +445,8 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnName("user_id");
 
                     b.HasKey("ProjectId");
+
+                    b.HasIndex("UserId", "LastUpdate");
 
                     b.ToTable("projects");
                 });
@@ -522,6 +530,8 @@ namespace SeedsBank.Server.Migrations
                     b.HasIndex("MotherPlantId");
 
                     b.HasIndex("PopulationId");
+
+                    b.HasIndex("ProjectId", "CreatedAt");
 
                     b.HasIndex("ProjectId", "Tag")
                         .IsUnique();
