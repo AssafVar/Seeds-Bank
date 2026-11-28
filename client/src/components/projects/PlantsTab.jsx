@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -211,6 +212,24 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
     lines.flatMap((l) => l.populations ?? []).find((pop) => pop.id === plant.populationId)?.name ?? "";
 
   const openAdd = (mode, preset = {}) => setDialog({ type: "add", mode, preset });
+
+  // The home page's "Add plant" links here with ?add=1: open the add dialog
+  // once the project has loaded, then drop only that parameter.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const addHandled = useRef(false);
+  useEffect(() => {
+    if (searchParams.get("add") !== "1" || p.status !== "ready" || addHandled.current) return;
+    addHandled.current = true;
+    setDialog({ type: "add", mode: "add", preset: {} });
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        next.delete("add");
+        return next;
+      },
+      { replace: true }
+    );
+  }, [searchParams, setSearchParams, p.status]);
   // The empty Founders line is not counted as a line.
   const countedLines = lines.filter((l) => !(l.isFounders && l.plantCount === 0)).length;
   const summary = isEmptyProject
