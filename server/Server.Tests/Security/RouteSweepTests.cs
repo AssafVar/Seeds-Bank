@@ -18,6 +18,7 @@ public class RouteSweepTests
     private static readonly Type[] Controllers =
     {
         typeof(ProjectsController), typeof(PlantsController), typeof(LinesController), typeof(PopulationsController),
+        typeof(HomeController),
     };
 
     private static IEnumerable<MethodInfo> Actions(Type controller) =>
@@ -45,6 +46,7 @@ public class RouteSweepTests
             nameof(PlantsController) => new PlantsController(s.Plants, s.Projects),
             nameof(LinesController) => new LinesController(s.Lines, s.Projects),
             nameof(PopulationsController) => new PopulationsController(s.Lines, s.Projects),
+            nameof(HomeController) => new HomeController(s.Home),
             _ => throw new InvalidOperationException(controllerName),
         };
         ControllerTestHelpers.SetUser(controller, callerUserId);

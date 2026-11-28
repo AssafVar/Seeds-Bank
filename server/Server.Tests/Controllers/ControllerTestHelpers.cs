@@ -11,9 +11,11 @@ namespace SeedsBank.Server.Tests.Controllers;
 // request has already been authenticated/authorized.
 public static class ControllerTestHelpers
 {
-    public static void SetUser(ControllerBase controller, string userId)
+    public static void SetUser(ControllerBase controller, string userId, bool isAdmin = false)
     {
-        var identity = new ClaimsIdentity(new[] { new Claim("userId", userId) }, "TestAuth");
+        var claims = new List<Claim> { new("userId", userId) };
+        if (isAdmin) claims.Add(new Claim("isAdmin", "true"));
+        var identity = new ClaimsIdentity(claims, "TestAuth");
         controller.ControllerContext = new ControllerContext
         {
             HttpContext = new DefaultHttpContext { User = new ClaimsPrincipal(identity) },
