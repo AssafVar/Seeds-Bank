@@ -1,6 +1,9 @@
 # Local development services. Credentials here (and in dev/seaweedfs-s3.json) are for local use only.
 # Host ports are offset from manageit's so both stacks can run at once; every port is bound to 127.0.0.1.
 # Start: docker compose up -d     Stop: docker compose down     Wipe data: docker compose down -v
+# A fixed project name, so the containers are seeds-bank-* from any checkout or worktree (not named after the folder).
+name: seeds-bank
+
 services:
   postgres:
     image: postgres:17-alpine
