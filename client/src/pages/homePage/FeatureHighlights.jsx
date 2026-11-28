@@ -17,14 +17,14 @@ const FEATURES = [
     title: "Track your projects",
     description:
       "Log every plant's line, generation, and traits across a breeding project.",
-    to: "/projects",
+    to: "/app/projects",
   },
   {
     icon: CallSplitIcon,
     title: "Select & cross lines",
     description:
       "See which lines have gone stable across generations, then cross two of them to create a new hybrid record.",
-    to: "/projects",
+    to: "/app/projects",
   },
   {
     icon: WbSunnyIcon,

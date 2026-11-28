@@ -22,7 +22,7 @@ jest.mock("../../components/projects/FieldsList.jsx", () => ({ userId, projectId
 ));
 
 const authValue = buildAuthValue({ activeUser: { userId: "u1" } });
-const renderOptions = { authValue, route: "/projects/p1/fields", routePath: "/projects/:projectId/fields" };
+const renderOptions = { authValue, route: "/app/projects/p1/fields", routePath: "/app/projects/:projectId/fields" };
 
 const projectHeaders = { project_name: "Tomatoes", project_id: "p1" };
 
@@ -58,28 +58,16 @@ describe("FieldsPage", () => {
 
     userEvent.click(screen.getByRole("button", { name: "Return to the Project List" }));
 
-    expect(mockNavigate).toHaveBeenCalledWith("/projects");
+    expect(mockNavigate).toHaveBeenCalledWith("/app/projects");
   });
 
-  it("navigates to the Plants tab on the project route when Plants is clicked", async () => {
+  it("links the Plants and Varieties tabs to their section routes", async () => {
     getProjectOverview.mockResolvedValue({ projectHeaders, lines: [] });
 
     renderWithProviders(<FieldsPage />, renderOptions);
     await screen.findByText("project: Tomatoes");
 
-    userEvent.click(screen.getByRole("tab", { name: "Plants" }));
-
-    expect(mockNavigate).toHaveBeenCalledWith("/projects/p1?tab=0");
-  });
-
-  it("navigates to the Varieties tab on the project route when Varieties is clicked", async () => {
-    getProjectOverview.mockResolvedValue({ projectHeaders, lines: [] });
-
-    renderWithProviders(<FieldsPage />, renderOptions);
-    await screen.findByText("project: Tomatoes");
-
-    userEvent.click(screen.getByRole("tab", { name: "Varieties" }));
-
-    expect(mockNavigate).toHaveBeenCalledWith("/projects/p1?tab=2");
+    expect(screen.getByRole("tab", { name: "Plants" })).toHaveAttribute("href", "/app/projects/p1/lines");
+    expect(screen.getByRole("tab", { name: "Varieties" })).toHaveAttribute("href", "/app/projects/p1/varieties");
   });
 });

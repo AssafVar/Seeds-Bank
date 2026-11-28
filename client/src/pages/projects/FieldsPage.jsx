@@ -1,6 +1,6 @@
 import React, { useCallback, useContext, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Container } from "@mui/system";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import Alert from "@mui/material/Alert";
@@ -31,16 +31,10 @@ function FieldsPage() {
     fetchProject();
   }, [fetchProject]);
 
-  const handleTabChange = (value) => {
-    if (value !== 1) {
-      navigate(`/projects/${projectId}?tab=${value}`);
-    }
-  };
-
   return (
-    <Container>
+    <Box>
       {loadFailed ? (
-        <Alert severity="error" sx={{ mt: 3 }} action={<Button color="inherit" onClick={() => navigate("/projects")}>Projects</Button>}>
+        <Alert severity="error" sx={{ mt: 3 }} action={<Button color="inherit" onClick={() => navigate("/app/projects")}>Projects</Button>}>
           You do not have access to this project.
         </Alert>
       ) : !projectHeaders ? (
@@ -50,14 +44,14 @@ function FieldsPage() {
           <Typography variant="h3" style={classes.pageHeadline}>
             project: {projectHeaders.project_name}
           </Typography>
-          <Button onClick={() => navigate("/projects")} sx={{ mt: 1 }}>
+          <Button onClick={() => navigate("/app/projects")} sx={{ mt: 1 }}>
             Return to the Project List
           </Button>
-          <ProjectTabsBar value={1} onChange={handleTabChange} />
+          <ProjectTabsBar projectId={projectId} value="fields" />
           <FieldsList userId={activeUser.userId} projectId={projectId} />
         </>
       )}
-    </Container>
+    </Box>
   );
 }
 
