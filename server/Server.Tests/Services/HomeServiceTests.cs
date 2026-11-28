@@ -10,7 +10,7 @@ public class HomeServiceTests
 {
     private static async Task AddLogAsync(TestServices s, int fieldId, DateTime workDate, double hours = 6)
     {
-        var worker = new Worker { Name = "Secret Worker", HourlyRate = 99, CreatedAt = DateTime.UtcNow };
+        var worker = new Worker { Name = "Secret Worker", HourlyRate = 4321.75, CreatedAt = DateTime.UtcNow };
         s.Db.Workers.Add(worker);
         await s.Db.SaveChangesAsync();
         s.Db.FieldWorkLogs.Add(new FieldWorkLog
@@ -52,7 +52,7 @@ public class HomeServiceTests
         var home = await t.S.Home.GetSummaryAsync(TwoUsers.UserB);
         var json = JsonSerializer.Serialize(home);
 
-        foreach (var secret in new[] { TwoUsers.SecretTag, "Secret field of A", "Roma A", "Empty A", TwoUsers.ProjectA, "Secret Worker", "99" })
+        foreach (var secret in new[] { TwoUsers.SecretTag, "Secret field of A", "Roma A", "Empty A", TwoUsers.ProjectA, "Secret Worker", "4321.75" })
         {
             Assert.DoesNotContain(secret, json);
         }
