@@ -82,7 +82,7 @@ public class HomeService : IHomeService
         var plants = await _db.ProjectItems.AsNoTracking()
             .Where(i => mine.Any(p => p.ProjectId == i.ProjectId)
                 && i.Population.ProjectId == i.ProjectId && i.Population.Line.ProjectId == i.ProjectId)
-            .OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.PlantId)
+            .OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.Tag).ThenByDescending(i => i.PlantId)
             .Take(MaxActivity)
             .Select(i => new HomeActivityDto
             {
@@ -135,6 +135,8 @@ public class HomeService : IHomeService
 
         summary.RecentActivity = plants.Concat(populations).Concat(logs)
             .OrderByDescending(a => a.At)
+            // Plants saved in one batch share a timestamp; list them by tag, newest tag first.
+            .ThenByDescending(a => a.Tag, StringComparer.Ordinal)
             .Take(MaxActivity)
             .ToList();
         return summary;

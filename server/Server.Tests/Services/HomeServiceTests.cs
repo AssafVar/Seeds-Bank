@@ -157,6 +157,28 @@ public class HomeServiceTests
     }
 
     [Fact]
+    public async Task Plants_saved_at_the_same_moment_are_listed_by_tag_newest_first()
+    {
+        var t = await TwoUsers.CreateAsync();
+        var same = new DateTime(2026, 5, 1, 12, 0, 0);
+        var plants = await t.S.Db.ProjectItems.Where(i => i.ProjectId != TwoUsers.ProjectA).ToListAsync();
+        Assert.True(plants.Count >= 2, "the fixture should give B at least two plants");
+        // Tags run opposite to the plant ids, so ordering by id alone gives the wrong order.
+        var byId = plants.OrderBy(i => i.PlantId, StringComparer.Ordinal).ToList();
+        for (var k = 0; k < byId.Count; k++)
+        {
+            byId[k].CreatedAt = same;
+            byId[k].Tag = $"TIE-{byId.Count - k:D2}";
+        }
+        await t.S.Db.SaveChangesAsync();
+
+        var home = await t.S.Home.GetSummaryAsync(TwoUsers.UserB);
+
+        var tags = home.RecentActivity.Where(a => a.Type == "plant").Select(a => a.Tag!).ToList();
+        Assert.Equal(tags.OrderByDescending(x => x, StringComparer.Ordinal).ToList(), tags);
+    }
+
+    [Fact]
     public async Task The_feed_merges_plants_populations_and_logs_by_time()
     {
         var t = await TwoUsers.CreateAsync();

@@ -10,6 +10,11 @@ import GrassIcon from "@mui/icons-material/Grass";
 
 const linesPath = (id) => `/app/projects/${encodeURIComponent(id)}/lines`;
 
+// Responsive on purpose: MenuItem sets minHeight "auto" in an sm media query, which
+// would beat a plain value.
+const menuRowSx = { minHeight: { xs: 44 }, maxWidth: 320 };
+const ellipsisSx = { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 };
+
 export default function QuickActions({ projects = [], projectCount = projects.length, isMobile = false, onNewProject }) {
   const [anchor, setAnchor] = useState(null);
   const latest = projects[0];
@@ -45,13 +50,14 @@ export default function QuickActions({ projects = [], projectCount = projects.le
                 component={RouterLink}
                 to={`${linesPath(p.projectId)}?add=1`}
                 onClick={() => setAnchor(null)}
-                sx={{ minHeight: 44 }}
+                sx={menuRowSx}
+                title={p.projectName}
               >
-                {p.projectName}
+                <Box component="span" sx={ellipsisSx}>{p.projectName}</Box>
               </MenuItem>
             ))}
             {projectCount > projects.length && (
-              <MenuItem component={RouterLink} to="/app/projects" onClick={() => setAnchor(null)} sx={{ minHeight: 44 }}>
+              <MenuItem component={RouterLink} to="/app/projects" onClick={() => setAnchor(null)} sx={menuRowSx}>
                 All projects
               </MenuItem>
             )}
@@ -59,8 +65,15 @@ export default function QuickActions({ projects = [], projectCount = projects.le
         </>
       )}
       {latest && (
-        <Button variant="outlined" startIcon={<FolderOpenOutlinedIcon />} component={RouterLink} to={linesPath(latest.projectId)} sx={btn}>
-          Open {latest.projectName}
+        <Button
+          variant="outlined"
+          startIcon={<FolderOpenOutlinedIcon />}
+          component={RouterLink}
+          to={linesPath(latest.projectId)}
+          title={`Open ${latest.projectName}`}
+          sx={{ ...btn, maxWidth: isMobile ? "100%" : 280, justifyContent: isMobile ? "center" : "flex-start" }}
+        >
+          <Box component="span" sx={ellipsisSx}>Open {latest.projectName}</Box>
         </Button>
       )}
     </Box>

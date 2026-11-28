@@ -5,7 +5,7 @@ import Typography from "@mui/material/Typography";
 import AgricultureOutlinedIcon from "@mui/icons-material/AgricultureOutlined";
 import GrassIcon from "@mui/icons-material/Grass";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
-import { activityRow, relativeTime } from "../../libs/homeFormat";
+import { activityRow, activityTime } from "../../libs/homeFormat";
 import { iconDotSx, panelSx, sectionHeadSx, sectionTitleSx } from "../../styles/appHomeStyle";
 
 const ICONS = { plant: GrassIcon, population: GroupsOutlinedIcon, fieldLog: AgricultureOutlinedIcon };
@@ -57,7 +57,7 @@ export default function RecentActivity({ activity = [], now = new Date() }) {
                     </Typography>
                   </Box>
                   <Typography variant="body2" color="text.secondary">
-                    {relativeTime(a.at, now)}
+                    {activityTime(a, now)}
                   </Typography>
                 </Box>
               </Box>
