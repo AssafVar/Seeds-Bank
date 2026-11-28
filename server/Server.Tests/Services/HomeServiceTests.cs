@@ -207,4 +207,94 @@ public class HomeServiceTests
         Assert.Equal("pAdmin", Assert.Single(home.Projects).ProjectId);
         Assert.Empty(home.RecentActivity);
     }
+
+    // Cross-link states the services never create; seeded straight into the context.
+    private static async Task<(int PopulationId, int LineId)> AFounderPopulationAsync(TwoUsers t) =>
+        await t.S.Db.Populations.Where(p => p.ProjectId == TwoUsers.ProjectA && p.Line.Name == "Roma A")
+            .Select(p => new ValueTuple<int, int>(p.Id, p.LineId)).FirstAsync();
+
+    private static void AssertNothingOfA(HomeSummaryDto home)
+    {
+        var json = JsonSerializer.Serialize(home);
+        foreach (var secret in new[] { TwoUsers.SecretTag, "Secret field of A", "Roma A", "Empty A", TwoUsers.ProjectA })
+        {
+            Assert.DoesNotContain(secret, json);
+        }
+    }
+
+    [Fact]
+    public async Task A_plant_of_B_linked_to_As_population_or_line_does_not_leak_it()
+    {
+        var t = await TwoUsers.CreateAsync();
+        var (aPopulation, _) = await AFounderPopulationAsync(t);
+        var plant = await t.S.Db.ProjectItems.FirstAsync(i => i.ProjectId == TwoUsers.ProjectB);
+        plant.PopulationId = aPopulation;
+        plant.CreatedAt = DateTime.UtcNow.AddDays(1);
+        await t.S.Db.SaveChangesAsync();
+
+        var home = await t.S.Home.GetSummaryAsync(TwoUsers.UserB);
+
+        AssertNothingOfA(home);
+        Assert.Equal(3, home.PlantCount);
+        Assert.Equal(2, home.Projects.Single(p => p.ProjectId == TwoUsers.ProjectB).PlantCount);
+        Assert.DoesNotContain(home.RecentActivity, a => a.Type == "plant" && a.Tag == plant.Tag && a.ProjectId == TwoUsers.ProjectB && a.LineName is not null);
+    }
+
+    [Fact]
+    public async Task A_population_of_B_whose_line_is_As_does_not_leak_the_line()
+    {
+        var t = await TwoUsers.CreateAsync();
+        var (_, aLine) = await AFounderPopulationAsync(t);
+        var population = await t.S.Db.Populations.FirstAsync(p => p.ProjectId == TwoUsers.ProjectB);
+        population.LineId = aLine;
+        population.CreatedAt = DateTime.UtcNow.AddDays(1);
+        await t.S.Db.SaveChangesAsync();
+
+        var home = await t.S.Home.GetSummaryAsync(TwoUsers.UserB);
+
+        AssertNothingOfA(home);
+        Assert.Equal(1, home.Projects.Single(p => p.ProjectId == TwoUsers.ProjectB).PopulationCount);
+        Assert.Equal(3, home.PlantCount);
+    }
+
+    [Fact]
+    public async Task Field_logs_of_B_are_listed_and_a_field_pointing_at_A_adds_nothing()
+    {
+        var t = await TwoUsers.CreateAsync();
+        var secondB = await TwoUsers.AddFieldAsync(t.S, TwoUsers.ProjectB, "Second field of B");
+        await AddLogAsync(t.S, t.BFieldId, DateTime.UtcNow.Date.AddDays(1), hours: 3);
+        await AddLogAsync(t.S, secondB, DateTime.UtcNow.Date.AddDays(2), hours: 4);
+        await AddLogAsync(t.S, t.AFieldId, DateTime.UtcNow.Date.AddDays(3), hours: 5);
+
+        var home = await t.S.Home.GetSummaryAsync(TwoUsers.UserB);
+
+        AssertNothingOfA(home);
+        var logs = home.RecentActivity.Where(a => a.Type == "fieldLog").ToList();
+        Assert.Equal(new[] { "Second field of B", "Field of B" }, logs.Select(l => l.FieldName));
+        Assert.All(logs, l => Assert.Equal(TwoUsers.ProjectB, l.ProjectId));
+        Assert.Equal(3, home.PlantCount);
+    }
+
+    [Fact]
+    public async Task A_plant_from_another_project_on_Bs_founders_line_does_not_flip_the_count()
+    {
+        var t = await TwoUsers.CreateAsync();
+        // pB2's own plant is removed; a plant of A's project is pointed at pB2's founders
+        // population instead. The founders line must still count as empty.
+        var bPlant = await t.S.Db.ProjectItems.SingleAsync(i => i.ProjectId == TwoUsers.ProjectB2);
+        var bPopulationId = bPlant.PopulationId;
+        // Remove B2's own plant so only the cross-linked A plant touches its founders line.
+        t.S.Db.ProjectItems.Remove(bPlant);
+        var aPlant = await t.S.Db.ProjectItems.FirstAsync(i => i.ProjectId == TwoUsers.ProjectA);
+        aPlant.PopulationId = bPopulationId;
+        await t.S.Db.SaveChangesAsync();
+
+        var home = await t.S.Home.GetSummaryAsync(TwoUsers.UserB);
+
+        AssertNothingOfA(home);
+        var pB2 = home.Projects.Single(p => p.ProjectId == TwoUsers.ProjectB2);
+        Assert.Equal(0, pB2.PlantCount);
+        Assert.Equal(0, pB2.LineCount);
+        Assert.Equal(2, home.PlantCount);
+    }
 }

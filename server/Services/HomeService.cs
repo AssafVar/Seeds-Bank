@@ -59,7 +59,7 @@ public class HomeService : IHomeService
         // 3. Lines that count: not the Founders line, or a Founders line that has plants.
         var lineCounts = await _db.Lines.AsNoTracking()
             .Where(l => shownIds.Contains(l.ProjectId))
-            .Where(l => !l.IsFounders || _db.ProjectItems.Any(i => i.Population.LineId == l.Id))
+            .Where(l => !l.IsFounders || _db.ProjectItems.Any(i => i.Population.LineId == l.Id && i.ProjectId == l.ProjectId))
             .GroupBy(l => l.ProjectId)
             .Select(g => new { ProjectId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(c => c.ProjectId, c => c.Count);
@@ -80,7 +80,8 @@ public class HomeService : IHomeService
 
         // 5. Latest plants.
         var plants = await _db.ProjectItems.AsNoTracking()
-            .Where(i => mine.Any(p => p.ProjectId == i.ProjectId))
+            .Where(i => mine.Any(p => p.ProjectId == i.ProjectId)
+                && i.Population.ProjectId == i.ProjectId && i.Population.Line.ProjectId == i.ProjectId)
             .OrderByDescending(i => i.CreatedAt).ThenByDescending(i => i.PlantId)
             .Take(MaxActivity)
             .Select(i => new HomeActivityDto
@@ -98,7 +99,7 @@ public class HomeService : IHomeService
 
         // 6. Latest populations.
         var populations = await _db.Populations.AsNoTracking()
-            .Where(x => mine.Any(p => p.ProjectId == x.ProjectId))
+            .Where(x => mine.Any(p => p.ProjectId == x.ProjectId) && x.Line.ProjectId == x.ProjectId)
             .OrderByDescending(x => x.CreatedAt).ThenByDescending(x => x.Id)
             .Take(MaxActivity)
             .Select(x => new HomeActivityDto
