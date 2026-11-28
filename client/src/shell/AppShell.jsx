@@ -45,8 +45,12 @@ function AppShell() {
           flex: 1,
           minWidth: 0,
           px: { xs: 2, sm: 3 },
-          py: { xs: 2, sm: 3 },
-          pb: isPhone ? `calc(${BOTTOM_NAV_HEIGHT}px + env(safe-area-inset-bottom) + 16px)` : 3,
+          pt: { xs: 2, sm: 3 },
+          // Responsive (not a plain value): MUI emits responsive keys as media-query
+          // rules, which would override a plain pb and let the bottom bar cover content.
+          pb: isPhone
+            ? { xs: `calc(${BOTTOM_NAV_HEIGHT}px + env(safe-area-inset-bottom) + 16px)` }
+            : { xs: 2, sm: 3 },
           outline: "none",
         }}
       >

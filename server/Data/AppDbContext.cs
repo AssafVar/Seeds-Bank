@@ -82,6 +82,15 @@ public class AppDbContext : DbContext
             .HasForeignKey(l => l.WorkerId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        // Home summary (GET /api/home/{userId}): the "my projects, newest
+        // first" list, and the "latest N" feeds per project.
+        modelBuilder.Entity<Project>().HasIndex(p => new { p.UserId, p.LastUpdate });
+        modelBuilder.Entity<Field>().HasIndex(f => f.ProjectId);
+        // The plain FieldId index stays declared: EF would otherwise drop it as
+        // redundant next to the composite, and existing indexes are not dropped.
+        modelBuilder.Entity<FieldWorkLog>().HasIndex(l => l.FieldId);
+        modelBuilder.Entity<FieldWorkLog>().HasIndex(l => new { l.FieldId, l.WorkDate });
+
         ConfigureBreeding(modelBuilder);
     }
 
@@ -117,6 +126,7 @@ public class AppDbContext : DbContext
             e.HasOne(p => p.Line).WithMany(l => l.Populations).HasForeignKey(p => p.LineId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne(p => p.Field).WithMany().HasForeignKey(p => p.FieldId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(p => p.ProjectId);
+            e.HasIndex(p => new { p.ProjectId, p.CreatedAt });
             e.HasIndex(p => new { p.LineId, p.Kind, p.Generation, p.Season, p.Year, p.FieldId }).IsUnique();
             e.HasIndex(p => p.FieldId);
         });
@@ -136,6 +146,7 @@ public class AppDbContext : DbContext
             e.HasOne<ProjectItem>().WithMany().HasForeignKey(i => i.MotherPlantId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<ProjectItem>().WithMany().HasForeignKey(i => i.FatherPlantId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(i => new { i.ProjectId, i.Tag }).IsUnique();
+            e.HasIndex(i => new { i.ProjectId, i.CreatedAt });
             e.HasIndex(i => i.PopulationId);
             e.HasIndex(i => i.MotherPlantId);
             e.HasIndex(i => i.FatherPlantId);

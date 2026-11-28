@@ -29,7 +29,9 @@ public class PostgresIntegrationTests
         using var db = pg.NewContext();
 
         Assert.Empty(db.Database.GetPendingMigrations());
-        Assert.Single(db.Database.GetAppliedMigrations());
+        Assert.Equal(
+            new[] { "20261128151711_InitialPostgres", "20261128194157_AddHomeSummaryIndexes" },
+            db.Database.GetAppliedMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
     }
 
@@ -345,5 +347,65 @@ public class PostgresIntegrationTests
         ok.ProjectItems.Add(new ProjectItem { PlantId = "ok1", ProjectId = projectId, Tag = new string('t', 40), PopulationId = populationId });
         ok.Lines.Add(new Line { ProjectId = projectId, Name = new string('n', 100), Code = "ABCDEF" });
         await ok.SaveChangesAsync();
+    }
+}
+
+// Counts the SQL commands one context sends.
+internal sealed class CommandCounter : Microsoft.EntityFrameworkCore.Diagnostics.DbCommandInterceptor
+{
+    public int Count { get; private set; }
+
+    public override async ValueTask<Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader>> ReaderExecutingAsync(
+        System.Data.Common.DbCommand command,
+        Microsoft.EntityFrameworkCore.Diagnostics.CommandEventData eventData,
+        Microsoft.EntityFrameworkCore.Diagnostics.InterceptionResult<System.Data.Common.DbDataReader> result,
+        CancellationToken cancellationToken = default)
+    {
+        Count++;
+        return await base.ReaderExecutingAsync(command, eventData, result, cancellationToken);
+    }
+}
+
+public class HomeSummaryPostgresTests
+{
+    private static async Task<(int Commands, SeedsBank.Server.DTOs.HomeSummaryDto Home)> SummaryOfAsync(PostgresTestDb pg)
+    {
+        var counter = new CommandCounter();
+        await using var db = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseNpgsql(pg.ConnectionString).AddInterceptors(counter).Options);
+        var home = await new HomeService(db).GetSummaryAsync("u1");
+        return (counter.Count, home);
+    }
+
+    private static async Task AddProjectsAsync(PostgresTestDb pg, int from, int to)
+    {
+        await using var db = pg.NewContext();
+        var s = new TestServices(db);
+        for (var i = from; i < to; i++)
+        {
+            await s.ProjectAsync("u1", $"p{i:00}");
+            await s.FounderAsync($"p{i:00}");
+            db.Fields.Add(new Field { ProjectId = $"p{i:00}", Name = $"F{i}", VerticesJson = "[]", CreatedAt = DateTime.UtcNow });
+        }
+        await db.SaveChangesAsync();
+    }
+
+    [PostgresFact]
+    public async Task The_summary_translates_and_uses_the_same_number_of_commands_for_2_and_30_projects()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+
+        await AddProjectsAsync(pg, 0, 2);
+        var (few, fewHome) = await SummaryOfAsync(pg);
+
+        await AddProjectsAsync(pg, 2, 30);
+        var (many, manyHome) = await SummaryOfAsync(pg);
+
+        Assert.Equal(2, fewHome.ProjectCount);
+        Assert.Equal(30, manyHome.ProjectCount);
+        Assert.Equal(30, manyHome.PlantCount);
+        Assert.Equal(12, manyHome.Projects.Count);
+        Assert.Equal(10, manyHome.RecentActivity.Count);
+        Assert.Equal(few, many);
+        Assert.True(many <= 7, $"The summary sent {many} commands; the plan allows 7.");
     }
 }

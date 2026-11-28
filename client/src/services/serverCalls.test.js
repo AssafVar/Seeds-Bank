@@ -26,6 +26,17 @@ describe("breeding serverCalls", () => {
     expect(mockApi.get).toHaveBeenCalledWith(base);
   });
 
+  it("getHomeSummary encodes the user id and returns data", async () => {
+    await expect(calls.getHomeSummary("u/1")).resolves.toEqual({ ok: true });
+    expect(mockApi.get).toHaveBeenCalledWith("/home/u%2F1");
+  });
+
+  it("getHomeSummary rethrows a failure", async () => {
+    const err = new Error("down");
+    mockApi.get.mockRejectedValue(err);
+    await expect(calls.getHomeSummary("u")).rejects.toBe(err);
+  });
+
   it("getPlants sends filters as params and drops empty values", async () => {
     await calls.getPlants("u/1", "p 1", { lineId: 3, q: "", parentId: undefined, populationId: 4, page: 2, pageSize: 25 });
     expect(mockApi.get).toHaveBeenCalledWith(`${base}/plants`, { params: { lineId: 3, populationId: 4, page: 2, pageSize: 25 } });

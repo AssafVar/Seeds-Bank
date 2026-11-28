@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useLocation } from "react-router-dom";
 import { renderWithProviders, buildAuthValue } from "../../test-utils/renderWithProviders.jsx";
 import { counts, foundersLine, line, page, plant, population } from "../../test-utils/pedigreeFixtures.js";
 import * as api from "../../services/serverCalls.js";
@@ -289,6 +290,34 @@ describe("ProjectItem security (client)", () => {
     spies.forEach((spy) => {
       expect(JSON.stringify(spy.mock.calls)).not.toContain("changed elsewhere");
       spy.mockRestore();
+    });
+  });
+
+  describe("?add=1 from the breeder home", () => {
+    const Where = () => <div data-testid="where">{useLocation().search}</div>;
+    const renderAt = (search) =>
+      renderWithProviders(<><ProjectItem /><Where /></>, { ...renderOptions, route: `/app/projects/p1/lines${search}` });
+
+    it("opens the Add plant dialog once and removes only the add parameter", async () => {
+      load();
+      renderAt("?add=1&line=1&latest=1");
+
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).getByRole("heading", { name: "Add plant" })).toBeInTheDocument();
+      await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("?line=1&latest=1"));
+
+      userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      // changing a filter must not open it again
+      await new Promise((r) => setTimeout(r, 50));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("does not open the dialog without the parameter", async () => {
+      load();
+      renderAt("?line=1");
+      await screen.findByText("project: Tomatoes");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
   });
 });
