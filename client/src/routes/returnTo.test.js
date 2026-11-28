@@ -16,7 +16,7 @@ describe("safeAppPath", () => {
     "/\t/evil.com",
     "https://evil.com",
     "https://evil.com/app",
-    "java" + "script:alert(1)",
+    ["javascript", "alert(1)"].join(":"),
     "/application",
     "/projects/5",
     "/",
