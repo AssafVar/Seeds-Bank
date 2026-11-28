@@ -1,0 +1,58 @@
+import React from "react";
+import { Outlet } from "react-router-dom";
+import Box from "@mui/material/Box";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import { useTheme } from "@mui/material/styles";
+import BottomNav from "./BottomNav";
+import Rail from "./Rail";
+import { BOTTOM_NAV_HEIGHT } from "./constants";
+
+// The signed-in app frame: a rail on tablet/desktop, a bottom bar on phones, and
+// a full-width content area with 24px gutters (16px on phones).
+function AppShell() {
+  const theme = useTheme();
+  const isPhone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true });
+
+  return (
+    <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default", color: "text.primary" }}>
+      <Box
+        component="a"
+        href="#main"
+        sx={{
+          position: "absolute",
+          left: 8,
+          top: -64,
+          zIndex: (t) => t.zIndex.tooltip + 1,
+          bgcolor: "background.paper",
+          color: "text.primary",
+          border: "2px solid var(--color-primary)",
+          borderRadius: 1,
+          px: 2,
+          py: 1,
+          "&:focus": { top: 8 },
+        }}
+      >
+        Skip to main content
+      </Box>
+      {!isPhone && <Rail />}
+      <Box
+        component="main"
+        id="main"
+        tabIndex={-1}
+        sx={{
+          flex: 1,
+          minWidth: 0,
+          px: { xs: 2, sm: 3 },
+          py: { xs: 2, sm: 3 },
+          pb: isPhone ? `calc(${BOTTOM_NAV_HEIGHT}px + env(safe-area-inset-bottom) + 16px)` : 3,
+          outline: "none",
+        }}
+      >
+        <Outlet />
+      </Box>
+      {isPhone && <BottomNav />}
+    </Box>
+  );
+}
+
+export default AppShell;
