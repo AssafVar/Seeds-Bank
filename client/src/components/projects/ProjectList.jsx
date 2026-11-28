@@ -1,5 +1,5 @@
 import { Button, Grid } from "@mui/material";
-import { Box, Container } from "@mui/system";
+import { Box } from "@mui/system";
 import React, { useCallback, useContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import authContext from "../../contexts/AuthContext.js";
@@ -26,7 +26,7 @@ function ProjectList(props) {
   }, [activeUser]);
 
   const handleChangeProject = (projectId) => {
-    navigate(`/projects/${projectId}`);
+    navigate(`/app/projects/${encodeURIComponent(projectId)}/lines`);
   };
 
   const handleModal = () =>{
@@ -39,7 +39,7 @@ function ProjectList(props) {
   },[fetchProjectsList])
 
   return (
-    <Container>
+    <Box>
       <PageHeadline title={"Projects List"}/>
       <Box>
         <Button onClick={() => setIsProjectModal(true)}>
@@ -69,7 +69,7 @@ function ProjectList(props) {
           handleModal={handleModal}
         />
       )}
-    </Container>
+    </Box>
   );
 }
 

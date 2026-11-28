@@ -98,11 +98,24 @@ public class SameOriginHostingTests : IAsyncLifetime
         Assert.DoesNotContain("seeds-bank-app", await response.Content.ReadAsStringAsync());
     }
 
+    [Fact]
+    public async Task UnknownApiRoute_IsNotHtml()
+    {
+        var response = await _client.GetAsync("/api/nope");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.NotEqual("text/html", response.Content.Headers.ContentType?.MediaType);
+        Assert.DoesNotContain("seeds-bank-app", await response.Content.ReadAsStringAsync());
+    }
+
     [Theory]
     [InlineData("/")]
     [InlineData("/projects")]
     [InlineData("/projects/abc/fields")]
     [InlineData("/news")]
+    [InlineData("/app/projects/5/fields")]
+    [InlineData("/app/admin")]
+    [InlineData("/welcome")]
     public async Task NonApiPath_ReturnsIndexHtml(string path)
     {
         var response = await _client.GetAsync(path);

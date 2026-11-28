@@ -63,6 +63,6 @@ describe("ProjectList", () => {
 
     userEvent.click((await screen.findAllByRole("button", { name: "Enter Project" }))[0]);
 
-    expect(mockNavigate).toHaveBeenCalledWith("/projects/p1");
+    expect(mockNavigate).toHaveBeenCalledWith("/app/projects/p1/lines");
   });
 });

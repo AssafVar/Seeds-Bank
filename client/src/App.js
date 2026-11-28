@@ -1,7 +1,6 @@
-import './App.css';
+import React from 'react';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import HomePage from './pages/homePage/HomePage';
-import Navbar from './components/navbar/Navbar';
-import {Routes, Route } from 'react-router-dom';
 import AccountPage from './pages/account/AccountPage';
 import AboutPage from './pages/about/AboutPage';
 import FunctionalitiesPage from './pages/functionalities/FunctionalitiesPage';
@@ -9,29 +8,63 @@ import NewsPage from './pages/news/NewsPage';
 import UserProjectsPage from './pages/projects/UserProjectsPage';
 import ProjectItem from './components/projects/ProjectItem';
 import FieldsPage from './pages/projects/FieldsPage';
-import { Container } from '@mui/system';
-import ProtectedRoute from './contexts/ProtectedRoute';
-import AdminRoute from './contexts/AdminRoute';
 import AdminPage from './pages/admin/AdminPage';
 import ClimatePage from './pages/climate/ClimatePage';
+import AppHomePage from './pages/app/AppHomePage';
+import FieldsIndexPage from './pages/app/FieldsIndexPage';
+import NotFoundPage from './pages/notFound/NotFoundPage';
+import AppShell from './shell/AppShell';
+import PublicLayout from './shell/PublicLayout';
+import { RequireAdmin, RequireAuth, SignedOutOnly } from './routes/guards';
+import LegacyProjectRedirect from './routes/LegacyProjectRedirect';
+import ProjectLayout from './routes/ProjectLayout';
 
 function App() {
   return (
-      <Container>
-        <Navbar/>
-        <Routes>
-          <Route exact path='/' element={<HomePage/>}/>
-          <Route path='/about' element={<AboutPage/>}/>
-          <Route path='/functionality' element={<FunctionalitiesPage/>}/>
-          <Route path='/climate' element={<ClimatePage/>}/>
-          <Route path='/news' element={<NewsPage/>}/>
-          <Route path='/projects' element={<ProtectedRoute><UserProjectsPage/></ProtectedRoute>}/>
-          <Route path='/projects/:projectId' element={<ProtectedRoute><ProjectItem/></ProtectedRoute>}/>
-          <Route path='/projects/:projectId/fields' element={<ProtectedRoute><FieldsPage/></ProtectedRoute>}/>
-          <Route path='/account' element={<ProtectedRoute><AccountPage/></ProtectedRoute>}/>
-          <Route path='/admin' element={<AdminRoute><AdminPage/></AdminRoute>}/>
-        </Routes>
-      </Container>
+    <Routes>
+      {/* Old URLs. Outside RequireAuth on purpose: they only redirect, and the
+          /app target is guarded. Targets are fixed strings. */}
+      <Route path='/projects' element={<Navigate to='/app/projects' replace/>}/>
+      <Route path='/projects/:projectId' element={<LegacyProjectRedirect/>}/>
+      <Route path='/projects/:projectId/fields' element={<LegacyProjectRedirect section='fields'/>}/>
+      <Route path='/account' element={<Navigate to='/app/account' replace/>}/>
+      <Route path='/admin' element={<Navigate to='/app/admin' replace/>}/>
+
+      <Route element={<PublicLayout/>}>
+        <Route element={<SignedOutOnly/>}>
+          <Route index element={<HomePage/>}/>
+        </Route>
+        <Route path='/welcome' element={<HomePage/>}/>
+        <Route path='/about' element={<AboutPage/>}/>
+        <Route path='/functionality' element={<FunctionalitiesPage/>}/>
+        <Route path='/climate' element={<ClimatePage/>}/>
+        <Route path='/news' element={<NewsPage/>}/>
+        <Route path='*' element={<NotFoundPage/>}/>
+      </Route>
+
+      <Route path='/app' element={<RequireAuth/>}>
+        <Route element={<AppShell/>}>
+          <Route index element={<AppHomePage/>}/>
+          <Route path='projects' element={<UserProjectsPage/>}/>
+          <Route path='projects/:projectId' element={<ProjectLayout/>}>
+            <Route index element={<Navigate to='lines' replace/>}/>
+            <Route path='lines' element={<ProjectItem section='lines'/>}/>
+            <Route path='fields' element={<FieldsPage/>}/>
+            <Route path='varieties' element={<ProjectItem section='varieties'/>}/>
+          </Route>
+          <Route path='fields' element={<FieldsIndexPage/>}/>
+          {/* News and Climate are also public at /news and /climate; inside the app
+              they keep the shell so signed-in users don't lose the rail. */}
+          <Route path='news' element={<NewsPage/>}/>
+          <Route path='climate' element={<ClimatePage/>}/>
+          <Route path='account' element={<AccountPage/>}/>
+          <Route element={<RequireAdmin/>}>
+            <Route path='admin' element={<AdminPage/>}/>
+          </Route>
+          <Route path='*' element={<NotFoundPage homeTo='/app' homeLabel='Back to the app'/>}/>
+        </Route>
+      </Route>
+    </Routes>
   );
 }
 

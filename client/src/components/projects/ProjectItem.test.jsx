@@ -26,7 +26,7 @@ jest.mock("./VarietiesSection.jsx", () => ({ userId, projectId }) => (
 ));
 
 const authValue = buildAuthValue({ activeUser: { userId: "u1" } });
-const renderOptions = { authValue, route: "/projects/p1", routePath: "/projects/:projectId" };
+const renderOptions = { authValue, route: "/app/projects/p1/lines", routePath: "/app/projects/:projectId/*" };
 const projectHeaders = { project_name: "Tomatoes", project_id: "p1" };
 
 const founderPreview = {
@@ -83,7 +83,7 @@ describe("ProjectItem", () => {
 
     userEvent.click(screen.getByRole("button", { name: "Return to the Project List" }));
 
-    expect(mockNavigate).toHaveBeenCalledWith("/projects");
+    expect(mockNavigate).toHaveBeenCalledWith("/app/projects");
   });
 
   it("edits a trait inline: sends all four traits plus the version and shows the saved plant", async () => {
@@ -203,25 +203,24 @@ describe("ProjectItem", () => {
     expect(await screen.findByText("project: Tomatoes")).toBeInTheDocument();
   });
 
-  it("navigates to the Fields route and switches to the Varieties tab", async () => {
+  it("links its section tabs to the section routes, with the Plants tab selected", async () => {
     load();
 
     renderWithProviders(<ProjectItem />, renderOptions);
     await screen.findByText("project: Tomatoes");
 
-    userEvent.click(screen.getByRole("tab", { name: "Fields" }));
-    expect(mockNavigate).toHaveBeenCalledWith("/projects/p1/fields");
-
-    userEvent.click(screen.getByRole("tab", { name: "Varieties" }));
-    expect(screen.getByText("Varieties section for u1/p1")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Plants", selected: true })).toHaveAttribute("href", "/app/projects/p1/lines");
+    expect(screen.getByRole("tab", { name: "Fields" })).toHaveAttribute("href", "/app/projects/p1/fields");
+    expect(screen.getByRole("tab", { name: "Varieties" })).toHaveAttribute("href", "/app/projects/p1/varieties");
   });
 
-  it("opens on the Varieties tab when the ?tab=2 search param is set", async () => {
+  it("shows the Varieties section, with its tab selected, when the route says so", async () => {
     load();
 
-    renderWithProviders(<ProjectItem />, { ...renderOptions, route: "/projects/p1?tab=2" });
+    renderWithProviders(<ProjectItem section="varieties" />, { ...renderOptions, route: "/app/projects/p1/varieties" });
 
     expect(await screen.findByText("Varieties section for u1/p1")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Varieties", selected: true })).toBeInTheDocument();
   });
 });
 
@@ -256,7 +255,7 @@ describe("ProjectItem security (client)", () => {
     async (query) => {
       load();
 
-      renderWithProviders(<ProjectItem />, { ...renderOptions, route: `/projects/p1${query}` });
+      renderWithProviders(<ProjectItem />, { ...renderOptions, route: `/app/projects/p1/lines${query}` });
       await screen.findByText("project: Tomatoes");
 
       await waitFor(() => expect(api.getPlantCounts).toHaveBeenCalled());
@@ -270,7 +269,7 @@ describe("ProjectItem security (client)", () => {
   it("passes a valid ?line=1&latest=1 to the server as parameters, not in a path", async () => {
     load();
 
-    renderWithProviders(<ProjectItem />, { ...renderOptions, route: "/projects/p1?line=1&latest=1" });
+    renderWithProviders(<ProjectItem />, { ...renderOptions, route: "/app/projects/p1/lines?line=1&latest=1" });
     await screen.findByText("project: Tomatoes");
 
     await waitFor(() => expect(api.getPlantCounts).toHaveBeenCalledWith("u1", "p1", expect.objectContaining({ lineId: 1, latestOnly: true })));

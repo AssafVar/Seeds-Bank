@@ -3,19 +3,12 @@
 // expect(element).toHaveTextContent(/react/i)
 // learn more: https://github.com/testing-library/jest-dom
 import "@testing-library/jest-dom";
+import { installMatchMedia, resetMatchMedia } from "./test-utils/mockMatchMedia";
 
-// jsdom doesn't implement matchMedia - MUI's useMediaQuery (used for
-// responsive layout, e.g. GettingStarted's stacked-vs-row breakpoint) needs
-// it to exist on window, even though tests don't care about real viewport size.
-if (!window.matchMedia) {
-  window.matchMedia = (query) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: jest.fn(),
-    removeListener: jest.fn(),
-    addEventListener: jest.fn(),
-    removeEventListener: jest.fn(),
-    dispatchEvent: jest.fn(),
-  });
-}
+// jsdom doesn't implement matchMedia. The controllable stub evaluates
+// min/max-width queries against a fake viewport (default 1280px wide, light
+// colour scheme); tests change it with setViewport() / setPrefersDark().
+beforeEach(() => {
+  resetMatchMedia();
+  installMatchMedia();
+});

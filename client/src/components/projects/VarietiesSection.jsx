@@ -21,12 +21,48 @@ function groupByVariety(fields) {
   return Object.values(groups).sort((a, b) => b.totalCapacity - a.totalCapacity);
 }
 
+// The server caps a page at 50 fields, so read every page (bounded, in case of a bad total).
+const PAGE_SIZE = 50;
+const MAX_PAGES = 40;
+
+export async function getAllFields(userId, projectId) {
+  const all = [];
+  for (let page = 1; page <= MAX_PAGES; page++) {
+    const data = await getFields(userId, projectId, page, PAGE_SIZE);
+    if (!data || !Array.isArray(data.items)) return null;
+    all.push(...data.items);
+    if (page >= (data.totalPages || 0) || data.items.length === 0) break;
+  }
+  return all;
+}
+
 function VarietiesSection({ userId, projectId }) {
   const [fields, setFields] = useState(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
-    getFields(userId, projectId).then((data) => data && setFields(data));
+    let cancelled = false;
+    setFields(null);
+    setFailed(false);
+    getAllFields(userId, projectId)
+      .then((all) => {
+        if (cancelled) return;
+        if (all === null) setFailed(true);
+        else setFields(all);
+      })
+      .catch(() => !cancelled && setFailed(true));
+    return () => {
+      cancelled = true;
+    };
   }, [userId, projectId]);
+
+  if (failed) {
+    return (
+      <Typography role="alert" variant="body2" color="error" sx={{ mt: 4 }}>
+        Couldn't load this project's fields. Please try again.
+      </Typography>
+    );
+  }
 
   if (fields === null) {
     return <Spinner />;

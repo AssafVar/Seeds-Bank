@@ -10,9 +10,14 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const isOwnServerRequest = !/^https?:\/\//i.test(config.url);
-  const activeUser = localStorage.activeUser && JSON.parse(localStorage.activeUser);
-  if (isOwnServerRequest && activeUser?.token) {
-    config.headers.Authorization = `Bearer ${activeUser.token}`;
+  let token = null;
+  try {
+    token = JSON.parse(localStorage.getItem("activeUser"))?.token ?? null;
+  } catch (e) {
+    // Corrupt storage: send the request unauthenticated; AuthProvider clears it.
+  }
+  if (isOwnServerRequest && typeof token === "string" && token) {
+    config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
@@ -24,7 +29,9 @@ api.interceptors.response.use(
   (error) => {
     const isAuthEndpoint = AUTH_ENDPOINTS.some((path) => error.config?.url?.endsWith(path));
     if (error.response?.status === 401 && !isAuthEndpoint) {
-      delete localStorage.activeUser;
+      // "/" sends signed-in users to /app, so clear the session first: with no
+      // stored user the landing page shows and there is no redirect loop.
+      localStorage.removeItem("activeUser");
       window.location.href = "/";
     }
     return Promise.reject(error);

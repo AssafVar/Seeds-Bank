@@ -41,7 +41,7 @@ export const classes = {
   },
   tableRowGrid:{
     width: "100%", 
-    backgroundColor: "black"
+    backgroundColor: "var(--color-text-primary)"
   },
   tableCellGrid:{
     padding:"0 5px",

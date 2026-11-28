@@ -24,7 +24,7 @@ export const classes = {
     },
     formButtonDelete:{
         margin: "10px 0 0 10px",
-        color:"#D32F2F",
+        color:"var(--color-error)",
     },
     formText:{
         fontSize: "12px",

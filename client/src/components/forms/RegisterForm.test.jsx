@@ -1,5 +1,6 @@
 import React from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
+import { useLocation } from "react-router-dom";
 import { renderWithProviders, buildAuthValue } from "../../test-utils/renderWithProviders";
 import RegisterForm from "./RegisterForm";
 
@@ -51,5 +52,66 @@ describe("RegisterForm error display", () => {
 
     act(() => jest.advanceTimersByTime(2100));
     expect(screen.queryByText("Wrong username or password!")).not.toBeInTheDocument();
+  });
+});
+
+function Where() {
+  const location = useLocation();
+  return <div data-testid="where">{location.pathname + location.search}</div>;
+}
+
+describe("RegisterForm return-to after login", () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const loginFrom = async (from) => {
+    const onLogin = jest.fn().mockResolvedValue({});
+    renderWithProviders(
+      <>
+        <RegisterForm isSignup={false} setIsSignup={jest.fn()} handleLogin={jest.fn()} />
+        <Where />
+      </>,
+      { authValue: buildAuthValue({ onLogin }), route: { pathname: "/about", state: from === undefined ? undefined : { from } } }
+    );
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "a@b.com" } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "secret1" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    });
+    act(() => jest.advanceTimersByTime(1100));
+    return screen.getByTestId("where").textContent;
+  };
+
+  it("returns to the /app page the guard sent the user from", async () => {
+    expect(await loginFrom({ pathname: "/app/projects/5/fields", search: "?page=2" })).toBe("/app/projects/5/fields?page=2");
+  });
+
+  it("goes to /app when there is nothing to return to", async () => {
+    expect(await loginFrom(undefined)).toBe("/app");
+  });
+
+  it.each(["//evil.com", "/\\evil.com", "https://evil.com", ["javascript", "alert(1)"].join(":"), "/projects/5"])(
+    "ignores the unsafe return-to %s and goes to /app",
+    async (from) => {
+      expect(await loginFrom(from)).toBe("/app");
+    }
+  );
+
+  it("never reads a return-to from the query string", async () => {
+    const onLogin = jest.fn().mockResolvedValue({});
+    renderWithProviders(
+      <>
+        <RegisterForm isSignup={false} setIsSignup={jest.fn()} handleLogin={jest.fn()} />
+        <Where />
+      </>,
+      { authValue: buildAuthValue({ onLogin }), route: "/about?from=/app/admin&returnTo=https://evil.com" }
+    );
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "a@b.com" } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "secret1" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /log in/i }));
+    });
+    act(() => jest.advanceTimersByTime(1100));
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/app$/);
   });
 });
