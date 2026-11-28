@@ -10,8 +10,7 @@ import UserProjectsPage from './pages/projects/UserProjectsPage';
 import ProjectItem from './components/projects/ProjectItem';
 import FieldsPage from './pages/projects/FieldsPage';
 import { Container } from '@mui/system';
-import ProtectedRoute from './contexts/ProtectedRoute';
-import AdminRoute from './contexts/AdminRoute';
+import { RequireAdmin, RequireAuth } from './routes/guards';
 import AdminPage from './pages/admin/AdminPage';
 import ClimatePage from './pages/climate/ClimatePage';
 
@@ -25,11 +24,15 @@ function App() {
           <Route path='/functionality' element={<FunctionalitiesPage/>}/>
           <Route path='/climate' element={<ClimatePage/>}/>
           <Route path='/news' element={<NewsPage/>}/>
-          <Route path='/projects' element={<ProtectedRoute><UserProjectsPage/></ProtectedRoute>}/>
-          <Route path='/projects/:projectId' element={<ProtectedRoute><ProjectItem/></ProtectedRoute>}/>
-          <Route path='/projects/:projectId/fields' element={<ProtectedRoute><FieldsPage/></ProtectedRoute>}/>
-          <Route path='/account' element={<ProtectedRoute><AccountPage/></ProtectedRoute>}/>
-          <Route path='/admin' element={<AdminRoute><AdminPage/></AdminRoute>}/>
+          <Route element={<RequireAuth/>}>
+            <Route path='/projects' element={<UserProjectsPage/>}/>
+            <Route path='/projects/:projectId' element={<ProjectItem/>}/>
+            <Route path='/projects/:projectId/fields' element={<FieldsPage/>}/>
+            <Route path='/account' element={<AccountPage/>}/>
+            <Route element={<RequireAdmin/>}>
+              <Route path='/admin' element={<AdminPage/>}/>
+            </Route>
+          </Route>
         </Routes>
       </Container>
   );

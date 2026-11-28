@@ -1,7 +1,8 @@
 import { Alert, Box, Button, Link as MuiLink, TextField, Typography } from '@mui/material';
 import React, { useEffect, useRef, useState } from 'react';
 import useAuth from '../../hooks/useAuth';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { DEFAULT_APP_PATH, safeAppPath } from '../../routes/returnTo';
 import { extractErrorMessage } from '../../services/serverCalls';
 import { InlineSpinner } from '../common/Spinner.jsx';
 
@@ -21,6 +22,7 @@ function RegisterForm({isSignup, setIsSignup, handleLogin}) {
 
     const {onLogin} = useAuth();
     const navigate = useNavigate();
+    const location = useLocation();
 
     const errorTimer = useRef(null);
 
@@ -69,7 +71,8 @@ function RegisterForm({isSignup, setIsSignup, handleLogin}) {
                 setTimeout(() => {
                     setRegisterMessage("");
                     handleLogin();
-                    navigate('/');
+                    // Only an in-app /app path from router state is honoured; never a query string.
+                    navigate(safeAppPath(location.state?.from) ?? DEFAULT_APP_PATH);
                 }, 1000);
             } else {
                 setRegisterMessage("Account created — log in to continue");
