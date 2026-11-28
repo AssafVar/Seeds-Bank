@@ -29,8 +29,8 @@ describe("BottomNav", () => {
     render();
     userEvent.click(screen.getByRole("button", { name: "More" }));
     const sheet = screen.getByRole("list", { name: "More" });
-    expect(within(sheet).getByRole("link", { name: "News" })).toHaveAttribute("href", "/news");
-    expect(within(sheet).getByRole("link", { name: "Climate" })).toHaveAttribute("href", "/climate");
+    expect(within(sheet).getByRole("link", { name: "News" })).toHaveAttribute("href", "/app/news");
+    expect(within(sheet).getByRole("link", { name: "Climate" })).toHaveAttribute("href", "/app/climate");
     expect(within(sheet).getByRole("link", { name: "Account" })).toHaveAttribute("href", "/app/account");
     expect(within(sheet).getByRole("link", { name: "Home site" })).toHaveAttribute("href", "/welcome");
     expect(within(sheet).getByRole("switch", { name: "Dark mode" })).toBeInTheDocument();

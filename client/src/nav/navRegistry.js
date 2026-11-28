@@ -43,10 +43,10 @@ export const navEntries = [
     match: { path: "/app/crosses", end: false }, surfaces: { rail: true, bottom: false, more: false }, visible: always, built: false },
 
   // These leave the app shell for the public site.
-  { id: "news", label: "News", icon: NewspaperIcon, to: "/news", group: "reference",
-    match: { path: "/news", end: false }, surfaces: { rail: true, bottom: false, more: true }, visible: always, built: true },
-  { id: "climate", label: "Climate", icon: CloudOutlinedIcon, to: "/climate", group: "reference",
-    match: { path: "/climate", end: false }, surfaces: { rail: true, bottom: false, more: true }, visible: always, built: true },
+  { id: "news", label: "News", icon: NewspaperIcon, to: "/app/news", group: "reference",
+    match: { path: "/app/news", end: false }, surfaces: { rail: true, bottom: false, more: true }, visible: always, built: true },
+  { id: "climate", label: "Climate", icon: CloudOutlinedIcon, to: "/app/climate", group: "reference",
+    match: { path: "/app/climate", end: false }, surfaces: { rail: true, bottom: false, more: true }, visible: always, built: true },
 
   { id: "account", label: "Account", icon: PersonOutlineIcon, to: "/app/account", group: "account",
     match: { path: "/app/account", end: false }, surfaces: { rail: false, bottom: false, more: true }, visible: always, built: true },

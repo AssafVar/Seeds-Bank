@@ -54,6 +54,7 @@ describe("navRegistry", () => {
     expect(isEntryActive(byId.home, "/app")).toBe(true);
     expect(isEntryActive(byId.home, "/app/projects")).toBe(false);
     expect(isEntryActive(byId.projects, "/app/projects/5/fields")).toBe(true);
-    expect(isEntryActive(byId.news, "/news")).toBe(true);
+    expect(isEntryActive(byId.news, "/app/news")).toBe(true);
+    expect(isEntryActive(byId.climate, "/app/climate")).toBe(true);
   });
 });

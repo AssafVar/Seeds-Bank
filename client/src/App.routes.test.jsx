@@ -91,6 +91,16 @@ describe("App routes", () => {
       expect(screen.getByText("project-lines-page")).toBeInTheDocument();
     });
 
+    it.each([
+      ["/app/news", "news-page"],
+      ["/app/climate", "climate-page"],
+    ])("serves %s inside the shell for a signed-in user", (route, text) => {
+      renderApp(route, user);
+      expect(screen.getByText(text)).toBeInTheDocument();
+      expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
+      expect(screen.queryByRole("navigation", { name: "Site navigation" })).not.toBeInTheDocument();
+    });
+
     it("serves the varieties section", () => {
       renderApp("/app/projects/5/varieties", user);
       expect(screen.getByText("project-varieties-page")).toBeInTheDocument();

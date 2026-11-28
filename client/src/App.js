@@ -53,6 +53,10 @@ function App() {
             <Route path='varieties' element={<ProjectItem section='varieties'/>}/>
           </Route>
           <Route path='fields' element={<FieldsIndexPage/>}/>
+          {/* News and Climate are also public at /news and /climate; inside the app
+              they keep the shell so signed-in users don't lose the rail. */}
+          <Route path='news' element={<NewsPage/>}/>
+          <Route path='climate' element={<ClimatePage/>}/>
           <Route path='account' element={<AccountPage/>}/>
           <Route element={<RequireAdmin/>}>
             <Route path='admin' element={<AdminPage/>}/>
