@@ -3,17 +3,17 @@ import ReactDOM from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import App from './App';
 import AuthProvider from './components/AuthProvider';
-import ThemeModeProvider from './components/ThemeModeProvider';
+import ColorModeProvider from './components/ColorModeProvider';
 
 const root = ReactDOM.createRoot(document.getElementById('root'));
 root.render(
   <BrowserRouter>
     <React.StrictMode>
-    <ThemeModeProvider>
+    <ColorModeProvider>
       <AuthProvider>
         <App />
       </AuthProvider>
-    </ThemeModeProvider>
+    </ColorModeProvider>
     </React.StrictMode>
   </BrowserRouter>
 );

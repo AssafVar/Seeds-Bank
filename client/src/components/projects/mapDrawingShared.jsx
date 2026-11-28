@@ -91,7 +91,7 @@ export const vertexIcon = L.divIcon({
 export function labelIcon(text) {
   return L.divIcon({
     className: "field-map-segment-label",
-    html: `<div style="position:relative;left:-50%;top:-50%;background:rgba(255,255,255,0.9);border:1px solid var(--color-muted);border-radius:4px;padding:1px 5px;font-size:11px;color:var(--color-text-primary);white-space:nowrap;">${text}</div>`,
+    html: `<div style="position:relative;left:-50%;top:-50%;background:var(--color-paper);border:1px solid var(--color-muted);border-radius:4px;padding:1px 5px;font-size:11px;color:var(--color-text-primary);white-space:nowrap;">${text}</div>`,
     iconSize: [0, 0],
   });
 }

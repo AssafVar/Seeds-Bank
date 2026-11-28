@@ -1,7 +1,7 @@
 import React from "react";
 import { render } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import ThemeModeProvider from "../components/ThemeModeProvider";
+import ColorModeProvider from "../components/ColorModeProvider";
 import authContext from "../contexts/AuthContext";
 
 export const buildAuthValue = (overrides = {}) => ({
@@ -25,11 +25,11 @@ export function renderWithProviders(
   function Wrapper({ children }) {
     return (
       <MemoryRouter initialEntries={[route]}>
-        <ThemeModeProvider>
+        <ColorModeProvider>
           <authContext.Provider value={authValue}>
             {routePath ? <Routes><Route path={routePath} element={children} /></Routes> : children}
           </authContext.Provider>
-        </ThemeModeProvider>
+        </ColorModeProvider>
       </MemoryRouter>
     );
   }
