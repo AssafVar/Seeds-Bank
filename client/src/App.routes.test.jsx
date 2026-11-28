@@ -3,10 +3,15 @@ import { MemoryRouter } from "react-router-dom";
 import App from "./App";
 import authContext from "./contexts/AuthContext";
 import ColorModeProvider from "./components/ColorModeProvider";
+import * as api from "./services/serverCalls";
 import { setViewport } from "./test-utils/mockMatchMedia";
 
 // Pages have their own tests; stub them so this file checks the route table and frames.
-jest.mock("./services/serverCalls", () => ({ extractErrorMessage: () => "error" }));
+jest.mock("./services/serverCalls", () => ({
+  extractErrorMessage: () => "error",
+  getHomeSummary: jest.fn(),
+  getNews: jest.fn(),
+}));
 jest.mock("./pages/homePage/HomePage", () => () => <div>landing-page</div>);
 jest.mock("./pages/about/AboutPage", () => () => <div>about-page</div>);
 jest.mock("./pages/functionalities/FunctionalitiesPage", () => () => <div>functionality-page</div>);
@@ -33,7 +38,11 @@ function renderApp(route, activeUser = null) {
 }
 
 describe("App routes", () => {
-  beforeEach(() => localStorage.clear());
+  beforeEach(() => {
+    localStorage.clear();
+    api.getHomeSummary.mockResolvedValue({ projectCount: 0, plantCount: 0, projects: [], recentActivity: [] });
+    api.getNews.mockResolvedValue([]);
+  });
 
   describe("public site", () => {
     it("shows the landing page to a signed-out visitor at /", () => {
@@ -43,10 +52,10 @@ describe("App routes", () => {
       expect(screen.getByRole("button", { name: "Sign up" })).toBeInTheDocument();
     });
 
-    it("sends a signed-in user from / to the app home", () => {
+    it("sends a signed-in user from / to the app home", async () => {
       renderApp("/", user);
       expect(screen.queryByText("landing-page")).not.toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: "Welcome Casey" })).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "Welcome, Casey" })).toBeInTheDocument();
       expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
     });
 
@@ -125,10 +134,16 @@ describe("App routes", () => {
       expect(screen.getByRole("dialog")).toBeInTheDocument();
     });
 
-    it("keeps a non-admin out of /app/admin", () => {
+    it("shows the real home (summary call, no placeholder) at /app", async () => {
+      renderApp("/app", user);
+      expect(await screen.findByRole("heading", { name: "Welcome, Casey" })).toBeInTheDocument();
+      expect(api.getHomeSummary).toHaveBeenCalledWith("u1");
+    });
+
+    it("keeps a non-admin out of /app/admin", async () => {
       renderApp("/app/admin", user);
       expect(screen.queryByText("admin-page")).not.toBeInTheDocument();
-      expect(screen.getByRole("heading", { name: "Welcome Casey" })).toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "Welcome, Casey" })).toBeInTheDocument();
     });
 
     it("lets an admin into /app/admin and shows the Admin item", () => {
