@@ -1,74 +1,47 @@
-import { Button, Grid } from "@mui/material";
-import { Box } from "@mui/system";
-import React, { useCallback, useContext, useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import authContext from "../../contexts/AuthContext.js";
+import React, { useCallback, useEffect, useState } from "react";
+import Box from "@mui/material/Box";
+import { useTheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
+import useAuth from "../../hooks/useAuth.js";
 import { getUserProjectsList } from "../../services/serverCalls.js";
-import { classes } from "../../styles/projectsStyle.js";
-import PageHeadline from "../headline/PageHeadline.jsx";
 import ProjectModal from "../modals/ProjectModal.jsx";
-import ProjectCard from "./ProjectCard.jsx";
-import Spinner from "../common/Spinner.jsx";
+import ProjectsTable, { ProjectsEmpty, ProjectsError, ProjectsSkeleton } from "./ProjectsTable.jsx";
 
-function ProjectList(props) {
+// Loads the user's projects and shows them as a table (phone: a list).
+// `newProjectOpen` / `onNewProjectClose` let the page header open the dialog.
+function ProjectList({ newProjectOpen, onNewProjectClose, onNewProject }) {
+  const { activeUser } = useAuth();
+  const theme = useTheme();
+  const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const userId = activeUser?.userId;
+  const [status, setStatus] = useState("loading");
+  const [projects, setProjects] = useState([]);
 
-  const {activeUser} = useContext(authContext);
-  const navigate = useNavigate();
-  const [isProjectModal, setIsProjectModal] = useState(false);
-  const [projectsList, setProjectsList] = useState([]);
-  const [isLoadingProjects, setIsLoadingProjects] = useState(true);
+  const load = useCallback(async () => {
+    setStatus("loading");
+    try {
+      const data = await getUserProjectsList(userId);
+      setProjects(Array.isArray(data) ? data : []);
+      setStatus("ready");
+    } catch {
+      setStatus("error");
+    }
+  }, [userId]);
 
-  const fetchProjectsList = useCallback(async() => {
-    setIsLoadingProjects(true);
-    const response = await getUserProjectsList(activeUser.userId);
-    setProjectsList(response.data);
-    setIsLoadingProjects(false);
-  }, [activeUser]);
+  useEffect(() => {
+    load();
+  }, [load]);
 
-  const handleChangeProject = (projectId) => {
-    navigate(`/app/projects/${encodeURIComponent(projectId)}/lines`);
-  };
-
-  const handleModal = () =>{
-    setIsProjectModal(false);
-    fetchProjectsList();
-  };
-
-  useEffect(()=>{
-    fetchProjectsList();
-  },[fetchProjectsList])
+  let content;
+  if (status === "loading") content = <ProjectsSkeleton />;
+  else if (status === "error") content = <ProjectsError onRetry={load} />;
+  else if (projects.length === 0) content = <ProjectsEmpty onNewProject={onNewProject} />;
+  else content = <ProjectsTable projects={projects} isMobile={isMobile} />;
 
   return (
     <Box>
-      <PageHeadline title={"Projects List"}/>
-      <Box>
-        <Button onClick={() => setIsProjectModal(true)}>
-          Create New Project
-        </Button>
-      </Box>
-      {isLoadingProjects ? (
-        <Spinner />
-      ) : (
-        <Grid container spacing={8} style={classes.mainGrid}>
-          {projectsList.map((project) => (
-            <Grid
-              item
-              md={3.5}
-              xs={12}
-              key={project.project_id}
-              style={classes.projectListItem}
-            >
-              <ProjectCard project={project}  handleChangeProject={handleChangeProject}/>
-            </Grid>
-          ))}
-        </Grid>
-      )}
-      {isProjectModal && (
-        <ProjectModal
-          isOpenModal={isProjectModal}
-          handleModal={handleModal}
-        />
-      )}
+      {content}
+      {newProjectOpen && <ProjectModal isOpenModal handleModal={onNewProjectClose} onCreated={load} />}
     </Box>
   );
 }

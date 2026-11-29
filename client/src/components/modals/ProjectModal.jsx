@@ -1,26 +1,14 @@
 import React from "react";
-import Modal from "@mui/material/Modal";
-import { Box, Typography } from "@mui/material";
-import { style } from "./modalStyle.js";
+import FormDialog from "../projects/FormDialog.jsx";
 import NewprojectForm from "../forms/NewprojectForm.jsx";
 
-function ProjectModal({ isOpenModal, handleModal }) {
+// The New project dialog. `handleModal` is called on every close (cancel, Esc,
+// close button, success); `onCreated` only after a project was saved.
+function ProjectModal({ isOpenModal, handleModal, onCreated }) {
   return (
-    <Modal
-      open={isOpenModal}
-      onClose={handleModal}
-      aria-labelledby="modal-modal-title"
-      aria-describedby="modal-modal-description"
-    >
-      <Box sx={style}>
-        <Typography id="modal-modal-title" variant="h4" component="h2">
-          Create New Project
-        </Typography>
-        <Typography id="modal-modal" variant="h6" component="h2">
-          <NewprojectForm handleModal={handleModal}/>
-        </Typography>
-      </Box>
-    </Modal>
+    <FormDialog open={isOpenModal} title="New project" titleId="new-project-title" onClose={handleModal} maxWidth="xs">
+      <NewprojectForm onClose={handleModal} onCreated={onCreated} />
+    </FormDialog>
   );
 }
 

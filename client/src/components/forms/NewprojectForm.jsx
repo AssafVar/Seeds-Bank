@@ -1,60 +1,83 @@
-import { Button, Grid, TextField } from "@mui/material";
-import { Container } from "@mui/system";
-import React, { useContext, useState } from "react";
-import authContext from "../../contexts/AuthContext.js";
-import { createNewProject } from "../../services/serverCalls.js";
-import { classes } from "../../styles/projectsStyle.js";
+import React, { useState } from "react";
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import DialogActions from "@mui/material/DialogActions";
+import DialogContent from "@mui/material/DialogContent";
+import TextField from "@mui/material/TextField";
+import useAuth from "../../hooks/useAuth.js";
+import { createNewProject, extractErrorMessage } from "../../services/serverCalls.js";
 import { InlineSpinner } from "../common/Spinner.jsx";
 
-function NewprojectForm({handleModal}) {
-
+// The body of the New project dialog. Stays open with an inline error when the
+// server refuses; calls onCreated and then onClose only after a successful save.
+function NewprojectForm({ onClose, onCreated }) {
+  const { activeUser } = useAuth();
   const [projectName, setProjectName] = useState("");
   const [plantType, setPlantType] = useState("");
-  const [isCreating, setIsCreating] = useState(false);
-  const {activeUser} = useContext(authContext);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  const handleNewProject = async() => {
-    setIsCreating(true);
-    await createNewProject(activeUser.userId, projectName, plantType);
-    setIsCreating(false);
-    handleModal();
+  const canSubmit = projectName.trim() !== "" && plantType.trim() !== "";
+
+  const submit = async (event) => {
+    event.preventDefault();
+    if (saving || !canSubmit) return;
+    setSaving(true);
+    setError("");
+    try {
+      await createNewProject(activeUser.userId, projectName.trim(), plantType.trim());
+    } catch (err) {
+      setError(extractErrorMessage(err, "Could not create the project. Nothing was changed."));
+      setSaving(false);
+      return;
+    }
+    onCreated?.();
+    onClose();
   };
 
   return (
-    <Container>
-      <Grid container spacing={8} style={classes.newProjectModalMainGrid}>
-        <Grid item xs={10}>
+    <Box component="form" onSubmit={submit} noValidate sx={{ display: "contents" }}>
+      <DialogContent>
+        {error && (
+          <Alert severity="error" role="alert" sx={{ mb: 2 }}>
+            {error}
+          </Alert>
+        )}
+        <Box sx={{ display: "grid", gap: 2, pt: 1 }}>
           <TextField
             id="projectName"
-            label="Project Name"
-            variant="standard"
+            label="Project name"
             required
+            autoFocus
+            fullWidth
+            autoComplete="off"
             value={projectName}
-            autoComplete="projectName"
+            disabled={saving}
             onChange={(e) => setProjectName(e.target.value)}
           />
-          <br />
           <TextField
             id="plantType"
-            label="Plant Type"
-            variant="standard"
+            label="Plant type"
             required
+            fullWidth
+            autoComplete="off"
+            placeholder="Tomato"
             value={plantType}
-            autoComplete="plantType"
+            disabled={saving}
             onChange={(e) => setPlantType(e.target.value)}
           />
-        </Grid>
-        <Grid item xs={2} style={classes.newProjectModalButtonGrid}>
-          <Button
-            style={classes.newProjectModalApplyButton}
-            onClick={handleNewProject}
-            disabled={isCreating}
-          >
-            {isCreating ? <InlineSpinner size={20} /> : "Create"}
-          </Button>
-        </Grid>
-      </Grid>
-    </Container>
+        </Box>
+      </DialogContent>
+      <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
+        <Button onClick={onClose} disabled={saving} sx={{ minHeight: 44 }}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="contained" disabled={saving || !canSubmit} sx={{ minHeight: 44 }}>
+          {saving ? <InlineSpinner size={20} /> : "Create project"}
+        </Button>
+      </DialogActions>
+    </Box>
   );
 }
 

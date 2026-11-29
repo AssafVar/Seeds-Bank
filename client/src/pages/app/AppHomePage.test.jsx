@@ -138,7 +138,7 @@ describe("AppHomePage", () => {
     api.getHomeSummary.mockResolvedValue(empty());
     renderHome();
     userEvent.click(await screen.findByRole("button", { name: "New project" }));
-    expect(await screen.findByRole("heading", { name: "Create New Project" })).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "New project" })).toBeInTheDocument();
     api.getHomeSummary.mockResolvedValue(summary());
     userEvent.keyboard("{esc}");
     await waitFor(() => expect(api.getHomeSummary).toHaveBeenCalledTimes(2));
