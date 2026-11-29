@@ -9,7 +9,6 @@ import {
   deleteProjectPlant,
   getPlantCounts,
   getPlants,
-  getProjectOverview,
   renameLine as apiRenameLine,
   setLineStable,
   updatePlantParents,
@@ -37,24 +36,15 @@ const toCounts = (data) => ({
   byPopulation: Object.fromEntries((data?.populations ?? []).map((p) => [p.populationId, p.count])),
 });
 
-// Maps a failed overview load to a state that never echoes the response body.
-const toLoadError = (err) => {
-  const status = err?.response?.status;
-  if (status === 403 || status === 404) return { kind: "no-access", status };
-  return { kind: "failed", status: status ?? null };
-};
-
 const replaceLine = (lines, line) =>
   lines.some((l) => l.id === line.id) ? lines.map((l) => (l.id === line.id ? line : l)) : [...lines, line];
 
-export default function useProjectPedigree({ userId, projectId, pageSize = 25 }) {
+// `overview` is the project's shared overview ({ headers, lines, setLines, reload }
+// from useProjectOverview); this hook owns everything about the plants.
+export default function useProjectPedigree({ userId, projectId, pageSize = 25, overview }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { lineId, latestOnly } = parseFilterParams(searchParams);
 
-  const [headers, setHeaders] = useState(null);
-  const [lines, setLines] = useState([]);
-  const [status, setStatus] = useState("loading"); // loading | ready | error
-  const [loadError, setLoadError] = useState(null);
   const [q, setQState] = useState("");
   const [counts, setCounts] = useState(EMPTY_COUNTS);
   const [expandedLineIds, setExpandedLineIds] = useState(() => new Set());
@@ -62,11 +52,12 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
   const [plantsByPopulation, setPlantsByPopulation] = useState({});
   const [drafts, setDrafts] = useState({});
   const [undoQueue, setUndoQueue] = useState([]);
-  const [reloadKey, setReloadKey] = useState(0);
 
   // Refs hold the latest values for async callbacks (no stale closures).
   const live = useRef({});
-  live.current = { userId, projectId, pageSize, q, lineId, latestOnly, expandedPopulationIds, plantsByPopulation };
+  live.current = { userId, projectId, pageSize, q, lineId, latestOnly, expandedPopulationIds, plantsByPopulation, overview };
+  const { headers, lines } = overview;
+  const applyLines = useCallback((update) => live.current.overview.setLines(update), []);
   const plantTokens = useRef({});
   const countsToken = useRef(0);
 
@@ -107,13 +98,7 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
     [loadPlants]
   );
 
-  const reloadOverview = useCallback(async () => {
-    const { userId: u, projectId: p } = live.current;
-    const data = await getProjectOverview(u, p);
-    setHeaders(data.projectHeaders ?? null);
-    setLines(data.lines ?? []);
-    return data;
-  }, []);
+  const reloadOverview = useCallback(() => live.current.overview.reload(), []);
 
   const reloadCounts = useCallback(async () => {
     const { userId: u, projectId: p, q: query, lineId: line, latestOnly: latest } = live.current;
@@ -133,31 +118,13 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
     await Promise.all([reloadOverview().catch(() => null), reloadCounts()]);
   }, [reloadOverview, reloadCounts]);
 
-  // Initial load, and again when the project changes.
+  // Plant-level state belongs to one project: start clean when it changes.
   useEffect(() => {
-    let cancelled = false;
-    setStatus("loading");
-    setLoadError(null);
     setPlantsByPopulation({});
     setExpandedPopulationIds(new Set());
     setExpandedLineIds(new Set());
     plantTokens.current = {};
-    getProjectOverview(userId, projectId)
-      .then((data) => {
-        if (cancelled) return;
-        setHeaders(data.projectHeaders ?? null);
-        setLines(data.lines ?? []);
-        setStatus("ready");
-      })
-      .catch((err) => {
-        if (cancelled) return;
-        setLoadError(toLoadError(err));
-        setStatus("error");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [userId, projectId, reloadKey]);
+  }, [userId, projectId]);
 
   // A new page size (phone vs desktop, or the rows-per-page menu) reloads the open populations.
   const lastPageSize = useRef(pageSize);
@@ -170,7 +137,6 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
   // Counts follow filters and (debounced) search. Loaded pages follow them too.
   const firstFilterRun = useRef(true);
   useEffect(() => {
-    if (status !== "ready") return undefined;
     const immediate = firstFilterRun.current;
     firstFilterRun.current = false;
     const timer = setTimeout(
@@ -188,7 +154,7 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
       immediate ? 0 : live.current.q ? SEARCH_DEBOUNCE_MS : 0
     );
     return () => clearTimeout(timer);
-  }, [status, q, lineId, latestOnly, reloadCounts, reloadExpanded, loadPlants]);
+  }, [projectId, q, lineId, latestOnly, reloadCounts, reloadExpanded, loadPlants]);
 
   const setSearchText = useCallback((value) => setQState(String(value ?? "").slice(0, 100)), []);
 
@@ -238,7 +204,6 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
     setExpandedPopulationIds(new Set());
     live.current.expandedPopulationIds = new Set();
   }, []);
-  const retry = useCallback(() => setReloadKey((k) => k + 1), []);
 
   const expandPopulation = useCallback(
     (id) => {
@@ -295,7 +260,7 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
       const { userId: u, projectId: p } = live.current;
       const result = await apiCreatePlants(u, p, body);
       const created = result.plants ?? [];
-      if (result.line) setLines((prev) => replaceLine(prev, result.line));
+      if (result.line) applyLines((prev) => replaceLine(prev, result.line));
       const touched = [...new Set(created.map((pl) => pl.populationId))];
       await refreshAfterChange();
       touched.forEach((id) => {
@@ -314,7 +279,7 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
       }
       return result;
     },
-    [loadPlants, pushUndo, refreshAfterChange]
+    [applyLines, loadPlants, pushUndo, refreshAfterChange]
   );
 
   const updateTraits = useCallback(
@@ -347,7 +312,7 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
       try {
         const result = await updatePlantParents(u, p, plantId, body);
         const { plant } = result;
-        if (result.line) setLines((prev) => replaceLine(prev, result.line));
+        if (result.line) applyLines((prev) => replaceLine(prev, result.line));
         await refreshAfterChange();
         [oldPopulationId, plant.populationId].forEach((id) => {
           if (id !== undefined && id !== null && live.current.expandedPopulationIds.has(id)) loadPlants(id);
@@ -378,7 +343,7 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
         throw err;
       }
     },
-    [loadPlants, pushUndo, refreshAfterChange, reloadExpanded]
+    [applyLines, loadPlants, pushUndo, refreshAfterChange, reloadExpanded]
   );
 
   const deletePlant = useCallback(
@@ -396,7 +361,7 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
     async (body) => {
       const { userId: u, projectId: p } = live.current;
       const line = await apiCreateLine(u, p, body);
-      setLines((prev) => replaceLine(prev, line));
+      applyLines((prev) => replaceLine(prev, line));
       reloadOverview().catch(() => null);
       pushUndo(`Created ${line.name}.`, async () => {
         await apiDeleteLine(u, p, line.id);
@@ -404,35 +369,35 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
       });
       return line;
     },
-    [reloadOverview, pushUndo, refreshAfterChange]
+    [applyLines, reloadOverview, pushUndo, refreshAfterChange]
   );
 
   const renameLine = useCallback(
     async (lineIdToRename, body) => {
       const { userId: u, projectId: p } = live.current;
       const result = await apiRenameLine(u, p, lineIdToRename, body);
-      setLines((prev) => replaceLine(replaceLine(prev, result.oldLine), result.newLine));
+      applyLines((prev) => replaceLine(replaceLine(prev, result.oldLine), result.newLine));
       pushUndo(`Created ${result.newLine.name} from ${result.oldLine.name}.`, async () => {
         await apiDeleteLine(u, p, result.newLine.id);
         await refreshAfterChange();
       });
       return result;
     },
-    [pushUndo, refreshAfterChange]
+    [applyLines, pushUndo, refreshAfterChange]
   );
 
   const markStable = useCallback(
     async (lineIdToMark, isStable) => {
       const { userId: u, projectId: p } = live.current;
       const line = await setLineStable(u, p, lineIdToMark, isStable);
-      setLines((prev) => replaceLine(prev, line));
+      applyLines((prev) => replaceLine(prev, line));
       pushUndo(isStable ? `${line.name} marked stable.` : `${line.name} marked not stable.`, async () => {
         const reverted = await setLineStable(u, p, lineIdToMark, !isStable);
-        setLines((prev) => replaceLine(prev, reverted));
+        applyLines((prev) => replaceLine(prev, reverted));
       });
       return line;
     },
-    [pushUndo]
+    [applyLines, pushUndo]
   );
 
   const createPopulation = useCallback(
@@ -464,8 +429,6 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
   return {
     headers,
     lines,
-    status,
-    loadError,
     filters,
     counts,
     expandedLineIds,
@@ -485,7 +448,6 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25 })
     setDraft,
     clearDraft,
     reload: reloadOverview,
-    retry,
     expandAll,
     collapseAll,
     dismissUndo,
