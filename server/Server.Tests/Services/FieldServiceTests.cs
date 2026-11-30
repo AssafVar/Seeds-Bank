@@ -696,4 +696,54 @@ public class FieldServiceTests
         Assert.False(Valid(new UpdateFieldPropertiesRequest { Name = "A", Notes = new string('t', 2001) }));
         Assert.True(Valid(new UpdateFieldPropertiesRequest { Name = "A", Notes = new string('t', 2000) }));
     }
+
+    [Fact]
+    public async Task GetDetailAsync_returns_a_container_with_its_sub_fields_and_the_project_name()
+    {
+        using var db = TestDbContextFactory.Create();
+        db.Projects.Add(new SeedsBank.Server.Models.Project { ProjectId = "p1", ProjectName = "Tomatoes", UserId = "u1", PlantType = "Vegetable" });
+        await db.SaveChangesAsync();
+        var service = new FieldService(db);
+        var parent = await service.CreateAsync("p1", new FieldRequest { Name = "Big", GeoVertices = LargeFieldBoundary() });
+        var child = await service.CreateAsync("p1", new FieldRequest
+        {
+            Name = "Row A", ParentFieldId = parent.Id, GeoVertices = SubFieldBoundaryInsideLargeField(), PlantSpacing = 2, RowSpacing = 2,
+        });
+        await service.CreateAsync("p1", MakeRectangleRequest("Other top-level"));
+
+        var detail = await service.GetDetailAsync("p1", parent.Id);
+
+        Assert.Equal("Tomatoes", detail!.ProjectName);
+        Assert.Equal(parent.Id, detail.Field.Id);
+        Assert.NotNull(detail.Field.Vertices);
+        Assert.Equal(child.Id, Assert.Single(detail.SubFields).Id);
+    }
+
+    [Fact]
+    public async Task GetDetailAsync_for_a_sub_field_has_no_sub_fields()
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+        var parent = await service.CreateAsync("p1", new FieldRequest { Name = "Big", GeoVertices = LargeFieldBoundary() });
+        var child = await service.CreateAsync("p1", new FieldRequest
+        {
+            Name = "Row A", ParentFieldId = parent.Id, GeoVertices = SubFieldBoundaryInsideLargeField(), PlantSpacing = 2, RowSpacing = 2,
+        });
+
+        var detail = await service.GetDetailAsync("p1", child.Id);
+
+        Assert.Equal(parent.Id, detail!.Field.ParentFieldId);
+        Assert.Empty(detail.SubFields);
+    }
+
+    [Fact]
+    public async Task GetDetailAsync_returns_null_for_a_missing_field_and_for_a_field_of_another_project()
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+        var field = await service.CreateAsync("p1", MakeRectangleRequest());
+
+        Assert.Null(await service.GetDetailAsync("p1", 999));
+        Assert.Null(await service.GetDetailAsync("p2", field.Id));
+    }
 }

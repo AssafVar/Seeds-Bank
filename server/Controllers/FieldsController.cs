@@ -29,6 +29,15 @@ public class FieldsController : OwnedResourceControllerBase
         return Ok(fields);
     }
 
+    [HttpGet("{fieldId}")]
+    public async Task<IActionResult> GetField(string userId, string projectId, int fieldId)
+    {
+        if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
+
+        var detail = await _fieldService.GetDetailAsync(projectId, fieldId);
+        return detail is null ? NotFound() : Ok(detail);
+    }
+
     [HttpPost]
     public async Task<IActionResult> CreateField(string userId, string projectId, FieldRequest request)
     {

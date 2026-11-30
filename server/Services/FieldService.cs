@@ -65,6 +65,37 @@ public class FieldService : IFieldService
         };
     }
 
+    // One field of the project with its direct sub-fields. A field of another
+    // project (or none) is null: the caller answers both with the same 404.
+    public async Task<FieldDetailDto?> GetDetailAsync(string projectId, int fieldId)
+    {
+        var field = await _db.Fields.AsNoTracking()
+            .FirstOrDefaultAsync(f => f.Id == fieldId && f.ProjectId == projectId);
+        if (field is null)
+        {
+            return null;
+        }
+
+        var projectName = await _db.Projects.AsNoTracking()
+            .Where(p => p.ProjectId == projectId)
+            .Select(p => p.ProjectName)
+            .FirstOrDefaultAsync() ?? string.Empty;
+
+        // Sub-fields are scoped by their own ProjectId too, so a child whose
+        // ParentFieldId points here from another project never rides along.
+        var subFields = await _db.Fields.AsNoTracking()
+            .Where(f => f.ProjectId == projectId && f.ParentFieldId == fieldId)
+            .OrderBy(f => f.CreatedAt).ThenBy(f => f.Id)
+            .ToListAsync();
+
+        return new FieldDetailDto
+        {
+            ProjectName = projectName,
+            Field = ToDto(field),
+            SubFields = subFields.Select(ToDto).ToList(),
+        };
+    }
+
     public async Task<FieldDto> CreateAsync(string projectId, FieldRequest request)
     {
         EnsureMaxLength(request.Name, MaxNameLength, "Name");

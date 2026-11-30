@@ -96,4 +96,61 @@ public class FieldNotebookSecurityTests
         Assert.IsType<BadRequestObjectResult>(result);
         Assert.Empty(await t.S.Db.FieldWorkLogs.ToListAsync());
     }
+
+    [Fact]
+    public async Task GetField_for_another_users_field_is_the_same_404_as_a_missing_field_and_leaks_nothing()
+    {
+        var t = await TwoUsers.CreateAsync();
+        var controller = As(t, TwoUsers.UserB);
+
+        // Own project with A's field id, A's project, and a field that does not exist.
+        var crafted = await controller.GetField(TwoUsers.UserB, TwoUsers.ProjectB, t.AFieldId);
+        var foreignProject = await controller.GetField(TwoUsers.UserB, TwoUsers.ProjectA, t.AFieldId);
+        var missing = await controller.GetField(TwoUsers.UserB, TwoUsers.ProjectB, 99999);
+        var missingProject = await controller.GetField(TwoUsers.UserB, "no-such-project", t.AFieldId);
+
+        foreach (var result in new[] { crafted, foreignProject, missing, missingProject })
+        {
+            Assert.IsType<NotFoundResult>(result);
+        }
+    }
+
+    [Fact]
+    public async Task GetField_with_another_users_id_in_the_route_returns_403_even_for_an_admin()
+    {
+        var t = await TwoUsers.CreateAsync();
+        var controller = As(t, "admin-1");
+        controller.ControllerContext.HttpContext.User.AddIdentity(
+            new System.Security.Claims.ClaimsIdentity(new[] { new System.Security.Claims.Claim("isAdmin", "true") }));
+
+        Assert.IsType<ForbidResult>(await As(t, TwoUsers.UserB).GetField(TwoUsers.UserA, TwoUsers.ProjectA, t.AFieldId));
+        Assert.IsType<ForbidResult>(await controller.GetField(TwoUsers.UserA, TwoUsers.ProjectA, t.AFieldId));
+    }
+
+    [Fact]
+    public async Task GetField_never_returns_a_sub_field_from_another_project_even_with_a_crafted_parent_id()
+    {
+        var t = await TwoUsers.CreateAsync();
+        // Bad data: a field of B's project whose ParentFieldId points at A's field.
+        t.S.Db.Fields.Add(new Field { ProjectId = TwoUsers.ProjectB, Name = "Crafted child", ParentFieldId = t.AFieldId, VerticesJson = "[]", CreatedAt = DateTime.UtcNow });
+        await t.S.Db.SaveChangesAsync();
+
+        var owner = await As(t, TwoUsers.UserA).GetField(TwoUsers.UserA, TwoUsers.ProjectA, t.AFieldId);
+
+        var detail = Assert.IsType<FieldDetailDto>(Assert.IsType<OkObjectResult>(owner).Value);
+        Assert.Empty(detail.SubFields);
+        Assert.DoesNotContain("Crafted child", System.Text.Json.JsonSerializer.Serialize(detail));
+    }
+
+    [Fact]
+    public async Task GetField_returns_the_owners_field()
+    {
+        var t = await TwoUsers.CreateAsync();
+
+        var result = await As(t, TwoUsers.UserA).GetField(TwoUsers.UserA, TwoUsers.ProjectA, t.AFieldId);
+
+        var detail = Assert.IsType<FieldDetailDto>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal("Secret field of A", detail.Field.Name);
+        Assert.Equal("Tomatoes", detail.ProjectName);
+    }
 }
