@@ -57,6 +57,12 @@ const buildTheme = (mode) => {
           // viewport-fit=cover (index.html) turns on env(safe-area-inset-*); keep content clear
           // of a notch at the sides in landscape. The bottom inset is handled by the tab bar.
           body: { margin: 0, paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" },
+          // Leaflet draws its popups white with dark text; follow the colour mode instead.
+          ".leaflet-popup-content-wrapper, .leaflet-popup-tip": {
+            background: "var(--color-paper)",
+            color: "var(--color-text-primary)",
+          },
+          ".leaflet-container a.leaflet-popup-close-button": { color: "var(--color-muted)" },
           // Leaflet's zoom buttons are 30px; make them a full finger target on touch screens.
           [COARSE]: {
             ".leaflet-bar a, .leaflet-touch .leaflet-bar a": { width: 44, height: 44, lineHeight: "44px" },

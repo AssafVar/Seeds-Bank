@@ -302,7 +302,8 @@ function FieldsList({ userId, projectId }) {
             </Button>
           </Box>
         </Box>
-        <Box sx={{ flex: { xs: "none", md: 1 }, minHeight: { xs: "70vh", md: 0 }, display: "flex", p: { xs: 1.5, md: 3 } }}>
+        {/* A definite height on phones, so the map's height: 100% has something to fill. */}
+        <Box sx={{ flex: { xs: "none", md: 1 }, height: { xs: "75vh", md: "auto" }, minHeight: { xs: 420, md: 0 }, display: "flex", p: { xs: 1.5, md: 3 } }}>
           {boundaryMode === "map" ? (
             <FieldMapDrawing onFinish={setFieldVertices} />
           ) : (
