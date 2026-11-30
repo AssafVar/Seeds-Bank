@@ -19,12 +19,14 @@ import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import { getPlant } from "../../services/serverCalls";
 import { errorInfo, lineChips, lineNameMap, pluralPlants, visibleLines } from "../../libs/pedigree";
+import { readTraitKeys, saveTraitKeys } from "../../libs/plantColumns";
 import AddPlantDialog from "./AddPlantDialog.jsx";
 import ContinueLineDialog from "./ContinueLineDialog.jsx";
 import CreateLineDialog from "./CreateLineDialog.jsx";
 import DeletePlantDialog from "./DeletePlantDialog.jsx";
 import EditParentsDialog from "./EditParentsDialog.jsx";
 import NewPopulationDialog from "./NewPopulationDialog.jsx";
+import PlantColumnsMenu from "./PlantColumnsMenu.jsx";
 import PlantDetailDialog from "./PlantDetailDialog.jsx";
 import PlantsGroupedList from "./PlantsGroupedList.jsx";
 import PlantsGroupedTable from "./PlantsGroupedTable.jsx";
@@ -92,6 +94,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
   const [announcement, setAnnouncement] = useState("");
   const [moreAnchor, setMoreAnchor] = useState(null);
   const [lineLimit, setLineLimit] = useState(LINE_LIMIT);
+  const [traitKeys, setTraitKeys] = useState(readTraitKeys);
   const initialised = useRef(false);
 
   const { lines, counts, filters, expandedLineIds } = p;
@@ -246,6 +249,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
     expandedPopulationIds: p.expandedPopulationIds,
     plantsByPopulation: p.plantsByPopulation,
     pageSize,
+    traitKeys,
     onToggleLine: p.toggleLine,
     onTogglePopulation: p.togglePopulation,
     onGoToPage: p.goToPage,
@@ -330,6 +334,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 2 }}>
             <FilterChip selected={filters.latestOnly} label="Latest generation only" onClick={() => p.setLatestOnly(!filters.latestOnly)} />
             <Box sx={{ flex: 1 }} />
+            <PlantColumnsMenu traitKeys={traitKeys} onChange={(keys) => { setTraitKeys(keys); saveTraitKeys(keys); }} />
             {isMobile ? (
               <Button onClick={() => (allExpanded ? p.collapseAll() : p.expandAll(shown))} sx={{ minHeight: 44 }}>
                 {allExpanded ? "Collapse all" : "Expand all"}

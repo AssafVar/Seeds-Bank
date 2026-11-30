@@ -49,6 +49,7 @@ const load = (lines = [line(), foundersLine()], plants = [plant()]) => {
 describe("ProjectItem", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    localStorage.clear();
   });
 
   it("shows a page skeleton while the project is loading", async () => {
@@ -110,6 +111,23 @@ describe("ProjectItem", () => {
     const sheet = await screen.findByRole("dialog", { name: "RA-F3-001" });
     expect(within(sheet).getByLabelText("Fruit color")).toHaveValue("Red");
     expect(within(sheet).getByText("Roma-A")).toBeInTheDocument();
+  });
+
+  it("hides a trait column from the Columns menu and remembers it on the next visit", async () => {
+    load();
+    const first = renderProjectRoutes(renderOptions);
+    userEvent.click(await screen.findByRole("button", { name: "Columns 4 of 4" }));
+    userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Seed color" }));
+    userEvent.keyboard("{Escape}");
+
+    expect(screen.queryByRole("columnheader", { name: "Seed color" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit Seed color of RA-F3-001" })).not.toBeInTheDocument();
+    first.unmount();
+
+    renderProjectRoutes(renderOptions);
+    expect(await screen.findByRole("button", { name: "Columns 3 of 4" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Edit Fruit color of RA-F3-001" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Seed color" })).not.toBeInTheDocument();
   });
 
   it("keeps the old value when Esc cancels an inline edit", async () => {
@@ -234,6 +252,7 @@ describe("ProjectItem", () => {
 describe("ProjectItem security (client)", () => {
   beforeEach(() => {
     jest.resetAllMocks();
+    localStorage.clear();
   });
 
   it("ClientDoesNotRenderHtml: tags, line names, origins and traits render as text", async () => {
