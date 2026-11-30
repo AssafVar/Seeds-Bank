@@ -132,6 +132,7 @@ function WorkersSection() {
           onDelete={handleDelete}
           deletingId={deletingId}
           emptyText="No workers yet."
+          deleteNoun="worker"
         />
         <EditPanel
           open={isOpen}

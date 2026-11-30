@@ -55,17 +55,25 @@ function AccountPage() {
   // Highlight the chip of the section nearest the top. Not available in jsdom.
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return undefined;
+    // Always kept current, even while a chip is pinned, so unpinning never reads a stale set.
     const visible = new Set();
+    const pick = () => {
+      if (pinned.current) return;
+      const doc = document.documentElement;
+      // At the bottom of a short page the last sections can't reach the top band, so the end
+      // of the page means the last section.
+      const atBottom = window.scrollY > 0 && window.scrollY + window.innerHeight >= doc.scrollHeight - 2;
+      const next = atBottom ? IDS[IDS.length - 1] : IDS.find((id) => visible.has(id));
+      if (!next) return;
+      setActive(next);
+      if (scrolledByHand.current && hashRef.current !== `#${next}`) {
+        navigateRef.current({ hash: `#${next}` }, { replace: true });
+      }
+    };
     const observer = new IntersectionObserver(
       (entries) => {
-        if (pinned.current) return;
         entries.forEach((entry) => (entry.isIntersecting ? visible.add(entry.target.id) : visible.delete(entry.target.id)));
-        const first = IDS.find((id) => visible.has(id));
-        if (!first) return;
-        setActive(first);
-        if (scrolledByHand.current && hashRef.current !== `#${first}`) {
-          navigateRef.current({ hash: `#${first}` }, { replace: true });
-        }
+        pick();
       },
       { rootMargin: "-80px 0px -55% 0px" }
     );
@@ -79,9 +87,11 @@ function AccountPage() {
     };
     const events = ["wheel", "touchmove", "keydown"];
     events.forEach((name) => window.addEventListener(name, unpin, { passive: true }));
+    window.addEventListener("scroll", pick, { passive: true });
     return () => {
       observer.disconnect();
       events.forEach((name) => window.removeEventListener(name, unpin));
+      window.removeEventListener("scroll", pick);
     };
   }, []);
 

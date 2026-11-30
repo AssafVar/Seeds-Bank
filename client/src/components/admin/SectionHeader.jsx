@@ -9,7 +9,10 @@ function SectionHeader({ title, description, buttonLabel, onAdd }) {
   return (
     <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2 }}>
       <Box sx={{ minWidth: 0 }}>
-        <Typography variant="h6">{title}</Typography>
+        {/* The section title is the page's one h1; the breadcrumb above names it too. */}
+        <Typography variant="h1" component="h1" sx={{ fontSize: { xs: 26, md: 32 }, fontWeight: 700 }}>
+          {title}
+        </Typography>
         {description && (
           <Typography variant="body2" color="text.secondary">
             {description}

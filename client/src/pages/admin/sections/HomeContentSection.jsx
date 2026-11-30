@@ -61,7 +61,7 @@ function HomeContentSection() {
 
   return (
     <Box style={classes.sectionBox}>
-      <Typography variant="h6" gutterBottom>
+      <Typography variant="h1" component="h1" gutterBottom sx={{ fontSize: { xs: 26, md: 32 }, fontWeight: 700 }}>
           Home page content
         </Typography>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>

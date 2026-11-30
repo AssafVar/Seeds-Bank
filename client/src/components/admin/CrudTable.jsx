@@ -35,7 +35,7 @@ const columnSx = (col) => ({
   ...col.cellSx,
 });
 
-function CrudTable({ columns, rows, getRowId, getRowLabel, selectedId, onEdit, onRowClick, onDelete, deletingId, emptyText }) {
+function CrudTable({ columns, rows, getRowId, getRowLabel, selectedId, onEdit, onRowClick, onDelete, deletingId, emptyText, deleteNoun = "row" }) {
   const [confirmId, setConfirmId] = useState(null);
 
   if (rows.length === 0) {
@@ -59,7 +59,7 @@ function CrudTable({ columns, rows, getRowId, getRowLabel, selectedId, onEdit, o
                   {col.header}
                 </TableCell>
               ))}
-              <TableCell align="right" sx={stickyActionsSx}>
+              <TableCell align="right" sx={{ ...stickyActionsSx, pr: { xs: 1.5, sm: 2 } }}>
                 Actions
               </TableCell>
             </TableRow>
@@ -116,7 +116,7 @@ function CrudTable({ columns, rows, getRowId, getRowLabel, selectedId, onEdit, o
 
       <ConfirmDialog
         open={confirmId != null}
-        title="Delete this row?"
+        title={`Delete this ${deleteNoun}?`}
         message={
           confirmRow && getRowLabel
             ? `Delete "${getRowLabel(confirmRow)}"? This can't be undone.`

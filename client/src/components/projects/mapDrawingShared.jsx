@@ -83,15 +83,17 @@ export function localToLatLng(vertices, geoVertices) {
 
 export const vertexIcon = L.divIcon({
   className: "field-map-vertex-icon",
-  html: '<div style="width:14px;height:14px;border-radius:50%;background:var(--color-primary);border:2px solid #fff;box-shadow:0 0 2px rgba(0,0,0,0.5);cursor:grab;"></div>',
-  iconSize: [14, 14],
-  iconAnchor: [7, 7],
+  // A 14px dot inside a transparent 36px hit area, so a finger can grab it.
+  html: '<div style="width:36px;height:36px;display:flex;align-items:center;justify-content:center;cursor:grab;"><div style="width:14px;height:14px;border-radius:50%;background:var(--color-primary);border:2px solid var(--color-paper);box-shadow:0 0 0 1px var(--color-text-primary);"></div></div>',
+  iconSize: [36, 36],
+  iconAnchor: [18, 18],
 });
 
 export function labelIcon(text) {
   return L.divIcon({
     className: "field-map-segment-label",
-    html: `<div style="position:relative;left:-50%;top:-50%;background:var(--color-paper);border:1px solid var(--color-muted);border-radius:4px;padding:1px 5px;font-size:11px;color:var(--color-text-primary);white-space:nowrap;">${text}</div>`,
+    // Centred on the point; max-content keeps the zero-size icon from collapsing the text.
+    html: `<div style="position:absolute;transform:translate(-50%,-50%);width:max-content;background:var(--color-paper);border:1px solid var(--color-muted);border-radius:6px;padding:4px 8px;font-size:12px;line-height:16px;color:var(--color-text-primary);white-space:nowrap;cursor:pointer;">${text}</div>`,
     iconSize: [0, 0],
   });
 }

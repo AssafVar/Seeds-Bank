@@ -17,7 +17,8 @@ const columns = [
   {
     key: "title",
     header: "Title",
-    cellSx: { maxWidth: { xs: "none", sm: 160 } },
+    // On phones the cell takes what the pinned Actions column leaves, so long titles end in "…".
+    cellSx: { maxWidth: { xs: "calc(100vw - 170px)", sm: 160 } },
     render: (post) => (
       <>
         <Typography variant="body2" noWrap>
@@ -132,6 +133,7 @@ function NewsSection() {
           onDelete={handleDelete}
           deletingId={deletingId}
           emptyText="No posts yet."
+          deleteNoun="post"
         />
         <EditPanel
           open={isOpen}

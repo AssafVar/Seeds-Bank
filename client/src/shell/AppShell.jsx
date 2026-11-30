@@ -7,6 +7,7 @@ import PageErrorBoundary from "../components/common/PageErrorBoundary";
 import BottomNav from "./BottomNav";
 import Rail from "./Rail";
 import { BOTTOM_NAV_HEIGHT } from "./constants";
+import SkipLink from "./SkipLink";
 
 // The signed-in app frame: a rail on tablet/desktop, a bottom bar on phones, and
 // a full-width content area with 24px gutters (16px on phones).
@@ -17,28 +18,7 @@ function AppShell() {
 
   return (
     <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default", color: "text.primary" }}>
-      <Box
-        component="a"
-        href="#main"
-        sx={{
-          position: "absolute",
-          left: 8,
-          top: -64,
-          zIndex: (t) => t.zIndex.tooltip + 1,
-          bgcolor: "background.paper",
-          color: "text.primary",
-          border: "2px solid var(--color-primary)",
-          borderRadius: 1,
-          px: 2,
-          py: 1,
-          minHeight: 44,
-          display: "inline-flex",
-          alignItems: "center",
-          "&:focus": { top: 8 },
-        }}
-      >
-        Skip to main content
-      </Box>
+      <SkipLink />
       {!isPhone && <Rail />}
       <Box
         component="main"

@@ -163,6 +163,7 @@ function VarietiesSection() {
           onDelete={handleDelete}
           deletingId={deletingId}
           emptyText="No varieties yet."
+          deleteNoun="variety"
         />
         <EditPanel
           open={isOpen}

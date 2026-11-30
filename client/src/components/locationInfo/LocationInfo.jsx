@@ -46,7 +46,7 @@ function LocationInfo(props) {
 
   return (
     <Container disableGutters>
-      <Typography variant="h5">Search a location to explore its climate</Typography>
+      <Typography variant="h5" component="p">Search a location to explore its climate</Typography>
       <br />
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "5px" }}>
         <SearchCities handleLocation={(city) => setLocation(city)} />
@@ -67,7 +67,7 @@ function LocationInfo(props) {
             {chartData.map((item, index) => (
               <Box key={index}>
                 <br/>
-                <Typography variant="h5" margin="20px" >{item.location.city}</Typography>
+                <Typography variant="h5" component="h2" margin="20px">{item.location.city}</Typography>
                 <LineChartTemp chartData={item}/>
                 <br />
                 <Button

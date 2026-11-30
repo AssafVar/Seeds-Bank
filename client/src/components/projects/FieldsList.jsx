@@ -248,14 +248,17 @@ function FieldsList({ userId, projectId }) {
       PaperProps={{ sx: { display: "flex", flexDirection: "column" } }}
     >
       <FullScreenDialogHeader title="Add Field" onClose={closeAddFieldDialog} />
-      <Box sx={{ flex: 1, minHeight: 0, display: "flex", overflow: "hidden" }}>
+      {/* Phones stack the form above a tall map and the whole dialog scrolls;
+          from md up the form is a 360px column beside the map. */}
+      <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: { xs: "column", md: "row" }, overflowY: { xs: "auto", md: "hidden" } }}>
         <Box
           sx={{
-            width: 360,
+            width: { xs: "auto", md: 360 },
             flexShrink: 0,
-            p: 3,
-            overflowY: "auto",
-            borderRight: "1px solid",
+            p: { xs: 2, md: 3 },
+            overflowY: { md: "auto" },
+            borderRight: { md: "1px solid" },
+            borderBottom: { xs: "1px solid", md: "none" },
             borderColor: "divider",
             display: "flex",
             flexDirection: "column",
@@ -275,9 +278,10 @@ function FieldsList({ userId, projectId }) {
               setFieldVertices(null);
             }}
             size="small"
+            aria-label="How to draw the boundary"
           >
-            <ToggleButton value="map">Position on a map</ToggleButton>
-            <ToggleButton value="canvas">Draw without a map</ToggleButton>
+            <ToggleButton value="map" sx={{ minHeight: 44 }}>Position on a map</ToggleButton>
+            <ToggleButton value="canvas" sx={{ minHeight: 44 }}>Draw without a map</ToggleButton>
           </ToggleButtonGroup>
           <TextField
             label="Field name"
@@ -287,18 +291,18 @@ function FieldsList({ userId, projectId }) {
             onChange={(e) => setFieldName(e.target.value)}
           />
           {fieldError && (
-            <Typography variant="body2" color="error">
+            <Typography variant="body2" color="error" role="alert">
               {fieldError}
             </Typography>
           )}
           <Box sx={{ display: "flex", gap: 1 }}>
-            <Button onClick={closeAddFieldDialog}>Cancel</Button>
-            <Button variant="contained" onClick={handleCreateField} disabled={isCreatingField}>
+            <Button onClick={closeAddFieldDialog} sx={{ minHeight: 44 }}>Cancel</Button>
+            <Button variant="contained" onClick={handleCreateField} disabled={isCreatingField} sx={{ minHeight: 44 }}>
               {isCreatingField ? <InlineSpinner size={20} /> : "Create"}
             </Button>
           </Box>
         </Box>
-        <Box sx={{ flex: 1, minHeight: 0, display: "flex", p: 3 }}>
+        <Box sx={{ flex: { xs: "none", md: 1 }, minHeight: { xs: "70vh", md: 0 }, display: "flex", p: { xs: 1.5, md: 3 } }}>
           {boundaryMode === "map" ? (
             <FieldMapDrawing onFinish={setFieldVertices} />
           ) : (
