@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -275,14 +275,29 @@ function SubFieldsOverview({
     (PREVIEW_WIDTH - PREVIEW_PADDING * 2) / shapeWidth,
     (PREVIEW_HEIGHT - PREVIEW_PADDING * 2) / shapeHeight
   );
+  // The SVG is drawn at its natural 400px but scales down to fit a narrow
+  // screen; `ratio` is rendered width / natural width, so pointer deltas (in
+  // screen pixels) can be turned back into local meters.
+  const svgRef = useRef(null);
+  const [ratio, setRatio] = useState(1);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const w = svgRef.current?.getBoundingClientRect().width;
+      setRatio(w > 0 ? w / PREVIEW_WIDTH : 1);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  const clientScale = scale * ratio;
   const toX = (x) => (x - minX) * scale + PREVIEW_PADDING;
   const toY = (y) => (y - minY) * scale + PREVIEW_PADDING;
   const toPixel = (v) => ({ x: toX(v.x), y: toY(v.y) });
   const toLocal = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     return {
-      x: (e.clientX - rect.left - PREVIEW_PADDING) / scale + minX,
-      y: (e.clientY - rect.top - PREVIEW_PADDING) / scale + minY,
+      x: (e.clientX - rect.left) / ratio / scale - PREVIEW_PADDING / scale + minX,
+      y: (e.clientY - rect.top) / ratio / scale - PREVIEW_PADDING / scale + minY,
     };
   };
 
@@ -298,8 +313,8 @@ function SubFieldsOverview({
     const original = drawVertices[index];
 
     const handleMouseMove = (moveEvt) => {
-      const dx = (moveEvt.clientX - start.x) / scale;
-      const dy = (moveEvt.clientY - start.y) / scale;
+      const dx = (moveEvt.clientX - start.x) / clientScale;
+      const dy = (moveEvt.clientY - start.y) / clientScale;
       onDrawVertexDrag(index, { x: original.x + dx, y: original.y + dy });
     };
     const handleMouseUp = () => {
@@ -312,10 +327,12 @@ function SubFieldsOverview({
 
   return (
     <svg
+      ref={svgRef}
       width={PREVIEW_WIDTH}
       height={PREVIEW_HEIGHT}
+      viewBox={`0 0 ${PREVIEW_WIDTH} ${PREVIEW_HEIGHT}`}
       onClick={handleSvgClick}
-      style={{ cursor: isDrawing && !isDrawClosed ? "crosshair" : "default" }}
+      style={{ cursor: isDrawing && !isDrawClosed ? "crosshair" : "default", width: "100%", maxWidth: PREVIEW_WIDTH, height: "auto", aspectRatio: `${PREVIEW_WIDTH} / ${PREVIEW_HEIGHT}` }}
     >
       <DraggableSubFieldShape
         field={{ id: parentField.id, vertices: parentField.vertices, plantPositions: [] }}
@@ -323,7 +340,7 @@ function SubFieldsOverview({
         onSelect={() => {}}
         onMoved={onMovedBoundary}
         toPixel={toPixel}
-        scale={scale}
+        scale={clientScale}
         allowShapeDrag={false}
         dashed
       />
@@ -335,7 +352,7 @@ function SubFieldsOverview({
           onSelect={onSelect}
           onMoved={onMoved}
           toPixel={toPixel}
-          scale={scale}
+          scale={clientScale}
         />
       ))}
       {isDrawing && drawVertices.length > 0 && (
@@ -1055,7 +1072,7 @@ function ManageSubFieldsPanel({
         </Box>
       </Box>
 
-      <Box sx={{ flex: { xs: "none", md: 1 }, minHeight: 0, display: "flex", flexDirection: "column" }}>
+      <Box sx={{ flex: { xs: "none", md: 1 }, order: { xs: -1, md: 0 }, minHeight: 0, display: "flex", flexDirection: "column" }}>
         <Box sx={{ flex: 1, minHeight: 0, display: "flex", alignItems: "flex-start", justifyContent: "center", p: { xs: 1, md: 3 }, overflow: "auto" }}>
           <SubFieldsOverview
             parentField={parentField}

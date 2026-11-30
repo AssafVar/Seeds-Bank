@@ -573,6 +573,9 @@ function ManageSubFieldsMap({
           Drag a sub-field on the map to reposition it, use the icons below to copy or delete one, or draw a new
           one further down.
         </Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ display: { xs: "block", md: "none" } }}>
+          The map sits above this form. Drag on the map to move it; to scroll the page, drag outside the map.
+        </Typography>
 
         {subFields.length > 0 && (
           <Box>
@@ -826,13 +829,15 @@ function ManageSubFieldsMap({
 
       <Box
         sx={{
-          flex: { xs: "0 0 380px", md: isDataFocused ? "0 0 320px" : 1 },
+          flex: { xs: "none", md: isDataFocused ? "0 0 320px" : 1 },
+          height: { xs: 380, md: "auto" },
+          order: { xs: -1, md: 0 },
           minHeight: 0,
           display: "flex",
           transition: "flex-basis 0.2s ease",
         }}
       >
-        <Box sx={{ border: "1px solid", borderColor: "divider", flex: 1, minHeight: MIN_MAP_HEIGHT }}>
+        <Box sx={{ border: "1px solid", borderColor: "divider", flex: 1, minHeight: MIN_MAP_HEIGHT, height: { xs: 380, md: "auto" } }}>
           <MapContainer
             center={[DEFAULT_CENTER.lat, DEFAULT_CENTER.lng]}
             zoom={DEFAULT_ZOOM}
