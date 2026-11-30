@@ -52,6 +52,7 @@ export default function useFieldJournal({ userId, projectId, fieldId, includeSub
     setStatus("loading");
     setData(EMPTY);
     setHiddenIds(new Set());
+    undoRef.current = null;
     setUndo(null);
     setMoreError(false);
     getFieldWorkLogs(userId, projectId, fieldId, { includeSubFields, page: 1, pageSize: PAGE_SIZE })
@@ -117,6 +118,9 @@ export default function useFieldJournal({ userId, projectId, fieldId, includeSub
     (log) => {
       if (undoRef.current) commit(undoRef.current, ids.current);
       setHiddenIds((prev) => new Set(prev).add(log.id));
+      // Keep the ref in step now, not on the next render, so two deletes in one
+      // tick commit the first and keep the second pending.
+      undoRef.current = log;
       setUndo(log);
     },
     [commit]
@@ -125,6 +129,7 @@ export default function useFieldJournal({ userId, projectId, fieldId, includeSub
   const undoDelete = useCallback(() => {
     const log = undoRef.current;
     if (!log) return;
+    undoRef.current = null;
     setUndo(null);
     setHiddenIds((prev) => {
       const next = new Set(prev);
@@ -137,6 +142,7 @@ export default function useFieldJournal({ userId, projectId, fieldId, includeSub
   const confirmDelete = useCallback(() => {
     const log = undoRef.current;
     if (!log) return;
+    undoRef.current = null;
     setUndo(null);
     commit(log, ids.current);
   }, [commit]);

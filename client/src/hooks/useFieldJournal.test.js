@@ -91,6 +91,23 @@ describe("useFieldJournal", () => {
     expect(api.deleteFieldWorkLog).toHaveBeenCalledTimes(2);
   });
 
+  it("commits the first and keeps the second pending when two deletes land in one tick", async () => {
+    api.deleteFieldWorkLog.mockResolvedValue(true);
+    const { result } = await load(makePage([makeLog({ id: 1 }), makeLog({ id: 2 })]));
+    const [first, second] = result.current.items;
+    act(() => {
+      result.current.requestDelete(first);
+      result.current.requestDelete(second);
+    });
+    expect(api.deleteFieldWorkLog).toHaveBeenCalledTimes(1);
+    expect(api.deleteFieldWorkLog).toHaveBeenLastCalledWith("u1", "5", first.fieldId, 1);
+    expect(result.current.items).toHaveLength(0);
+
+    act(() => result.current.confirmDelete());
+    await waitFor(() => expect(api.deleteFieldWorkLog).toHaveBeenCalledTimes(2));
+    expect(api.deleteFieldWorkLog).toHaveBeenLastCalledWith("u1", "5", second.fieldId, 2);
+  });
+
   it("drops a stale response after the field changed", async () => {
     let resolveOld;
     api.getFieldWorkLogs.mockImplementationOnce(() => new Promise((r) => (resolveOld = r)));
