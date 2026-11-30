@@ -43,15 +43,18 @@ describe("RegisterForm error display", () => {
     expect(screen.queryByText("Too many attempts, try again in a minute.")).not.toBeInTheDocument();
   });
 
-  it("still clears other errors after 2 seconds", async () => {
-    const onLogin = jest.fn().mockRejectedValue({ response: { status: 401, data: "Wrong username or password!" } });
+  it("keeps a server error on screen until the user edits a field", async () => {
+    const onLogin = jest.fn().mockRejectedValue({ response: { status: 401, data: "Wrong email or password. Please try again." } });
     setup(onLogin);
 
     await submit();
-    expect(screen.getByText("Wrong username or password!")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("Wrong email or password. Please try again.");
 
-    act(() => jest.advanceTimersByTime(2100));
-    expect(screen.queryByText("Wrong username or password!")).not.toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(30000));
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "secret2" } });
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });
 
@@ -146,5 +149,63 @@ describe("RegisterForm sign-up password rules", () => {
   it("accepts an 8-character password and signs up with email and password only", async () => {
     const onLogin = await signup("12345678");
     expect(onLogin).toHaveBeenCalledWith("a@b.com", "12345678", "signup");
+  });
+});
+
+describe("RegisterForm field errors", () => {
+  const renderForm = (isSignup = false) => {
+    const onLogin = jest.fn().mockResolvedValue({});
+    renderWithProviders(<RegisterForm isSignup={isSignup} />, { authValue: buildAuthValue({ onLogin }) });
+    return onLogin;
+  };
+  const clickSubmit = async (name) => {
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name }));
+    });
+  };
+
+  it("marks each empty field invalid, describes it, and focuses the first one", async () => {
+    const onLogin = renderForm(true);
+    await clickSubmit(/create account/i);
+
+    const email = screen.getByLabelText(/email/i);
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(email).toHaveAccessibleDescription("Enter your email address");
+    expect(screen.getByLabelText(/^password/i)).toHaveAccessibleDescription("Enter your password");
+    expect(screen.getByLabelText(/confirm password/i)).toHaveAccessibleDescription("Confirm your password");
+    expect(email).toHaveFocus();
+    expect(onLogin).not.toHaveBeenCalled();
+  });
+
+  it("marks only the field that is wrong", async () => {
+    renderForm(true);
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "a@b.com" } });
+    fireEvent.change(screen.getByLabelText(/^password/i), { target: { value: "12345678" } });
+    fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: "87654321" } });
+    await clickSubmit(/create account/i);
+
+    expect(screen.getByLabelText(/email/i)).toHaveAttribute("aria-invalid", "false");
+    expect(screen.getByLabelText(/^password/i)).toHaveAttribute("aria-invalid", "false");
+    const confirm = screen.getByLabelText(/confirm password/i);
+    expect(confirm).toHaveAttribute("aria-invalid", "true");
+    expect(confirm).toHaveAccessibleDescription("Passwords do not match");
+    expect(confirm).toHaveFocus();
+  });
+
+  it("clears a field's error once the user edits it", async () => {
+    renderForm();
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "not-an-email" } });
+    fireEvent.change(screen.getByLabelText(/password/i), { target: { value: "secret1" } });
+    await clickSubmit(/log in/i);
+    expect(screen.getByText("Please enter a valid email address")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "a@b.com" } });
+    expect(screen.queryByText("Please enter a valid email address")).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/email/i)).toHaveAttribute("aria-invalid", "false");
+  });
+
+  it("keeps the 8 to 72 hint as the password description until there is an error", () => {
+    renderForm(true);
+    expect(screen.getByLabelText(/^password/i)).toHaveAccessibleDescription("8 to 72 characters");
   });
 });

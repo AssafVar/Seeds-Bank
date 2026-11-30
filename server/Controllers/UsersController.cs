@@ -40,7 +40,7 @@ public class UsersController : ControllerBase
         var result = await _authService.LoginAsync(request);
         if (result is null)
         {
-            return Unauthorized("Wrong username or password!, please try again.");
+            return Unauthorized("Wrong email or password. Please try again.");
         }
 
         return Ok(result);

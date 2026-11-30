@@ -18,7 +18,10 @@ function RegisterForm({isSignup}) {
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
+    // Server errors (wrong password, too many attempts) go in the alert; problems
+    // with one field are shown on that field.
     const [registerError, setRegisterError] = useState('');
+    const [fieldErrors, setFieldErrors] = useState({});
     const [registerMessage, setRegisterMessage] = useState('');
 
     const [isSubmitting, setIsSubmitting] = useState(false);
@@ -27,52 +30,48 @@ function RegisterForm({isSignup}) {
     const navigate = useNavigate();
     const location = useLocation();
 
-    const errorTimer = useRef(null);
     const doneTimer = useRef(null);
+    const inputRefs = { email: useRef(null), password: useRef(null), confirmPassword: useRef(null) };
     const registerType = isSignup ? "signup" : "login";
     const otherPath = isSignup ? "/signin" : "/signup";
 
-    // Errors fade after 2s, except "too many attempts": that one stays until the
-    // user submits again, so they can read how long to wait.
-    const showError = (message, { persist = false } = {}) => {
-        clearTimeout(errorTimer.current);
-        setRegisterError(message);
-        if (!persist) {
-            errorTimer.current = setTimeout(() => setRegisterError(""), 2000);
+    useEffect(() => () => clearTimeout(doneTimer.current), []);
+
+    // Errors stay until the user edits that field or submits again; they never
+    // time out, so there is always time to read them.
+    const validate = () => {
+        const errors = {};
+        if (!email) errors.email = "Enter your email address";
+        else if (!EMAIL_REGEX.test(email)) errors.email = "Please enter a valid email address";
+
+        if (!password) errors.password = "Enter your password";
+        else if (isSignup && password.length < MIN_PASSWORD_LENGTH) {
+            errors.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters`;
+        } else if (isSignup && password.length > MAX_PASSWORD_LENGTH) {
+            errors.password = `Password must be at most ${MAX_PASSWORD_LENGTH} characters`;
         }
+
+        if (isSignup) {
+            if (!confirmPassword) errors.confirmPassword = "Confirm your password";
+            else if (password && password !== confirmPassword) errors.confirmPassword = "Passwords do not match";
+        }
+        return errors;
     };
 
-    useEffect(() => () => {
-        clearTimeout(errorTimer.current);
-        clearTimeout(doneTimer.current);
-    }, []);
-
-    const validate = () => {
-        if (!email || !password || (isSignup && !confirmPassword)) {
-            return "Please fill in all fields";
-        }
-        if (!EMAIL_REGEX.test(email)) {
-            return "Please enter a valid email address";
-        }
-        if (isSignup && password.length < MIN_PASSWORD_LENGTH) {
-            return `Password must be at least ${MIN_PASSWORD_LENGTH} characters`;
-        }
-        if (isSignup && password.length > MAX_PASSWORD_LENGTH) {
-            return `Password must be at most ${MAX_PASSWORD_LENGTH} characters`;
-        }
-        if (isSignup && password !== confirmPassword) {
-            return "Passwords do not match";
-        }
-        return null;
+    const changeField = (name, setter) => (e) => {
+        setter(e.target.value);
+        setRegisterError("");
+        if (fieldErrors[name]) setFieldErrors(({ [name]: _cleared, ...rest }) => rest);
     };
 
     const handleSubmit = async (e) => {
         e.preventDefault();
-        clearTimeout(errorTimer.current);
         setRegisterError("");
-        const validationError = validate();
-        if (validationError) {
-            showError(validationError);
+        const errors = validate();
+        setFieldErrors(errors);
+        const firstInvalid = ["email", "password", "confirmPassword"].find((name) => errors[name]);
+        if (firstInvalid) {
+            inputRefs[firstInvalid].current?.focus();
             return;
         }
         setIsSubmitting(true);
@@ -100,7 +99,7 @@ function RegisterForm({isSignup}) {
                 navigate(safeAppPath(location.state?.from) ?? DEFAULT_APP_PATH, { replace: true });
             }, 1000);
         } catch (err) {
-            showError(extractErrorMessage(err), { persist: err?.response?.status === 429 });
+            setRegisterError(extractErrorMessage(err));
         } finally {
             setIsSubmitting(false);
         }
@@ -115,27 +114,33 @@ function RegisterForm({isSignup}) {
         >
             <TextField
                 label="Email" type="email" fullWidth required
-                value={email} autoComplete="email" onChange={(e) => setEmail(e.target.value)}
+                value={email} autoComplete="email" onChange={changeField("email", setEmail)}
+                inputRef={inputRefs.email}
+                error={Boolean(fieldErrors.email)} helperText={fieldErrors.email}
             />
             <TextField
                 label="Password" type="password" fullWidth required
                 value={password}
                 autoComplete={isSignup ? "new-password" : "current-password"}
-                helperText={isSignup ? `${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters` : undefined}
-                onChange={(e) => setPassword(e.target.value)}
+                inputRef={inputRefs.password}
+                error={Boolean(fieldErrors.password)}
+                helperText={fieldErrors.password ?? (isSignup ? `${MIN_PASSWORD_LENGTH} to ${MAX_PASSWORD_LENGTH} characters` : undefined)}
+                onChange={changeField("password", setPassword)}
             />
             {isSignup && (
                 <TextField
                     label="Confirm password" type="password" fullWidth required
                     autoComplete="new-password"
-                    value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)}
+                    inputRef={inputRefs.confirmPassword}
+                    error={Boolean(fieldErrors.confirmPassword)} helperText={fieldErrors.confirmPassword}
+                    value={confirmPassword} onChange={changeField("confirmPassword", setConfirmPassword)}
                 />
             )}
             <Button type="submit" variant="contained" size="large" fullWidth disabled={isSubmitting} sx={{ minHeight: 44 }}>
                 {isSubmitting ? <InlineSpinner size={24} /> : (isSignup ? "Create Account" : "Log In")}
             </Button>
-            {registerError && <Alert severity="error">{registerError}</Alert>}
-            {registerMessage && <Alert severity="success">{registerMessage}</Alert>}
+            {registerError && <Alert severity="error" role="alert">{registerError}</Alert>}
+            {registerMessage && <Alert severity="success" role="status">{registerMessage}</Alert>}
             <Typography variant="body2" textAlign="left">
                 {isSignup ? "Already have an account? " : "Don't have an account? "}
                 <MuiLink component={RouterLink} to={otherPath} state={location.state} sx={{ display: "inline-flex", alignItems: "center", minHeight: 44 }}>

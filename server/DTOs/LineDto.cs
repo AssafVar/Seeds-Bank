@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SeedsBank.Server.DTOs;
 
 public class LineDto
@@ -7,6 +9,7 @@ public class LineDto
     public string Code { get; set; } = null!;
     public bool IsFounders { get; set; }
     public bool IsStable { get; set; }
+    [JsonConverter(typeof(UtcNullableDateTimeConverter))]
     public DateTime? StableMarkedAt { get; set; }
     public bool LooksStable { get; set; }
 

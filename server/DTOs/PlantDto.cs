@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SeedsBank.Server.DTOs;
 
 public class PlantDto
@@ -19,6 +21,7 @@ public class PlantDto
     public string? SeedWeight { get; set; }
     public int ChildCount { get; set; }
     public int Version { get; set; }
+    [JsonConverter(typeof(UtcDateTimeConverter))]
     public DateTime CreatedAt { get; set; }
 }
 

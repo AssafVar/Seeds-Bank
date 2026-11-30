@@ -61,7 +61,8 @@ public class UsersControllerTests
 
         var result = await controller.Login(new LoginRequest { Email = "casey@example.com", Password = "wrong" });
 
-        Assert.IsType<UnauthorizedObjectResult>(result);
+        var unauthorized = Assert.IsType<UnauthorizedObjectResult>(result);
+        Assert.Equal("Wrong email or password. Please try again.", unauthorized.Value);
     }
 
     [Fact]

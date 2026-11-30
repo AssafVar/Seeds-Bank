@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SeedsBank.Server.DTOs;
 
 // GET /api/home/{userId}: one cross-project summary for the breeder's home.
@@ -26,6 +28,7 @@ public class HomeProjectDto
     public int PopulationCount { get; set; }
 
     // UTC.
+    [JsonConverter(typeof(UtcDateTimeConverter))]
     public DateTime UpdatedAt { get; set; }
 }
 
@@ -33,6 +36,7 @@ public class HomeActivityDto
 {
     // plant | population | fieldLog
     public string Type { get; set; } = null!;
+    [JsonConverter(typeof(UtcDateTimeConverter))]
     public DateTime At { get; set; }
     public string ProjectId { get; set; } = null!;
     public string ProjectName { get; set; } = null!;
