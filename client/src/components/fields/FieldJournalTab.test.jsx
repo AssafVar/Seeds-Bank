@@ -71,6 +71,24 @@ describe("FieldJournalTab", () => {
     expect(within(sheet).getByRole("form", { name: "New entry" })).toBeInTheDocument();
   });
 
+  it("uses one column with the composer inline between phone and desktop widths", async () => {
+    setViewport(700);
+    setup();
+    expect(await screen.findByText("Tied the second row")).toBeInTheDocument();
+    expect(screen.getByRole("form", { name: "New entry" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Log work" })).not.toBeInTheDocument();
+  });
+
+  it("keeps a single heading in the phone sheet", async () => {
+    setViewport(390);
+    setup();
+    await screen.findByText("Tied the second row");
+    userEvent.click(screen.getByRole("button", { name: "Log work" }));
+    const sheet = await screen.findByRole("dialog");
+    expect(within(sheet).getAllByRole("heading")).toHaveLength(1);
+    expect(within(sheet).getByRole("heading", { name: "Log work" })).toBeInTheDocument();
+  });
+
   it("shows the empty state for a field with no entries", async () => {
     setViewport(1280);
     getFieldWorkLogs.mockResolvedValue(makePage([]));

@@ -25,7 +25,7 @@ const addYear = () => {
 
 // "New entry" form of the journal. With sub-fields, chips choose which one the
 // entry is for; otherwise it is logged on `fieldId`. Workers show by name only.
-export default function WorkLogComposer({ userId, projectId, fieldId, subFields = [], selectedSubId = null, onSelectSub, onCreated, title = "New entry" }) {
+export default function WorkLogComposer({ userId, projectId, fieldId, subFields = [], selectedSubId = null, onSelectSub, onCreated, title = "New entry", hideTitle = false }) {
   const [workers, setWorkers] = useState(null);
   const [workerId, setWorkerId] = useState("");
   const [workDate, setWorkDate] = useState(() => todayInputValue());
@@ -77,9 +77,11 @@ export default function WorkLogComposer({ userId, projectId, fieldId, subFields 
   const noWorkers = workers !== null && workers.length === 0;
   return (
     <Box component="form" onSubmit={submit} noValidate aria-label={title} sx={{ display: "grid", gap: 1.5 }}>
-      <Typography variant="h2" component="h2">
-        {title}
-      </Typography>
+      {!hideTitle && (
+        <Typography variant="h2" component="h2">
+          {title}
+        </Typography>
+      )}
       {hasSubs && (
         <Box>
           <Typography variant="caption" color="text.secondary" id="log-for-label">
@@ -95,7 +97,7 @@ export default function WorkLogComposer({ userId, projectId, fieldId, subFields 
                 color={f.id === targetId ? "primary" : "default"}
                 variant={f.id === targetId ? "filled" : "outlined"}
                 onClick={() => onSelectSub && onSelectSub(f.id)}
-                sx={{ minHeight: 40, maxWidth: 200 }}
+                sx={{ minHeight: 44, maxWidth: 200 }}
               />
             ))}
           </Box>
@@ -118,7 +120,9 @@ export default function WorkLogComposer({ userId, projectId, fieldId, subFields 
               </MenuItem>
             ))}
           </Select>
-          {(errors.worker || noWorkers) && <FormHelperText id="log-worker-error">{noWorkers ? "No workers have been added yet." : errors.worker}</FormHelperText>}
+          {(errors.worker || noWorkers || workers === null) && (
+            <FormHelperText id="log-worker-error">{workers === null ? "Loading workers..." : noWorkers ? "No workers have been added yet." : errors.worker}</FormHelperText>
+          )}
         </FormControl>
         <TextField
           label="Date"

@@ -35,6 +35,12 @@ const pickWorker = async (name) => {
 };
 
 describe("WorkLogComposer", () => {
+  it("says workers are loading until they arrive", async () => {
+    getWorkers.mockReturnValue(new Promise(() => {}));
+    setup();
+    expect(await screen.findByText("Loading workers...")).toBeInTheDocument();
+  });
+
   it("lists workers by name only", async () => {
     setup();
     await openWorkers();
@@ -107,6 +113,7 @@ describe("WorkLogComposer", () => {
     expect(screen.getByRole("button", { name: "A" })).toHaveAttribute("aria-pressed", "false");
     userEvent.click(screen.getByRole("button", { name: "A" }));
     expect(onSelectSub).toHaveBeenCalledWith(91);
+    expect(screen.getByRole("button", { name: "A" })).toHaveStyle("min-height: 44px");
     await pickWorker("Dana Levi");
     userEvent.type(screen.getByLabelText("Hours"), "2");
     userEvent.click(screen.getByRole("button", { name: "Add to journal" }));
