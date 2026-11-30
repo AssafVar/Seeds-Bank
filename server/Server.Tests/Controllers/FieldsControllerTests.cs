@@ -232,7 +232,7 @@ public class FieldsControllerTests
     public async Task GetWorkLogs_returns_ok_with_the_field_s_logs()
     {
         var workLogService = new Mock<IFieldWorkLogService>();
-        workLogService.Setup(s => s.GetByFieldAsync("p1", 1)).ReturnsAsync(new List<FieldWorkLogDto>());
+        workLogService.Setup(s => s.GetByFieldAsync("p1", 1, false, 1, 20)).ReturnsAsync(new WorkLogPageDto());
         var controller = MakeController(new Mock<IFieldService>(), workLogService);
 
         var result = await controller.GetWorkLogs("u1", "p1", 1);
@@ -311,5 +311,18 @@ public class FieldsControllerTests
         var result = await controller.GetField("u1", "p1", 999);
 
         Assert.IsType<NotFoundResult>(result);
+    }
+
+    [Fact]
+    public async Task GetWorkLogs_forwards_includeSubFields_page_and_pageSize_to_the_service()
+    {
+        var workLogService = new Mock<IFieldWorkLogService>();
+        workLogService.Setup(s => s.GetByFieldAsync("p1", 3, true, 2, 5)).ReturnsAsync(new WorkLogPageDto { Page = 2 });
+        var controller = MakeController(new Mock<IFieldService>(), workLogService);
+
+        var result = await controller.GetWorkLogs("u1", "p1", 3, true, 2, 5);
+
+        Assert.Equal(2, Assert.IsType<WorkLogPageDto>(Assert.IsType<OkObjectResult>(result).Value).Page);
+        workLogService.Verify(s => s.GetByFieldAsync("p1", 3, true, 2, 5), Times.Once);
     }
 }

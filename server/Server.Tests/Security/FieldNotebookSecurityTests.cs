@@ -153,4 +153,42 @@ public class FieldNotebookSecurityTests
         Assert.Equal("Secret field of A", detail.Field.Name);
         Assert.Equal("Tomatoes", detail.ProjectName);
     }
+
+    [Fact]
+    public async Task GetWorkLogs_hides_another_users_logs_behind_the_same_answers_as_missing_ones()
+    {
+        var t = await TwoUsers.CreateAsync();
+        var worker = await AddWorkerAsync(t);
+        await As(t, TwoUsers.UserA).CreateWorkLog(TwoUsers.UserA, TwoUsers.ProjectA, t.AFieldId, Request(worker, "secret note of A"));
+        var controller = As(t, TwoUsers.UserB);
+
+        // B's own project with A's field id: an empty page, the same as an unknown field id.
+        var crafted = await controller.GetWorkLogs(TwoUsers.UserB, TwoUsers.ProjectB, t.AFieldId, true);
+        var unknown = await controller.GetWorkLogs(TwoUsers.UserB, TwoUsers.ProjectB, 99999, true);
+        var foreignProject = await controller.GetWorkLogs(TwoUsers.UserB, TwoUsers.ProjectA, t.AFieldId, true);
+        var missingProject = await controller.GetWorkLogs(TwoUsers.UserB, "no-such-project", t.AFieldId, true);
+        var wrongUser = await controller.GetWorkLogs(TwoUsers.UserA, TwoUsers.ProjectA, t.AFieldId, true);
+
+        var json = (Func<IActionResult, string>)(r => System.Text.Json.JsonSerializer.Serialize(((OkObjectResult)r).Value));
+        Assert.Equal(json(unknown), json(crafted));
+        Assert.DoesNotContain("secret note", json(crafted));
+        Assert.IsType<NotFoundResult>(foreignProject);
+        Assert.IsType<NotFoundResult>(missingProject);
+        Assert.IsType<ForbidResult>(wrongUser);
+    }
+
+    [Fact]
+    public async Task GetWorkLogs_serializes_the_page_with_totals()
+    {
+        var t = await TwoUsers.CreateAsync();
+        var worker = await AddWorkerAsync(t);
+        await As(t, TwoUsers.UserA).CreateWorkLog(TwoUsers.UserA, TwoUsers.ProjectA, t.AFieldId, Request(worker, "<b>x</b>"));
+
+        var result = await As(t, TwoUsers.UserA).GetWorkLogs(TwoUsers.UserA, TwoUsers.ProjectA, t.AFieldId);
+
+        var page = Assert.IsType<WorkLogPageDto>(Assert.IsType<OkObjectResult>(result).Value);
+        Assert.Equal(2, page.TotalHours);
+        Assert.Equal(20, page.TotalCost);
+        Assert.Equal("<b>x</b>", Assert.Single(page.Items).Note);
+    }
 }

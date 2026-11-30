@@ -8,6 +8,9 @@ namespace SeedsBank.Server.Services;
 public class FieldWorkLogService : IFieldWorkLogService
 {
     public const int MaxNoteLength = 500;
+    // page * pageSize stays far below int.MaxValue.
+    public const int MaxPage = 10000;
+    public const int MaxPageSize = 50;
     private const double MaxHoursPerEntry = 24;
     private static readonly DateTime MinWorkDate = new(2000, 1, 1);
 
@@ -18,16 +21,51 @@ public class FieldWorkLogService : IFieldWorkLogService
         _db = db;
     }
 
-    public async Task<List<FieldWorkLogDto>> GetByFieldAsync(string projectId, int fieldId)
+    // The journal: newest first, paged, with totals over every matching log.
+    // A field outside the project (or none) gives an empty page, the same as a
+    // field with no logs.
+    public async Task<WorkLogPageDto> GetByFieldAsync(string projectId, int fieldId, bool includeSubFields, int page, int pageSize)
     {
-        var logs = await _db.FieldWorkLogs.AsNoTracking()
-            .Include(l => l.Worker)
-            .Include(l => l.Field)
-            .Where(l => l.FieldId == fieldId && l.Field.ProjectId == projectId)
-            .OrderByDescending(l => l.WorkDate)
-            .ToListAsync();
+        page = Math.Clamp(page, 1, MaxPage);
+        pageSize = Math.Clamp(pageSize, 1, MaxPageSize);
 
-        return logs.Select(ToDto).ToList();
+        var result = new WorkLogPageDto { Page = page, PageSize = pageSize };
+        var fieldInProject = await _db.Fields.AsNoTracking()
+            .AnyAsync(f => f.Id == fieldId && f.ProjectId == projectId);
+        if (!fieldInProject)
+        {
+            return result;
+        }
+
+        // Sub-fields count only when they are in this project too, whatever
+        // their ParentFieldId says.
+        var logs = _db.FieldWorkLogs.AsNoTracking()
+            .Where(l => l.Field.ProjectId == projectId
+                && (l.FieldId == fieldId || (includeSubFields && l.Field.ParentFieldId == fieldId)));
+
+        result.TotalCount = await logs.CountAsync();
+        result.TotalHours = await logs.SumAsync(l => l.HoursWorked);
+        result.TotalCost = await logs.SumAsync(l => l.HoursWorked * l.HourlyRateAtEntry);
+        result.Items = await logs
+            .OrderByDescending(l => l.WorkDate).ThenByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(l => new FieldWorkLogDto
+            {
+                Id = l.Id,
+                FieldId = l.FieldId,
+                FieldName = l.Field.Name,
+                WorkerId = l.WorkerId,
+                WorkerName = l.Worker.Name,
+                WorkDate = l.WorkDate,
+                HoursWorked = l.HoursWorked,
+                HourlyRateAtEntry = l.HourlyRateAtEntry,
+                Cost = l.HoursWorked * l.HourlyRateAtEntry,
+                Note = l.Note,
+                CreatedAt = l.CreatedAt,
+            })
+            .ToListAsync();
+        return result;
     }
 
     public async Task<FieldWorkLogDto?> CreateAsync(string projectId, int fieldId, FieldWorkLogRequest request)

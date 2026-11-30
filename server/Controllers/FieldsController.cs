@@ -112,11 +112,12 @@ public class FieldsController : OwnedResourceControllerBase
     }
 
     [HttpGet("{fieldId}/work-logs")]
-    public async Task<IActionResult> GetWorkLogs(string userId, string projectId, int fieldId)
+    public async Task<IActionResult> GetWorkLogs(string userId, string projectId, int fieldId,
+        [FromQuery] bool includeSubFields = false, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
         if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
 
-        var logs = await _fieldWorkLogService.GetByFieldAsync(projectId, fieldId);
+        var logs = await _fieldWorkLogService.GetByFieldAsync(projectId, fieldId, includeSubFields, page, pageSize);
         return Ok(logs);
     }
 
