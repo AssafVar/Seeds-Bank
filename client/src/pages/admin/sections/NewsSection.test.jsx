@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders.jsx";
 import { getNews, createNewsPost, updateNewsPost, deleteNewsPost } from "../../../services/serverCalls";
@@ -87,5 +87,67 @@ describe("NewsSection", () => {
 
     await waitFor(() => expect(screen.queryByText("New season")).not.toBeInTheDocument());
     expect(deleteNewsPost).toHaveBeenCalledWith(1);
+  });
+
+  describe("URL-driven edit panel", () => {
+    it("opens the add form from ?edit=new", async () => {
+      getNews.mockResolvedValue([{ id: 1, title: "New season", body: "Spring planting is underway." }]);
+
+      renderWithProviders(<NewsSection />, { route: "/app/admin/news?edit=new" });
+
+      expect(await screen.findByRole("dialog", { name: "New post" })).toBeInTheDocument();
+    });
+
+    it("opens a prefilled edit form from ?edit=<id>", async () => {
+      getNews.mockResolvedValue([{ id: 1, title: "New season", body: "Spring planting is underway." }]);
+
+      renderWithProviders(<NewsSection />, { route: "/app/admin/news?edit=1" });
+
+      expect(await screen.findByRole("dialog", { name: "Edit post" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Title")).toHaveValue("New season");
+    });
+
+    it.each(["999", "abc", "1e3", "-1", "0x1", "1;2", "../x"])("drops an ?edit=%s that matches no row", async (value) => {
+      getNews.mockResolvedValue([{ id: 1, title: "New season", body: "Spring planting is underway." }]);
+
+      renderWithProviders(<NewsSection />, { route: `/app/admin/news?edit=${encodeURIComponent(value)}` });
+      await screen.findByText("New season");
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("closes the panel when Cancel is clicked", async () => {
+      getNews.mockResolvedValue([{ id: 1, title: "New season", body: "Spring planting is underway." }]);
+
+      renderWithProviders(<NewsSection />, { route: "/app/admin/news?edit=1" });
+      await screen.findByRole("dialog", { name: "Edit post" });
+
+      userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    });
+
+    it("deletes from the panel after confirming", async () => {
+      getNews.mockResolvedValue([{ id: 1, title: "New season", body: "Spring planting is underway." }]);
+      deleteNewsPost.mockResolvedValue(true);
+
+      renderWithProviders(<NewsSection />, { route: "/app/admin/news?edit=1" });
+      await screen.findByRole("dialog", { name: "Edit post" });
+
+      userEvent.click(within(screen.getByRole("dialog", { name: "Edit post" })).getByRole("button", { name: "Delete" }));
+      userEvent.click(screen.getAllByRole("button", { name: "Delete" }).pop());
+
+      await waitFor(() => expect(deleteNewsPost).toHaveBeenCalledWith(1));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit post" })).not.toBeInTheDocument());
+    });
+
+    it("opens the panel when a row is clicked", async () => {
+      getNews.mockResolvedValue([{ id: 1, title: "New season", body: "Spring planting is underway." }]);
+
+      renderWithProviders(<NewsSection />);
+      userEvent.click(await screen.findByText("New season"));
+
+      expect(await screen.findByRole("dialog", { name: "Edit post" })).toBeInTheDocument();
+    });
   });
 });

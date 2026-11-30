@@ -3,9 +3,10 @@ import Box from "@mui/material/Box";
 import TextField from "@mui/material/TextField";
 import { classes } from "../../../styles/adminStyle.js";
 import CrudTable from "../../../components/admin/CrudTable.jsx";
-import FormDialog from "../../../components/admin/FormDialog.jsx";
+import EditPanel from "../../../components/admin/EditPanel.jsx";
 import SectionHeader from "../../../components/admin/SectionHeader.jsx";
 import Spinner from "../../../components/common/Spinner.jsx";
+import useEditPanel from "../../../hooks/useEditPanel";
 import {
   createWorker,
   deleteWorker,
@@ -25,12 +26,17 @@ const columns = [
 function WorkersSection() {
   const [isLoading, setIsLoading] = useState(true);
   const [workers, setWorkers] = useState([]);
-  const [form, setForm] = useState(emptyForm);
-  const [editingId, setEditingId] = useState(null);
   const [message, setMessage] = useState("");
-  const [dialogOpen, setDialogOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+
+  const { isOpen, editing, form, setForm, openNew, openRow, close } = useEditPanel({
+    rows: workers,
+    ready: !isLoading,
+    emptyForm,
+    toForm: (w) => ({ name: w.name, role: w.role || "", hourlyRate: String(w.hourlyRate) }),
+  });
+  const editingId = editing?.id ?? null;
 
   const load = async () => {
     const data = await getWorkers();
@@ -38,26 +44,11 @@ function WorkersSection() {
   };
 
   useEffect(() => {
-    load().then(() => setIsLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    getWorkers().then((data) => {
+      if (data) setWorkers(data);
+      setIsLoading(false);
+    });
   }, []);
-
-  const resetForm = () => {
-    setEditingId(null);
-    setForm(emptyForm);
-    setDialogOpen(false);
-  };
-
-  const handleAdd = () => {
-    resetForm();
-    setDialogOpen(true);
-  };
-
-  const handleEdit = (w) => {
-    setEditingId(w.id);
-    setForm({ name: w.name, role: w.role || "", hourlyRate: String(w.hourlyRate) });
-    setDialogOpen(true);
-  };
 
   const handleSave = async () => {
     const hourlyRate = Number(form.hourlyRate);
@@ -70,19 +61,19 @@ function WorkersSection() {
     const payload = { name: form.name, role: form.role || null, hourlyRate };
 
     setIsSaving(true);
-    if (editingId) {
+    if (editingId !== null) {
       const success = await updateWorker(editingId, payload);
       setMessage(success ? "Saved" : "Failed to save");
       if (success) {
         await load();
-        resetForm();
+        close();
       }
     } else {
       const created = await createWorker(payload);
       setMessage(created ? "Added" : "Failed to add");
       if (created) {
         setWorkers([...workers, created].sort((a, b) => a.name.localeCompare(b.name)));
-        resetForm();
+        close();
       }
     }
     setIsSaving(false);
@@ -95,7 +86,7 @@ function WorkersSection() {
       const success = await deleteWorker(id);
       if (success) {
         setWorkers(workers.filter((w) => w.id !== id));
-        if (editingId === id) resetForm();
+        if (editingId === id) close();
       }
     } catch (err) {
       // Deleting a worker who already has logged hours is a real, expected
@@ -121,7 +112,7 @@ function WorkersSection() {
         title="Workers"
           description="Shared roster used for logging hours/cost against a field's Labor tab."
           buttonLabel="New worker"
-          onAdd={handleAdd}
+          onAdd={openNew}
         />
         <CrudTable
           columns={columns}
@@ -129,18 +120,21 @@ function WorkersSection() {
           getRowId={(w) => w.id}
           getRowLabel={(w) => w.name}
           selectedId={editingId}
-          onEdit={handleEdit}
+          onEdit={openRow}
+          onRowClick={openRow}
           onDelete={handleDelete}
           deletingId={deletingId}
           emptyText="No workers yet."
         />
-        <FormDialog
-          open={dialogOpen}
-          onClose={resetForm}
-          title={editingId ? "Edit worker" : "New worker"}
+        <EditPanel
+          open={isOpen}
+          onClose={close}
+          title={editingId !== null ? "Edit worker" : "New worker"}
+          onDelete={editingId !== null ? () => handleDelete(editingId) : undefined}
+          deleteNoun="worker"
           message={message}
           onSave={handleSave}
-          saveLabel={editingId ? "Save" : "Add"}
+          saveLabel={editingId !== null ? "Save" : "Add"}
           saving={isSaving}
           saveDisabled={!form.name || isSaving}
         >
@@ -160,7 +154,7 @@ function WorkersSection() {
               onChange={(e) => setForm({ ...form, hourlyRate: e.target.value })}
             />
           </Box>
-        </FormDialog>
+        </EditPanel>
     </Box>
   );
 }

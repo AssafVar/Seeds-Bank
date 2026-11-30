@@ -87,7 +87,7 @@ public class SameOriginHostingTests : IAsyncLifetime
 
     private static LoginRequest Login() => new() { Email = "a@b.com", Password = "secret1" };
 
-    private static SignupRequest Signup() => new() { UserId = "u1", Email = "a@b.com", Password = "secret1" };
+    private static SignupRequest Signup() => new() { Email = "a@b.com", Password = "secret12" };
 
     [Fact]
     public async Task UnknownApiRoute_Returns404_NotTheApp()

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Moq;
 using Npgsql;
 using SeedsBank.Server.Data;
@@ -15,6 +16,10 @@ namespace SeedsBank.Server.Tests.Postgres;
 // Each test gets its own freshly migrated database.
 public class PostgresIntegrationTests
 {
+    private static SeedsBank.Server.Hosting.ILoginThrottle Throttle() =>
+        new SeedsBank.Server.Hosting.LoginThrottle(
+            Microsoft.Extensions.Options.Options.Create(new SeedsBank.Server.Hosting.LoginThrottleOptions()), TimeProvider.System);
+
     private static async Task<(TestServices Services, string ProjectId)> NewProjectAsync(PostgresTestDb pg, string projectId = "p1")
     {
         var s = new TestServices(pg.NewContext());
@@ -30,7 +35,7 @@ public class PostgresIntegrationTests
 
         Assert.Empty(db.Database.GetPendingMigrations());
         Assert.Equal(
-            new[] { "20261128151711_InitialPostgres", "20261128194157_AddHomeSummaryIndexes", "20261130170115_AddFieldWorkLogNote" },
+            new[] { "20261128151711_InitialPostgres", "20261128194157_AddHomeSummaryIndexes", "20261130170115_AddFieldWorkLogNote", "20261130200745_AddUserSecurityStamp" },
             db.Database.GetAppliedMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
     }
@@ -129,15 +134,15 @@ public class PostgresIntegrationTests
         await using var db = pg.NewContext();
         var jwt = new Mock<IJwtTokenService>();
         jwt.Setup(j => j.GenerateToken(It.IsAny<User>())).Returns("token");
-        var auth = new AuthService(db, jwt.Object);
+        var auth = new AuthService(db, jwt.Object, Throttle());
 
-        Assert.True(await auth.SignupAsync(new SignupRequest { UserId = "u1", Email = "Casey@Example.com", Password = "hunter22" }));
+        Assert.True(await auth.SignupAsync(new SignupRequest { Email = "Casey@Example.com", Password = "hunter22" }));
 
         var login = await auth.LoginAsync(new LoginRequest { Email = "casey@EXAMPLE.com", Password = "hunter22" });
         Assert.NotNull(login);
-        Assert.Equal("u1", login!.UserId);
+        Assert.Equal((await db.Users.SingleAsync()).UserId, login!.UserId);
 
-        Assert.False(await auth.SignupAsync(new SignupRequest { UserId = "u2", Email = "CASEY@example.COM", Password = "other-pass1" }));
+        Assert.False(await auth.SignupAsync(new SignupRequest { Email = "CASEY@example.COM", Password = "other-pass1" }));
     }
 
     [PostgresFact]
@@ -342,10 +347,10 @@ public class PostgresIntegrationTests
         {
             await using var db = pg.NewContext();
             await db.Database.OpenConnectionAsync();
-            var auth = new AuthService(db, jwt.Object);
+            var auth = new AuthService(db, jwt.Object, Throttle());
             await gate.Task;
             var email = n % 2 == 0 ? "Race@Example.com" : "RACE@example.COM";
-            return await auth.SignupAsync(new SignupRequest { UserId = $"u{n}", Email = email, Password = "hunter22x" });
+            return await auth.SignupAsync(new SignupRequest { Email = email, Password = "hunter22x" });
         })).ToList();
         gate.SetResult();
         var results = await Task.WhenAll(tasks);
@@ -446,6 +451,100 @@ public class PostgresIntegrationTests
         Assert.Equal(new[] { lateId, northId }, logs.Select(l => l.FieldId));
         Assert.Equal((northId, "North", "Tomatoes"), (logs[0].TopFieldId, logs[0].TopFieldName, logs[0].ProjectName));
     }
+
+    private static AuthService AuthOn(AppDbContext db)
+    {
+        var jwt = new Mock<IJwtTokenService>();
+        jwt.Setup(j => j.GenerateToken(It.IsAny<User>())).Returns("token");
+        return new AuthService(db, jwt.Object, Throttle());
+    }
+
+    [PostgresFact]
+    public async Task Deleting_an_account_removes_the_user_only_and_a_project_owner_is_refused()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        await using (var setup = pg.NewContext())
+        {
+            var auth = AuthOn(setup);
+            Assert.True(await auth.SignupAsync(new SignupRequest { Email = "free@example.com", Password = "hunter22" }));
+            Assert.True(await auth.SignupAsync(new SignupRequest { Email = "owner@example.com", Password = "hunter22" }));
+        }
+        string freeId, ownerId;
+        await using (var read = pg.NewContext())
+        {
+            freeId = (await read.Users.SingleAsync(u => u.Email == "free@example.com")).UserId;
+            ownerId = (await read.Users.SingleAsync(u => u.Email == "owner@example.com")).UserId;
+            await new TestServices(read).ProjectAsync(ownerId, "owned-project");
+        }
+
+        await using (var db = pg.NewContext())
+        {
+            var refused = await AuthOn(db).DeleteAccountAsync(ownerId, "hunter22");
+            Assert.Equal(DeleteAccountOutcome.OwnsProjects, refused.Outcome);
+            Assert.Equal(1, refused.ProjectCount);
+        }
+        await using (var db = pg.NewContext())
+        {
+            Assert.Equal(DeleteAccountOutcome.Deleted, (await AuthOn(db).DeleteAccountAsync(freeId, "hunter22")).Outcome);
+        }
+
+        await using var check = pg.NewContext();
+        Assert.Equal(new[] { ownerId }, await check.Users.Select(u => u.UserId).ToListAsync());
+        Assert.Equal(1, await check.Projects.CountAsync());
+    }
+
+    [PostgresFact]
+    public async Task Two_admins_deleting_themselves_at_once_never_leave_zero_admins()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        await using (var setup = pg.NewContext())
+        {
+            var auth = AuthOn(setup);
+            await auth.SignupAsync(new SignupRequest { Email = "one@example.com", Password = "hunter22" });
+            await auth.SignupAsync(new SignupRequest { Email = "two@example.com", Password = "hunter22" });
+            foreach (var u in await setup.Users.ToListAsync()) u.IsAdmin = true;
+            await setup.SaveChangesAsync();
+        }
+        var ids = await pg.NewContext().Users.Select(u => u.UserId).ToListAsync();
+        var gate = new TaskCompletionSource();
+
+        var tasks = ids.Select(id => Task.Run(async () =>
+        {
+            await using var db = pg.NewContext();
+            await db.Database.OpenConnectionAsync();
+            var auth = AuthOn(db);
+            await gate.Task;
+            // The loser's serialization failure is retried inside the service, so it gets a
+            // clean last-admin answer rather than an exception (a 500 to the client).
+            return (await auth.DeleteAccountAsync(id, "hunter22")).Outcome;
+        })).ToList();
+        gate.SetResult();
+        var outcomes = await Task.WhenAll(tasks);
+
+        await using var check = pg.NewContext();
+        Assert.True(await check.Users.AnyAsync(u => u.IsAdmin));
+        Assert.Equal(1, outcomes.Count(o => o == DeleteAccountOutcome.Deleted));
+        Assert.Equal(1, outcomes.Count(o => o == DeleteAccountOutcome.LastAdmin));
+    }
+
+    [PostgresFact]
+    public async Task The_security_stamp_migration_gives_existing_users_their_own_stamp()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>();
+        await migrator.MigrateAsync("20261130170115_AddFieldWorkLogNote");
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO users (\"userId\", email, password, \"isAdmin\") VALUES ('a','a@example.com','p',false),('b','b@example.com','p',false)");
+
+        await migrator.MigrateAsync();
+
+        var stamps = await db.Users.AsNoTracking().Select(u => u.SecurityStamp).ToListAsync();
+        Assert.Equal(2, stamps.Count);
+        Assert.All(stamps, s => Assert.Equal(32, s.Length));
+        Assert.Equal(2, stamps.Distinct().Count());
+    }
+
 }
 
 // Counts the SQL commands one context sends.

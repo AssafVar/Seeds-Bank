@@ -57,6 +57,83 @@ public class UsersController : ControllerBase
         }
 
         var updated = await _authService.UpdateProfileAsync(userId, request.UserName);
-        return updated ? Ok(new { userName = request.UserName }) : NotFound();
+        return updated ? Ok(new { userName = UserNameRules.Normalize(request.UserName) }) : NotFound();
+    }
+
+    // The account is always the caller's own (claim only, no id in route or body). A wrong
+    // current password is a 400, never a 401: the client signs the user out on any 401.
+    [HttpPost("password")]
+    [Authorize]
+    [EnableRateLimiting(HostingExtensions.LoginPolicy)]
+    [ServiceFilter(typeof(AccountRateLimitFilter))]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
+    {
+        var userId = User.FindFirstValue("userId");
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var result = await _authService.ChangePasswordAsync(userId, request.CurrentPassword, request.NewPassword);
+        switch (result.Outcome)
+        {
+            case ChangePasswordOutcome.Changed:
+                return Ok(result.Session);
+            case ChangePasswordOutcome.WrongPassword:
+                return BadRequest(new { message = "Your current password is incorrect." });
+            case ChangePasswordOutcome.SameAsCurrent:
+                return BadRequest(new { message = "Choose a password you are not using now." });
+            case ChangePasswordOutcome.Throttled:
+                return TooManyAttempts(result.RetryAfter);
+            default:
+                return NotFound();
+        }
+    }
+
+    [HttpDelete("me")]
+    [Authorize]
+    [EnableRateLimiting(HostingExtensions.LoginPolicy)]
+    [ServiceFilter(typeof(AccountRateLimitFilter))]
+    public async Task<IActionResult> DeleteAccount(DeleteAccountRequest request)
+    {
+        var userId = User.FindFirstValue("userId");
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        var result = await _authService.DeleteAccountAsync(userId, request.Password);
+        switch (result.Outcome)
+        {
+            case DeleteAccountOutcome.Deleted:
+                return NoContent();
+            case DeleteAccountOutcome.WrongPassword:
+                return BadRequest(new { message = "Your password is incorrect." });
+            case DeleteAccountOutcome.OwnsProjects:
+                var n = result.ProjectCount;
+                return Conflict(new
+                {
+                    message = n == 1
+                        ? "You own 1 project. Delete it first, or ask an admin."
+                        : $"You own {n} projects. Delete them first, or ask an admin.",
+                    code = "owns-projects",
+                    projectCount = n,
+                });
+            case DeleteAccountOutcome.LastAdmin:
+                return Conflict(new { message = "You are the only admin. Make another admin first.", code = "last-admin" });
+            case DeleteAccountOutcome.Throttled:
+                return TooManyAttempts(result.RetryAfter);
+            default:
+                return NotFound();
+        }
+    }
+
+    private IActionResult TooManyAttempts(TimeSpan? retryAfter)
+    {
+        if (retryAfter is not null)
+        {
+            Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.Value.TotalSeconds)).ToString();
+        }
+        return StatusCode(StatusCodes.Status429TooManyRequests, new { message = HostingExtensions.TooManyAttemptsMessage });
     }
 }

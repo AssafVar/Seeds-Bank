@@ -4,9 +4,10 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { classes } from "../../../styles/adminStyle.js";
 import CrudTable from "../../../components/admin/CrudTable.jsx";
-import FormDialog from "../../../components/admin/FormDialog.jsx";
+import EditPanel from "../../../components/admin/EditPanel.jsx";
 import SectionHeader from "../../../components/admin/SectionHeader.jsx";
 import Spinner from "../../../components/common/Spinner.jsx";
+import useEditPanel from "../../../hooks/useEditPanel";
 import { createNewsPost, deleteNewsPost, getNews, updateNewsPost } from "../../../services/serverCalls";
 
 const emptyForm = { title: "", body: "" };
@@ -37,12 +38,17 @@ const columns = [
 function NewsSection() {
   const [isLoading, setIsLoading] = useState(true);
   const [posts, setPosts] = useState([]);
-  const [form, setForm] = useState(emptyForm);
-  const [editingId, setEditingId] = useState(null);
   const [message, setMessage] = useState("");
-  const [dialogOpen, setDialogOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+
+  const { isOpen, editing, form, setForm, openNew, openRow, close } = useEditPanel({
+    rows: posts,
+    ready: !isLoading,
+    emptyForm,
+    toForm: (post) => ({ title: post.title, body: post.body }),
+  });
+  const editingId = editing?.id ?? null;
 
   const load = async () => {
     const data = await getNews();
@@ -50,43 +56,28 @@ function NewsSection() {
   };
 
   useEffect(() => {
-    load().then(() => setIsLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    getNews().then((data) => {
+      if (data) setPosts(data);
+      setIsLoading(false);
+    });
   }, []);
-
-  const resetForm = () => {
-    setEditingId(null);
-    setForm(emptyForm);
-    setDialogOpen(false);
-  };
-
-  const handleAdd = () => {
-    resetForm();
-    setDialogOpen(true);
-  };
-
-  const handleEdit = (post) => {
-    setEditingId(post.id);
-    setForm({ title: post.title, body: post.body });
-    setDialogOpen(true);
-  };
 
   const handleSave = async () => {
     if (!form.title || !form.body) return;
     setIsSaving(true);
-    if (editingId) {
+    if (editingId !== null) {
       const success = await updateNewsPost(editingId, form.title, form.body);
       setMessage(success ? "Saved" : "Failed to save");
       if (success) {
         await load();
-        resetForm();
+        close();
       }
     } else {
       const created = await createNewsPost(form.title, form.body);
       setMessage(created ? "Published" : "Failed to publish");
       if (created) {
         setPosts([created, ...posts]);
-        resetForm();
+        close();
       }
     }
     setIsSaving(false);
@@ -99,7 +90,7 @@ function NewsSection() {
     setDeletingId(null);
     if (success) {
       setPosts(posts.filter((post) => post.id !== id));
-      if (editingId === id) resetForm();
+      if (editingId === id) close();
     }
   };
 
@@ -113,25 +104,28 @@ function NewsSection() {
 
   return (
     <Box style={classes.sectionBox}>
-      <SectionHeader title="News posts" buttonLabel="New post" onAdd={handleAdd} />
+      <SectionHeader title="News posts" buttonLabel="New post" onAdd={openNew} />
         <CrudTable
           columns={columns}
           rows={posts}
           getRowId={(post) => post.id}
           getRowLabel={(post) => post.title}
           selectedId={editingId}
-          onEdit={handleEdit}
+          onEdit={openRow}
+          onRowClick={openRow}
           onDelete={handleDelete}
           deletingId={deletingId}
           emptyText="No posts yet."
         />
-        <FormDialog
-          open={dialogOpen}
-          onClose={resetForm}
-          title={editingId ? "Edit post" : "New post"}
+        <EditPanel
+          open={isOpen}
+          onClose={close}
+          title={editingId !== null ? "Edit post" : "New post"}
+          onDelete={editingId !== null ? () => handleDelete(editingId) : undefined}
+          deleteNoun="post"
           message={message}
           onSave={handleSave}
-          saveLabel={editingId ? "Save" : "Publish"}
+          saveLabel={editingId !== null ? "Save" : "Publish"}
           saving={isSaving}
           saveDisabled={!form.title || !form.body || isSaving}
         >
@@ -143,7 +137,7 @@ function NewsSection() {
             value={form.body}
             onChange={(e) => setForm({ ...form, body: e.target.value })}
           />
-        </FormDialog>
+        </EditPanel>
     </Box>
   );
 }

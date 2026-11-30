@@ -22,4 +22,17 @@ public class User
 
     [Column("isAdmin")]
     public bool IsAdmin { get; set; }
+
+    // Random value carried in every JWT. Rotating it (password change) makes all earlier tokens invalid.
+    [Column("securityStamp")]
+    [MaxLength(64)]
+    public string SecurityStamp { get; set; } = NewSecurityStamp();
+
+    public static string NewSecurityStamp() =>
+        Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16));
+
+    // Server-made account id: 128 random bits, url-safe, 22 characters of [A-Za-z0-9_-].
+    public static string NewUserId() =>
+        Convert.ToBase64String(System.Security.Cryptography.RandomNumberGenerator.GetBytes(16))
+            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

@@ -2,6 +2,7 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
 using Microsoft.IdentityModel.Tokens;
+using SeedsBank.Server.Hosting;
 using SeedsBank.Server.Models;
 
 namespace SeedsBank.Server.Services;
@@ -28,6 +29,7 @@ public class JwtTokenService : IJwtTokenService
             new Claim("userName", user.UserName ?? string.Empty),
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim("isAdmin", user.IsAdmin ? "true" : "false"),
+            new Claim(UserTokenValidator.StampClaim, user.SecurityStamp),
             new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString()),
         };
 

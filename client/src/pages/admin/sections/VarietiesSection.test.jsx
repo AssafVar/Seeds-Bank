@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders.jsx";
 import {
@@ -110,5 +110,67 @@ describe("VarietiesSection", () => {
 
     await waitFor(() => expect(screen.queryByText("Cherry Tomato")).not.toBeInTheDocument());
     expect(deleteVegetableVariety).toHaveBeenCalledWith(1);
+  });
+
+  describe("URL-driven edit panel", () => {
+    it("opens the add form from ?edit=new", async () => {
+      getVegetableVarieties.mockResolvedValue([{ id: 1, name: "Tomato", plantSpacing: 0.5, rowSpacing: 1, waterMmPerSeason: 400, fertilizerKgPer100m2: 3, seedBufferPercent: 0.1, seedUnit: "seeds" }]);
+
+      renderWithProviders(<VarietiesSection />, { route: "/app/admin/varieties?edit=new" });
+
+      expect(await screen.findByRole("dialog", { name: "New variety" })).toBeInTheDocument();
+    });
+
+    it("opens a prefilled edit form from ?edit=<id>", async () => {
+      getVegetableVarieties.mockResolvedValue([{ id: 1, name: "Tomato", plantSpacing: 0.5, rowSpacing: 1, waterMmPerSeason: 400, fertilizerKgPer100m2: 3, seedBufferPercent: 0.1, seedUnit: "seeds" }]);
+
+      renderWithProviders(<VarietiesSection />, { route: "/app/admin/varieties?edit=1" });
+
+      expect(await screen.findByRole("dialog", { name: "Edit variety" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Name")).toHaveValue("Tomato");
+    });
+
+    it.each(["999", "abc", "1e3", "-1", "0x1", "1;2", "../x"])("drops an ?edit=%s that matches no row", async (value) => {
+      getVegetableVarieties.mockResolvedValue([{ id: 1, name: "Tomato", plantSpacing: 0.5, rowSpacing: 1, waterMmPerSeason: 400, fertilizerKgPer100m2: 3, seedBufferPercent: 0.1, seedUnit: "seeds" }]);
+
+      renderWithProviders(<VarietiesSection />, { route: `/app/admin/varieties?edit=${encodeURIComponent(value)}` });
+      await screen.findByText("Tomato");
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("closes the panel when Cancel is clicked", async () => {
+      getVegetableVarieties.mockResolvedValue([{ id: 1, name: "Tomato", plantSpacing: 0.5, rowSpacing: 1, waterMmPerSeason: 400, fertilizerKgPer100m2: 3, seedBufferPercent: 0.1, seedUnit: "seeds" }]);
+
+      renderWithProviders(<VarietiesSection />, { route: "/app/admin/varieties?edit=1" });
+      await screen.findByRole("dialog", { name: "Edit variety" });
+
+      userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    });
+
+    it("deletes from the panel after confirming", async () => {
+      getVegetableVarieties.mockResolvedValue([{ id: 1, name: "Tomato", plantSpacing: 0.5, rowSpacing: 1, waterMmPerSeason: 400, fertilizerKgPer100m2: 3, seedBufferPercent: 0.1, seedUnit: "seeds" }]);
+      deleteVegetableVariety.mockResolvedValue(true);
+
+      renderWithProviders(<VarietiesSection />, { route: "/app/admin/varieties?edit=1" });
+      await screen.findByRole("dialog", { name: "Edit variety" });
+
+      userEvent.click(within(screen.getByRole("dialog", { name: "Edit variety" })).getByRole("button", { name: "Delete" }));
+      userEvent.click(screen.getAllByRole("button", { name: "Delete" }).pop());
+
+      await waitFor(() => expect(deleteVegetableVariety).toHaveBeenCalledWith(1));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit variety" })).not.toBeInTheDocument());
+    });
+
+    it("opens the panel when a row is clicked", async () => {
+      getVegetableVarieties.mockResolvedValue([{ id: 1, name: "Tomato", plantSpacing: 0.5, rowSpacing: 1, waterMmPerSeason: 400, fertilizerKgPer100m2: 3, seedBufferPercent: 0.1, seedUnit: "seeds" }]);
+
+      renderWithProviders(<VarietiesSection />);
+      userEvent.click(await screen.findByText("Tomato"));
+
+      expect(await screen.findByRole("dialog", { name: "Edit variety" })).toBeInTheDocument();
+    });
   });
 });

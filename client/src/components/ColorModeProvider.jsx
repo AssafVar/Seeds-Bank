@@ -57,19 +57,23 @@ function ColorModeProvider({ children }) {
 
   const muiTheme = useMemo(() => buildTheme(mode), [mode]);
 
+  // "system" is not stored: removing the key means "follow the device", which
+  // is also what every browser without the key already does.
   const setMode = useCallback((next) => {
-    if (next !== "light" && next !== "dark") return;
+    if (next !== "light" && next !== "dark" && next !== "system") return;
     try {
-      localStorage.setItem(COLOR_MODE_KEY, next);
+      if (next === "system") localStorage.removeItem(COLOR_MODE_KEY);
+      else localStorage.setItem(COLOR_MODE_KEY, next);
     } catch (e) {
       // not persisted; still applies for this session
     }
-    setStored(next);
+    setStored(next === "system" ? null : next);
   }, []);
 
   const toggleMode = useCallback(() => setMode(mode === "dark" ? "light" : "dark"), [mode, setMode]);
 
-  const value = useMemo(() => ({ mode, setMode, toggleMode }), [mode, setMode, toggleMode]);
+  const preference = stored ?? "system";
+  const value = useMemo(() => ({ mode, preference, setMode, toggleMode }), [mode, preference, setMode, toggleMode]);
 
   return (
     <ColorModeContext.Provider value={value}>

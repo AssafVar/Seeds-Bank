@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import Grid from "@mui/material/Grid";
 import IconButton from "@mui/material/IconButton";
 import TextField from "@mui/material/TextField";
@@ -8,7 +7,10 @@ import Typography from "@mui/material/Typography";
 import DeleteIcon from "@mui/icons-material/Delete";
 import { classes } from "../../../styles/adminStyle.js";
 import ConfirmDialog from "../../../components/admin/ConfirmDialog.jsx";
+import EditPanel from "../../../components/admin/EditPanel.jsx";
+import SectionHeader from "../../../components/admin/SectionHeader.jsx";
 import Spinner, { InlineSpinner } from "../../../components/common/Spinner.jsx";
+import { useSearchParams } from "react-router-dom";
 import {
   deleteGalleryImage,
   getSiteContent,
@@ -22,6 +24,40 @@ function GallerySection() {
   const [caption, setCaption] = useState("");
   const [isUploading, setIsUploading] = useState(false);
   const [uploadMessage, setUploadMessage] = useState("");
+  // The upload panel is ?edit=new. Photos have no caption-edit endpoint, so
+  // there is no ?edit=<id>; anything else is dropped.
+  const [params, setParams] = useSearchParams();
+  const editParam = params.get("edit");
+  const panelOpen = editParam === "new";
+
+  const setEdit = (value, replace) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        if (value === null) next.delete("edit");
+        else next.set("edit", value);
+        return next;
+      },
+      { replace }
+    );
+  const closePanel = () => {
+    setSelectedFile(null);
+    setCaption("");
+    setEdit(null, true);
+  };
+
+  useEffect(() => {
+    if (!isLoading && editParam !== null && editParam !== "new") {
+      setParams(
+        (prev) => {
+          const next = new URLSearchParams(prev);
+          next.delete("edit");
+          return next;
+        },
+        { replace: true }
+      );
+    }
+  }, [isLoading, editParam, setParams]);
   const [deletingImageId, setDeletingImageId] = useState(null);
   const [confirmImageId, setConfirmImageId] = useState(null);
 
@@ -39,9 +75,8 @@ function GallerySection() {
     setIsUploading(false);
     if (uploaded) {
       setImages([uploaded, ...images]);
-      setSelectedFile(null);
-      setCaption("");
       setUploadMessage("Uploaded");
+      closePanel();
     } else {
       setUploadMessage("Upload failed");
     }
@@ -67,23 +102,29 @@ function GallerySection() {
 
   return (
     <Box style={classes.sectionBox}>
-      <Typography variant="h6" gutterBottom>
-        Picture gallery
-      </Typography>
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 2, mb: 2 }}>
+      <SectionHeader title="Picture gallery" buttonLabel="Upload photo" onAdd={() => setEdit("new", false)} />
+      {uploadMessage && (
+        <Typography variant="body2" role="status" sx={{ mb: 1 }}>
+          {uploadMessage}
+        </Typography>
+      )}
+        <EditPanel
+          open={panelOpen}
+          onClose={closePanel}
+          title="Upload photo"
+          onSave={handleUpload}
+          saveLabel="Upload"
+          saving={isUploading}
+          saveDisabled={!selectedFile || isUploading}
+        >
           <input
             type="file"
+            aria-label="Photo file"
             accept="image/png,image/jpeg,image/webp,image/gif"
             onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
           />
           <TextField label="Caption (optional)" value={caption} onChange={(e) => setCaption(e.target.value)} />
-          <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-            <Button variant="contained" onClick={handleUpload} disabled={!selectedFile || isUploading}>
-              {isUploading ? <InlineSpinner size={20} /> : "Upload"}
-            </Button>
-            {uploadMessage && <Typography variant="body2">{uploadMessage}</Typography>}
-          </Box>
-        </Box>
+        </EditPanel>
         <Grid container spacing={1}>
           {images.map((image) => (
             <Grid item xs={6} sm={4} key={image.id}>
@@ -94,10 +135,10 @@ function GallerySection() {
                   style={{ width: "100%", borderRadius: 4 }}
                 />
                 <IconButton
-                  size="small"
+                  aria-label={`Delete photo ${image.caption || ""}`.trim()}
                   onClick={() => setConfirmImageId(image.id)}
                   disabled={deletingImageId === image.id}
-                  sx={{ position: "absolute", top: 0, right: 0, bgcolor: "background.paper" }}
+                  sx={{ position: "absolute", top: 4, right: 4, width: 44, height: 44, bgcolor: "background.paper" }}
                 >
                   {deletingImageId === image.id ? (
                     <InlineSpinner size={16} />
