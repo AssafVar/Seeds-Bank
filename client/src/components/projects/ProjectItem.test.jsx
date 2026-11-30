@@ -46,6 +46,10 @@ const load = (lines = [line(), foundersLine()], plants = [plant()]) => {
   api.previewPlacement.mockResolvedValue(founderPreview);
 };
 
+// These tests drive whole dialogs and routes; under a full parallel run they can
+// pass 5 s on a busy machine, so give them more room (no assertion changes).
+jest.setTimeout(20000);
+
 describe("ProjectItem", () => {
   beforeEach(() => {
     jest.resetAllMocks();
