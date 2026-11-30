@@ -109,9 +109,9 @@ describe("FieldPage", () => {
 
   it("selects a sub-field from ?sub= and ignores an id that is not a sub-field", async () => {
     getFieldDetail.mockResolvedValue(detail());
-    const first = renderPage("/app/projects/5/fields/9?sub=92");
+    const view = renderPage("/app/projects/5/fields/9?sub=92");
     expect(await screen.findByText("journal-tab sub=92 field=9")).toBeInTheDocument();
-    first.unmount();
+    view.unmount();
     renderPage("/app/projects/5/fields/9?sub=999");
     expect(await screen.findByText("journal-tab sub=null field=9")).toBeInTheDocument();
   });

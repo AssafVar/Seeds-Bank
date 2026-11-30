@@ -23,8 +23,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import { STATUS_OPTIONS, STATUS_CHIP_COLOR, statusLabel } from "../../libs/fieldStatus.js";
 import { InlineSpinner } from "../common/Spinner.jsx";
 import FieldTimeline from "./FieldTimeline.jsx";
-import FieldLaborTab from "./FieldLaborTab.jsx";
-import { getVegetableVarieties, getWorkers } from "../../services/serverCalls";
+import { getVegetableVarieties } from "../../services/serverCalls";
 
 const emptyNewField = {
   name: "",
@@ -439,9 +438,7 @@ function ManageSubFieldsPanel({
   onUpdateGeometry,
   onUpdateProperties,
   onDelete,
-  onGetWorkLogs,
-  onCreateWorkLog,
-  onDeleteWorkLog,
+  renderWorkLog,
   onClose,
 }) {
   const [selectedId, setSelectedId] = useState(null);
@@ -461,14 +458,12 @@ function ManageSubFieldsPanel({
   const [deletingFieldId, setDeletingFieldId] = useState(null);
 
   const [varieties, setVarieties] = useState([]);
-  const [workers, setWorkers] = useState([]);
 
   const saveTimeoutRef = useRef(null);
   const pendingSaveRef = useRef(null);
 
   useEffect(() => {
     getVegetableVarieties().then((data) => data && setVarieties(data));
-    getWorkers().then((data) => data && setWorkers(data));
   }, []);
 
   const commitSave = async (fieldId, values) => {
@@ -755,14 +750,15 @@ function ManageSubFieldsPanel({
   const selectedField = subFields.find((f) => f.id === selectedId);
 
   return (
-    <Box sx={{ flex: 1, minHeight: 0, display: "flex", overflow: "hidden" }}>
+    <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: { xs: "column", md: "row" }, overflow: { xs: "visible", md: "hidden" } }}>
       <Box
         sx={{
-          width: 460,
+          width: { xs: "auto", md: 460 },
           flexShrink: 0,
-          p: 3,
-          overflowY: "auto",
-          borderRight: "1px solid",
+          p: { xs: 2, md: 3 },
+          overflowY: { md: "auto" },
+          borderRight: { md: "1px solid" },
+          borderBottom: { xs: "1px solid", md: "none" },
           borderColor: "divider",
           display: "flex",
           flexDirection: "column",
@@ -890,7 +886,7 @@ function ManageSubFieldsPanel({
           >
             <Tab label="Basics" />
             <Tab label="Field Data" />
-            <Tab label="Labor" />
+            <Tab label="Work log" />
           </Tabs>
         )}
 
@@ -905,6 +901,7 @@ function ManageSubFieldsPanel({
             <TextField
               label="Field name"
               fullWidth
+              inputProps={{ maxLength: 100 }}
               value={newField.name}
               onChange={(e) => updateFieldValue({ name: e.target.value })}
             />
@@ -1020,12 +1017,14 @@ function ManageSubFieldsPanel({
               />
               <TextField
                 label="Unit" placeholder="kg" fullWidth
+                inputProps={{ maxLength: 30 }}
                 value={newField.yieldUnit}
                 onChange={(e) => updateFieldValue({ yieldUnit: e.target.value })}
               />
             </Box>
             <TextField
               label="Notes"
+              inputProps={{ maxLength: 2000 }}
               placeholder="Irrigation, fertilizing, pest issues, anything else worth logging..."
               multiline
               minRows={3}
@@ -1043,7 +1042,7 @@ function ManageSubFieldsPanel({
         )}
 
         <Box sx={{ display: "flex", gap: 1 }}>
-          <Button onClick={onClose}>Close</Button>
+          {onClose && <Button onClick={onClose}>Close</Button>}
           {selectedId ? (
             <Button variant="contained" onClick={handleDoneEditing}>
               Done
@@ -1056,8 +1055,8 @@ function ManageSubFieldsPanel({
         </Box>
       </Box>
 
-      <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-        <Box sx={{ flex: 1, minHeight: 0, display: "flex", alignItems: "flex-start", justifyContent: "center", p: 3, overflow: "auto" }}>
+      <Box sx={{ flex: { xs: "none", md: 1 }, minHeight: 0, display: "flex", flexDirection: "column" }}>
+        <Box sx={{ flex: 1, minHeight: 0, display: "flex", alignItems: "flex-start", justifyContent: "center", p: { xs: 1, md: 3 }, overflow: "auto" }}>
           <SubFieldsOverview
             parentField={parentField}
             subFields={subFields}
@@ -1093,13 +1092,7 @@ function ManageSubFieldsPanel({
         )}
         {selectedId && activeEditTab === 2 && (
           <Box sx={{ borderTop: "1px solid", borderColor: "divider", overflowY: "auto", maxHeight: "40%" }}>
-            <FieldLaborTab
-              fieldId={selectedId}
-              workers={workers}
-              onGetWorkLogs={onGetWorkLogs}
-              onCreateWorkLog={onCreateWorkLog}
-              onDeleteWorkLog={onDeleteWorkLog}
-            />
+            {renderWorkLog ? renderWorkLog(selectedId) : null}
           </Box>
         )}
       </Box>
