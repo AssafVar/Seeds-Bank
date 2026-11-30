@@ -10,9 +10,9 @@ beforeEach(() => jest.resetAllMocks());
 
 const load = async (pages) => {
   api.getFieldWorkLogs.mockResolvedValue(pages);
-  const hook = renderHook(() => useFieldJournal(ids));
-  await waitFor(() => expect(hook.result.current.status).toBe("ready"));
-  return hook;
+  const utils = renderHook(() => useFieldJournal(ids));
+  await waitFor(() => expect(utils.result.current.status).toBe("ready"));
+  return utils;
 };
 
 describe("useFieldJournal", () => {
