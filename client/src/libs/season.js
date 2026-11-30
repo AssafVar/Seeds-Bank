@@ -149,3 +149,15 @@ export const attentionText = (code, row) => {
   const make = ATTENTION_TEXT[code];
   return make ? make(row?.name || "A field") : "";
 };
+
+// "14 Jun", with the year when it is not this year's.
+export const formatLogDate = (value, today = new Date()) => {
+  const d = parseDateOnly(value);
+  if (!d) return "";
+  const base = `${d.getDate()} ${MONTHS[d.getMonth()]}`;
+  return d.getFullYear() === today.getFullYear() ? base : `${base} ${d.getFullYear()}`;
+};
+
+// Today as "YYYY-MM-DD" in the local calendar, for a date input.
+export const todayInputValue = (today = new Date()) =>
+  `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;

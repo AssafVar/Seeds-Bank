@@ -2,6 +2,7 @@ import {
   attentionText,
   barSpan,
   daysBetween,
+  formatLogDate,
   formatShortDate,
   monthTicks,
   nextEvent,
@@ -10,6 +11,7 @@ import {
   rollupStatus,
   seasonProgress,
   seasonRange,
+  todayInputValue,
   todayOffset,
 } from "./season";
 
@@ -150,5 +152,16 @@ describe("attentionText", () => {
     expect(attentionText("no-variety", { name: "South-1" })).toBe("South-1 has no variety assigned");
     expect(attentionText("harvest-overdue", { name: "N2" })).toBe("N2 is past its harvest date");
     expect(attentionText("mystery", { name: "N2" })).toBe("");
+  });
+});
+
+describe("log dates", () => {
+  it("adds the year only for other years", () => {
+    expect(formatLogDate("2026-06-02T00:00:00", TODAY)).toBe("2 Jun");
+    expect(formatLogDate("2025-12-31", TODAY)).toBe("31 Dec 2025");
+    expect(formatLogDate("x", TODAY)).toBe("");
+  });
+  it("formats today for a date input", () => {
+    expect(todayInputValue(new Date(2026, 0, 5))).toBe("2026-01-05");
   });
 });
