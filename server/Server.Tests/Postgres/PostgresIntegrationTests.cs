@@ -30,7 +30,7 @@ public class PostgresIntegrationTests
 
         Assert.Empty(db.Database.GetPendingMigrations());
         Assert.Equal(
-            new[] { "20261128151711_InitialPostgres", "20261128194157_AddHomeSummaryIndexes" },
+            new[] { "20261128151711_InitialPostgres", "20261128194157_AddHomeSummaryIndexes", "20261130170115_AddFieldWorkLogNote" },
             db.Database.GetAppliedMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
     }
