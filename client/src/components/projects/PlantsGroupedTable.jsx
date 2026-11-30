@@ -21,16 +21,23 @@ import EditIcon from "@mui/icons-material/Edit";
 import GrassIcon from "@mui/icons-material/Grass";
 import LinkOffIcon from "@mui/icons-material/LinkOff";
 import { errorInfo } from "../../libs/pedigree";
+import { ACTIONS_WIDTH, FIXED_COLUMNS, PARENT_WIDTH, TAG_WIDTH, traitColumns } from "../../libs/plantColumns";
 import { KebabMenu, LineHeader, PopulationHeader, menuItem } from "./GroupHeaders.jsx";
 import { GenerationChip, ParentRemovedChip } from "./PedigreeChips.jsx";
 
-const COLUMNS = 8;
-const HEADERS = ["Tag", "Mother", "Father", "Fruit color", "Fruit wt (g)", "Seed color", "Seed wt (mg)"];
-const TRAIT_COLUMNS = ["fruitColor", "fruitWeight", "seedColor", "seedWeight"];
 const POPULATION_LIMIT = 5;
-// Tag gets room for real tags; the generation chip never squeezes it.
-const COLUMN_WIDTHS = [210, 150, 150, 100, 90, 100, 90, 150];
 export const PAGE_SIZE_OPTIONS = [25, 50, 100];
+
+// The tag column stays put while the traits scroll sideways. Its background is
+// opaque (paper) so cells never show through; on hover it layers the same
+// translucent overlay the row uses, so it matches in light and dark.
+export const stickyTagSx = {
+  position: "sticky",
+  left: 0,
+  zIndex: 1,
+  bgcolor: "background.paper",
+  "tr:hover > &": { backgroundImage: (theme) => `linear-gradient(${theme.palette.action.hover}, ${theme.palette.action.hover})` },
+};
 
 function ParentCell({ parent, role, onOpen, onEditParents }) {
   if (parent.removed) return <ParentRemovedChip onClick={onEditParents} />;
@@ -99,15 +106,23 @@ function TraitCell({ plant, field, label, onSave }) {
   );
 }
 
-function PlantRow({ plant, onAction, onSaveTrait }) {
+function PlantRow({ plant, columns, onAction, onSaveTrait }) {
   const hasParents = Boolean(plant.mother || plant.father);
   return (
     <TableRow hover>
-      <TableCell component="th" scope="row" sx={{ pl: 6, fontWeight: 600 }}>
+      <TableCell component="th" scope="row" sx={{ pl: 6, fontWeight: 600, ...stickyTagSx }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1, minWidth: 0 }}>
-          <Typography component="span" noWrap title={plant.tag} sx={{ fontWeight: 600, minWidth: 0, flex: "1 1 auto" }}>
+          <Link
+            component="button"
+            type="button"
+            underline="hover"
+            noWrap
+            title={plant.tag}
+            onClick={() => onAction({ type: "open-plant", plant })}
+            sx={{ fontWeight: 600, minHeight: 44, minWidth: 0, flex: "1 1 auto", textAlign: "left", fontFamily: "monospace" }}
+          >
             {plant.tag}
-          </Typography>
+          </Link>
           <Box sx={{ flexShrink: 0 }}>
             <GenerationChip label={plant.label} kept={Boolean(plant.mother?.removed || plant.father?.removed)} />
           </Box>
@@ -127,9 +142,9 @@ function PlantRow({ plant, onAction, onSaveTrait }) {
           hasParents && <Typography variant="body2" color="text.secondary">—</Typography>
         )}
       </TableCell>
-      {TRAIT_COLUMNS.map((field, i) => (
-        <TableCell key={field}>
-          <TraitCell plant={plant} field={field} label={HEADERS[3 + i]} onSave={onSaveTrait} />
+      {columns.map((c) => (
+        <TableCell key={c.key}>
+          <TraitCell plant={plant} field={c.key} label={c.label} onSave={onSaveTrait} />
         </TableCell>
       ))}
       <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
@@ -149,14 +164,6 @@ function PlantRow({ plant, onAction, onSaveTrait }) {
   );
 }
 
-const fullRow = (key, children, sx) => (
-  <TableRow key={key}>
-    <TableCell colSpan={COLUMNS} sx={{ p: 0, ...sx }}>
-      {children}
-    </TableCell>
-  </TableRow>
-);
-
 export default function PlantsGroupedTable({
   lines,
   counts,
@@ -171,22 +178,39 @@ export default function PlantsGroupedTable({
   onPageSize,
   onAction,
   onSaveTrait,
+  traitKeys,
 }) {
   const [showAll, setShowAll] = useState(() => new Set());
+  const columns = traitColumns(traitKeys);
+  const colSpan = FIXED_COLUMNS + columns.length;
+  const fullRow = (key, children, sx) => (
+    <TableRow key={key}>
+      <TableCell colSpan={colSpan} sx={{ p: 0, ...sx }}>
+        {children}
+      </TableCell>
+    </TableRow>
+  );
+  const widths = [TAG_WIDTH, PARENT_WIDTH, PARENT_WIDTH, ...columns.map((c) => c.width), ACTIONS_WIDTH];
+  const minWidth = widths.reduce((n, w) => n + w, 0);
 
   return (
-    <Paper variant="outlined" sx={{ borderRadius: 4, overflow: "hidden" }}>
+    <Paper variant="outlined" sx={{ borderRadius: 3, overflow: "hidden" }}>
       <TableContainer sx={{ maxHeight: "calc(100vh - 320px)", minHeight: 160 }}>
-        <Table stickyHeader size="small" aria-label="Plants grouped by line and population" sx={{ minWidth: 1030, tableLayout: "fixed" }}>
+        <Table stickyHeader size="small" aria-label="Plants grouped by line and population" sx={{
+            minWidth,
+            tableLayout: "fixed",
+            "& thead th": { color: "text.secondary", fontSize: 13, fontWeight: 600, whiteSpace: "nowrap" },
+          }}
+        >
           <colgroup>
-            {COLUMN_WIDTHS.map((w, i) => (
+            {widths.map((w, i) => (
               <col key={i} style={{ width: w }} />
             ))}
           </colgroup>
           <TableHead>
             <TableRow>
-              {HEADERS.map((h, i) => (
-                <TableCell key={h} sx={{ pl: i === 0 ? 6 : undefined, fontWeight: 700 }}>
+              {["Tag", "Mother", "Father", ...columns.map((c) => c.label)].map((h, i) => (
+                <TableCell key={h} sx={i === 0 ? { pl: 6, left: 0, zIndex: 3, bgcolor: "background.paper" } : undefined}>
                   {h}
                 </TableCell>
               ))}
@@ -239,7 +263,7 @@ export default function PlantsGroupedTable({
                                 Could not load plants. Check your connection and try again.
                               </Alert>
                             )}
-                          {popOpen && (state?.items ?? []).map((plant) => <PlantRow key={plant.plantId} plant={plant} onAction={onAction} onSaveTrait={onSaveTrait} />)}
+                          {popOpen && (state?.items ?? []).map((plant) => <PlantRow key={plant.plantId} plant={plant} columns={columns} onAction={onAction} onSaveTrait={onSaveTrait} />)}
                           {popOpen &&
                             state &&
                             state.totalCount > PAGE_SIZE_OPTIONS[0] &&

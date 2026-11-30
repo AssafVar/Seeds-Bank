@@ -8,7 +8,7 @@ describe("ProjectTabsBar", () => {
 
     expect(screen.getByRole("tablist", { name: "Project sections" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Fields", selected: true })).toHaveAttribute("href", "/app/projects/p1/fields");
-    expect(screen.getByRole("tab", { name: "Plants" })).toHaveAttribute("href", "/app/projects/p1/lines");
+    expect(screen.getByRole("tab", { name: "Lines & populations" })).toHaveAttribute("href", "/app/projects/p1/lines");
     expect(screen.getByRole("tab", { name: "Varieties" })).toHaveAttribute("href", "/app/projects/p1/varieties");
   });
 
@@ -24,8 +24,17 @@ describe("ProjectTabsBar", () => {
     expect(screen.queryByRole("tab", { name: "Later" })).not.toBeInTheDocument();
   });
 
+  it("is sticky with an opaque background", () => {
+    renderWithProviders(<ProjectTabsBar projectId="p1" value="lines" />);
+    const bar = screen.getByRole("tablist", { name: "Project sections" }).closest(".MuiTabs-root").parentElement;
+    const style = window.getComputedStyle(bar);
+    expect(style.position).toBe("sticky");
+    expect(style.backgroundColor).not.toBe("");
+    expect(style.backgroundColor).not.toBe("transparent");
+  });
+
   it("encodes the project id in the link", () => {
     renderWithProviders(<ProjectTabsBar projectId="a/b" value="lines" />);
-    expect(screen.getByRole("tab", { name: "Plants" })).toHaveAttribute("href", "/app/projects/a%2Fb/lines");
+    expect(screen.getByRole("tab", { name: "Lines & populations" })).toHaveAttribute("href", "/app/projects/a%2Fb/lines");
   });
 });

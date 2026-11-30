@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import useProjectPedigree, { parseFilterParams } from "./useProjectPedigree";
+import useProjectOverview from "./useProjectOverview";
 import * as api from "../services/serverCalls";
 
 jest.mock("../services/serverCalls", () => {
@@ -20,7 +21,15 @@ const page = (items, over = {}) => ({ items, page: 1, pageSize: 25, totalCount: 
 
 const setup = (route = "/") => {
   const wrapper = ({ children }) => <MemoryRouter initialEntries={[route]}>{children}</MemoryRouter>;
-  return renderHook(() => useProjectPedigree({ userId: "u1", projectId: "pr1", pageSize: 25 }), { wrapper });
+  // The overview now belongs to the project layout; compose both the way ProjectItem does.
+  return renderHook(
+    () => {
+      const overview = useProjectOverview({ userId: "u1", projectId: "pr1" });
+      const pedigree = useProjectPedigree({ userId: "u1", projectId: "pr1", pageSize: 25, overview });
+      return { ...pedigree, overviewStatus: overview.status };
+    },
+    { wrapper }
+  );
 };
 
 beforeEach(() => {
@@ -45,34 +54,19 @@ describe("parseFilterParams", () => {
 describe("useProjectPedigree", () => {
   it("loads the overview and counts", async () => {
     const { result } = setup();
-    expect(result.current.status).toBe("loading");
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.overviewStatus).toBe("loading");
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     expect(result.current.lines).toHaveLength(1);
     expect(result.current.headers).toEqual({ projectName: "P" });
     await waitFor(() => expect(result.current.counts.total).toBe(3));
     expect(result.current.counts.byPopulation[10]).toBe(3);
   });
 
-  it.each([[403], [404]])("maps %i to a no-access state without the body", async (code) => {
-    api.getProjectOverview.mockRejectedValue({ response: { status: code, data: { message: "secret detail" } } });
-    const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("error"));
-    expect(result.current.loadError).toEqual({ kind: "no-access", status: code });
-    expect(JSON.stringify(result.current.loadError)).not.toContain("secret");
-  });
-
-  it("shows a generic failed state for a network error", async () => {
-    api.getProjectOverview.mockRejectedValue(new Error("boom"));
-    const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("error"));
-    expect(result.current.loadError.kind).toBe("failed");
-  });
-
   it("handles an empty project", async () => {
     api.getProjectOverview.mockResolvedValue({ projectHeaders: {}, lines: [] });
     api.getPlantCounts.mockResolvedValue({ total: 0, lines: [], populations: [] });
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     expect(result.current.lines).toEqual([]);
   });
 
@@ -85,7 +79,7 @@ describe("useProjectPedigree", () => {
 
   it("ignores hostile URL params", async () => {
     const { result } = setup("/?line=abc&latest=2");
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     expect(result.current.filters).toMatchObject({ lineId: null, latestOnly: false });
   });
 
@@ -119,7 +113,7 @@ describe("useProjectPedigree", () => {
 
   it("expands a population, loads page 1 and collapses again", async () => {
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     act(() => result.current.togglePopulation(10));
     expect(result.current.expandedPopulationIds.has(10)).toBe(true);
     await waitFor(() => expect(result.current.plantsByPopulation[10]?.status).toBe("ready"));
@@ -130,7 +124,7 @@ describe("useProjectPedigree", () => {
 
   it("toggles line expansion", async () => {
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     act(() => result.current.toggleLine(1));
     expect(result.current.expandedLineIds.has(1)).toBe(true);
     act(() => result.current.toggleLine(1));
@@ -143,7 +137,7 @@ describe("useProjectPedigree", () => {
       .mockResolvedValueOnce(page([plant({ plantId: "p2", tag: "RA-2" })], { page: 2, totalCount: 3 }))
       .mockResolvedValueOnce(page([plant({ plantId: "p3", tag: "RA-3" })], { page: 3, totalCount: 3 }));
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     act(() => result.current.togglePopulation(10));
     await waitFor(() => expect(result.current.plantsByPopulation[10]?.status).toBe("ready"));
     await act(() => result.current.loadMore(10));
@@ -155,7 +149,7 @@ describe("useProjectPedigree", () => {
   it("marks a population page as error when the load fails", async () => {
     api.getPlants.mockRejectedValue(new Error("x"));
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     act(() => result.current.togglePopulation(10));
     await waitFor(() => expect(result.current.plantsByPopulation[10]?.status).toBe("error"));
   });
@@ -165,7 +159,7 @@ describe("useProjectPedigree", () => {
     api.createPlants.mockResolvedValue({ plants: [created], line: line({ plantCount: 1 }) });
     api.deleteProjectPlant.mockResolvedValue({ childrenAffected: 0 });
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     api.getProjectOverview.mockClear();
     api.getPlantCounts.mockClear();
     api.getPlants.mockClear();
@@ -185,7 +179,7 @@ describe("useProjectPedigree", () => {
     const err = { response: { status: 400, data: { message: "bad", field: "motherPlantId", code: "x" } } };
     api.createPlants.mockRejectedValue(err);
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     await expect(act(() => result.current.createPlants({}))).rejects.toBe(err);
     expect(result.current.undo).toBeNull();
   });
@@ -195,7 +189,7 @@ describe("useProjectPedigree", () => {
     const after = plant({ populationId: 12, label: "F3", version: 5 });
     api.updatePlantParents.mockResolvedValue({ plant: after, previousLabel: "F2", previousLineId: 1, previousPopulationId: 10, descendantCount: 0, line: line() });
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     act(() => result.current.togglePopulation(10));
     act(() => result.current.togglePopulation(12));
     api.getPlants.mockClear();
@@ -214,7 +208,7 @@ describe("useProjectPedigree", () => {
     const before = plant({ mother: { plantId: null, tag: "gone", removed: true } });
     api.updatePlantParents.mockResolvedValue({ plant: plant({ version: 2 }), previousLabel: "F2", previousLineId: 1, line: line() });
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     await act(() => result.current.updateParents(before, { version: 1 }));
     expect(result.current.undo).toBeNull();
   });
@@ -223,7 +217,7 @@ describe("useProjectPedigree", () => {
     const err = { response: { status: 409, data: { message: "changed elsewhere" } } };
     api.updatePlantTraits.mockRejectedValue(err);
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     api.getPlants.mockClear();
     await expect(act(() => result.current.updateTraits("p1", 10, { version: 1 }))).rejects.toBe(err);
     await waitFor(() => expect(api.getPlants).toHaveBeenCalledWith("u1", "pr1", expect.objectContaining({ populationId: 10 })));
@@ -233,7 +227,7 @@ describe("useProjectPedigree", () => {
     const updated = plant({ fruitColor: "red", version: 2 });
     api.updatePlantTraits.mockResolvedValue(updated);
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     act(() => result.current.togglePopulation(10));
     await waitFor(() => expect(result.current.plantsByPopulation[10]?.status).toBe("ready"));
     act(() => result.current.setDraft("p1", { fruitColor: "red" }));
@@ -248,7 +242,7 @@ describe("useProjectPedigree", () => {
   it("delete reloads every expanded population", async () => {
     api.deleteProjectPlant.mockResolvedValue({ childrenAffected: 2 });
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     act(() => result.current.togglePopulation(10));
     act(() => result.current.togglePopulation(11));
     api.getPlants.mockClear();
@@ -264,7 +258,7 @@ describe("useProjectPedigree", () => {
     api.renameLine.mockResolvedValue({ oldLine: line({ successorLineId: 2 }), newLine: line({ id: 2, name: "Roma-Classic" }) });
     api.deleteLine.mockResolvedValue();
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     await act(() => result.current.renameLine(1, { newName: "Roma-Classic" }));
     expect(result.current.lines.map((l) => l.name)).toEqual(["Roma-A", "Roma-Classic"]);
     expect(result.current.lines[0].successorLineId).toBe(2);
@@ -276,7 +270,7 @@ describe("useProjectPedigree", () => {
   it("mark stable patches the line and undo toggles back; undo items queue", async () => {
     api.setLineStable.mockResolvedValueOnce(line({ isStable: true })).mockResolvedValueOnce(line({ isStable: false }));
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     await act(() => result.current.markStable(1, true));
     expect(result.current.lines[0].isStable).toBe(true);
     api.setLineStable.mockResolvedValueOnce(line({ isStable: false }));
@@ -294,7 +288,7 @@ describe("useProjectPedigree", () => {
     api.createPopulation.mockResolvedValue({ id: 30 });
     api.deletePopulation.mockResolvedValue();
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     api.getProjectOverview.mockClear();
     api.getProjectOverview.mockResolvedValue({ projectHeaders: {}, lines: [line(), line({ id: 5, name: "New" })] });
     await act(() => result.current.createLine({ name: "New" }));
@@ -311,7 +305,7 @@ describe("useProjectPedigree", () => {
       previousMotherPlantId: "old-m", previousFatherPlantId: "old-f", line: line(),
     });
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     await act(() => result.current.updateParents(plant({ mother: { plantId: null, tag: "gone", removed: true } }), { version: 1 }));
     await act(() => result.current.runUndo());
     expect(api.updatePlantParents).toHaveBeenLastCalledWith("u1", "pr1", "p1", expect.objectContaining({ motherPlantId: "old-m", fatherPlantId: "old-f", version: 2 }));
@@ -321,7 +315,7 @@ describe("useProjectPedigree", () => {
     api.createLine.mockResolvedValue(line({ id: 7, name: "Fresh" }));
     api.deleteLine.mockResolvedValue();
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     await act(() => result.current.createLine({ name: "Fresh" }));
     expect(result.current.undo.label).toBe("Created Fresh.");
     await act(() => result.current.runUndo());
@@ -330,7 +324,7 @@ describe("useProjectPedigree", () => {
 
   it("expandAll opens the given lines and loads their populations that have plants, collapseAll closes them", async () => {
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     api.getPlants.mockClear();
     act(() => result.current.expandAll([line({ populations: [{ id: 10, plantCount: 2 }, { id: 11, plantCount: 0 }] })]));
     expect(result.current.expandedLineIds.has(1)).toBe(true);
@@ -341,19 +335,11 @@ describe("useProjectPedigree", () => {
     expect(result.current.expandedLineIds.size).toBe(0);
   });
 
-  it("retry loads the overview again after a failure", async () => {
-    api.getProjectOverview.mockRejectedValueOnce(new Error("offline"));
-    const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("error"));
-    act(() => result.current.retry());
-    await waitFor(() => expect(result.current.status).toBe("ready"));
-  });
-
   it("does not log to the console", async () => {
     const spy = jest.spyOn(console, "log").mockImplementation(() => {});
     api.getPlants.mockRejectedValue({ response: { status: 500, data: { message: "body" } } });
     const { result } = setup();
-    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     act(() => result.current.togglePopulation(10));
     await waitFor(() => expect(result.current.plantsByPopulation[10]?.status).toBe("error"));
     expect(spy).not.toHaveBeenCalled();

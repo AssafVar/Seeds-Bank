@@ -82,27 +82,20 @@ export const getTempDataAPI = async (lat, log) => {
   }
 };
 
+// These two rethrow so callers can show the server message with extractErrorMessage.
 export const createNewProject = async (userId, projectName, plantType) => {
   const projectId = nanoid();
-  try {
-    const results = await api.post(`/projects/${userId}`, {
-      projectId,
-      projectName,
-      plantType,
-    });
-    return results;
-  } catch (err) {
-    console.log(err);
-  }
+  const response = await api.post(`/projects/${userId}`, {
+    projectId,
+    projectName,
+    plantType,
+  });
+  return response.data;
 };
 
 export const getUserProjectsList = async (userId) => {
-  try {
-    const results = await api.get(`/projects/${userId}`);
-    return results;
-  } catch (err) {
-    console.log(err);
-  }
+  const response = await api.get(`/projects/${userId}`);
+  return response.data;
 };
 
 // ---- Breeding: lines, populations, plants (tech design section 5) ----

@@ -55,9 +55,9 @@ export const navEntries = [
 ];
 
 // Sections of a project page: { id, label, path } where path is the URL
-// segment after /app/projects/:projectId/. Labels keep the names the old tabs had.
+// segment after /app/projects/:projectId/. The Plants tab is now "Lines & populations"; the path stays `lines`.
 export const projectSections = [
-  { id: "lines", label: "Plants", path: "lines", built: true },
+  { id: "lines", label: "Lines & populations", path: "lines", built: true },
   { id: "fields", label: "Fields", path: "fields", built: true },
   { id: "varieties", label: "Varieties", path: "varieties", built: true },
 ];

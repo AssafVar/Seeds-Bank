@@ -19,12 +19,14 @@ import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import { getPlant } from "../../services/serverCalls";
 import { errorInfo, lineChips, lineNameMap, pluralPlants, visibleLines } from "../../libs/pedigree";
+import { readTraitKeys, saveTraitKeys } from "../../libs/plantColumns";
 import AddPlantDialog from "./AddPlantDialog.jsx";
 import ContinueLineDialog from "./ContinueLineDialog.jsx";
 import CreateLineDialog from "./CreateLineDialog.jsx";
 import DeletePlantDialog from "./DeletePlantDialog.jsx";
 import EditParentsDialog from "./EditParentsDialog.jsx";
 import NewPopulationDialog from "./NewPopulationDialog.jsx";
+import PlantColumnsMenu from "./PlantColumnsMenu.jsx";
 import PlantDetailDialog from "./PlantDetailDialog.jsx";
 import PlantsGroupedList from "./PlantsGroupedList.jsx";
 import PlantsGroupedTable from "./PlantsGroupedTable.jsx";
@@ -92,6 +94,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
   const [announcement, setAnnouncement] = useState("");
   const [moreAnchor, setMoreAnchor] = useState(null);
   const [lineLimit, setLineLimit] = useState(LINE_LIMIT);
+  const [traitKeys, setTraitKeys] = useState(readTraitKeys);
   const initialised = useRef(false);
 
   const { lines, counts, filters, expandedLineIds } = p;
@@ -107,7 +110,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
 
   // First load: small projects open fully; big ones open only the newest population.
   useEffect(() => {
-    if (initialised.current || p.status !== "ready" || lines.length === 0) return;
+    if (initialised.current || lines.length === 0) return;
     initialised.current = true;
     const ordered = visibleLines(lines, {});
     const populationsWithPlants = ordered.flatMap((l) => l.populations).filter((pop) => pop.plantCount > 0).length;
@@ -218,7 +221,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
   const [searchParams, setSearchParams] = useSearchParams();
   const addHandled = useRef(false);
   useEffect(() => {
-    if (searchParams.get("add") !== "1" || p.status !== "ready" || addHandled.current) return;
+    if (searchParams.get("add") !== "1" || addHandled.current) return;
     addHandled.current = true;
     setDialog({ type: "add", mode: "add", preset: {} });
     setSearchParams(
@@ -229,7 +232,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
       },
       { replace: true }
     );
-  }, [searchParams, setSearchParams, p.status]);
+  }, [searchParams, setSearchParams]);
   // The empty Founders line is not counted as a line.
   const countedLines = lines.filter((l) => !(l.isFounders && l.plantCount === 0)).length;
   const summary = isEmptyProject
@@ -246,6 +249,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
     expandedPopulationIds: p.expandedPopulationIds,
     plantsByPopulation: p.plantsByPopulation,
     pageSize,
+    traitKeys,
     onToggleLine: p.toggleLine,
     onTogglePopulation: p.togglePopulation,
     onGoToPage: p.goToPage,
@@ -265,19 +269,16 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
     <Tooltip title="Coming in a later step">
       <span>
         <Button disabled aria-disabled="true" startIcon={<LockOutlinedIcon />} sx={{ minHeight: 44, width: { xs: "100%", md: "auto" }, borderStyle: "dashed", borderWidth: 1, borderColor: "divider" }} variant="outlined">
-          Rank &amp; select · later
+          Rank &amp; select <Box component="span" sx={{ ml: 0.5, fontSize: 12, opacity: 0.8 }}>soon</Box>
         </Button>
       </span>
     </Tooltip>
   );
 
   return (
-    <Box sx={{ mx: { xs: 0, sm: 1 } }}>
+    <Box>
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: { md: "center" }, gap: 1.5, mb: 2, flexDirection: { xs: "column", md: "row" } }}>
         <Box sx={{ flex: 1 }}>
-          <Typography variant="h5" component="h2">
-            Plants
-          </Typography>
           <Typography variant="body2" color="text.secondary">
             {summary}
           </Typography>
@@ -333,6 +334,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 2 }}>
             <FilterChip selected={filters.latestOnly} label="Latest generation only" onClick={() => p.setLatestOnly(!filters.latestOnly)} />
             <Box sx={{ flex: 1 }} />
+            <PlantColumnsMenu traitKeys={traitKeys} onChange={(keys) => { setTraitKeys(keys); saveTraitKeys(keys); }} />
             {isMobile ? (
               <Button onClick={() => (allExpanded ? p.collapseAll() : p.expandAll(shown))} sx={{ minHeight: 44 }}>
                 {allExpanded ? "Collapse all" : "Expand all"}
