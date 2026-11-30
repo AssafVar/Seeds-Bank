@@ -88,8 +88,10 @@ function FieldDrawingCanvas({ onFinish, referenceVertices }) {
 
   const toLocal = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const pixelX = e.clientX - rect.left;
-    const pixelY = e.clientY - rect.top;
+    // The SVG shrinks to fit a phone; map screen pixels back to canvas units.
+    const ratio = rect.width > 0 ? CANVAS_WIDTH / rect.width : 1;
+    const pixelX = (e.clientX - rect.left) * ratio;
+    const pixelY = (e.clientY - rect.top) * ratio;
     if (fit) {
       return { x: (pixelX - REFERENCE_PADDING) / fit.scale + fit.minX, y: (pixelY - REFERENCE_PADDING) / fit.scale + fit.minY };
     }
@@ -193,13 +195,13 @@ function FieldDrawingCanvas({ onFinish, referenceVertices }) {
           </Typography>
         </Box>
       )}
-      <Box sx={{ position: "relative", border: "1px solid", borderColor: "divider", width: CANVAS_WIDTH }}>
+      <Box sx={{ position: "relative", border: "1px solid", borderColor: "divider", width: "100%", maxWidth: CANVAS_WIDTH }}>
         <svg
-          width={CANVAS_WIDTH}
-          height={CANVAS_HEIGHT}
+          viewBox={`0 0 ${CANVAS_WIDTH} ${CANVAS_HEIGHT}`}
+          width="100%"
           onClick={handleClick}
           onMouseMove={handleMouseMove}
-          style={{ display: "block", cursor: isClosed ? "default" : "crosshair" }}
+          style={{ display: "block", height: "auto", cursor: isClosed ? "default" : "crosshair" }}
         >
           {fit ? (
             <polygon points={referencePoints} fill="none" stroke="var(--color-primary)" strokeDasharray="6 4" strokeWidth={1.5} />

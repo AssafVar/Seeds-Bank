@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders.jsx";
-import { getWorkers, createWorker, updateWorker, deleteWorker } from "../../../services/serverCalls";
+import { getWorkers, createWorker, updateWorker, deleteWorker, extractErrorMessage } from "../../../services/serverCalls";
 import WorkersSection from "./WorkersSection.jsx";
 
 jest.mock("../../../services/serverCalls", () => ({
@@ -76,6 +76,7 @@ describe("WorkersSection", () => {
   it("keeps the worker in the roster when the delete request fails (e.g. logged hours block it)", async () => {
     getWorkers.mockResolvedValue([{ id: 1, name: "Alice", role: "Picker", hourlyRate: 15 }]);
     deleteWorker.mockRejectedValue({ response: { data: { message: "Worker has logged hours" } } });
+    extractErrorMessage.mockImplementation((err) => err.response.data.message);
 
     renderWithProviders(<WorkersSection />);
     await screen.findByText("Alice");
@@ -85,6 +86,8 @@ describe("WorkersSection", () => {
 
     await waitFor(() => expect(deleteWorker).toHaveBeenCalledWith(1));
     expect(screen.getByText("Alice")).toBeInTheDocument();
+    // The delete came from the table, with no panel open: the reason shows in a toast.
+    expect(await screen.findByRole("alert")).toHaveTextContent("Worker has logged hours");
     // let the catch handler's own setDeletingId(null) settle before the test ends
     await waitFor(() => expect(document.querySelector('[data-testid="DeleteIcon"]')).toBeInTheDocument());
   });

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SeedsBank.Server.DTOs;
 
 public class FieldWorkLogDto
@@ -13,5 +15,6 @@ public class FieldWorkLogDto
     public double HourlyRateAtEntry { get; set; }
     public double Cost { get; set; }
     public string? Note { get; set; }
+    [JsonConverter(typeof(UtcDateTimeConverter))]
     public DateTime CreatedAt { get; set; }
 }

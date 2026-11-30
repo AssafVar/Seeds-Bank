@@ -42,7 +42,7 @@ describe("HomeContentSection", () => {
     userEvent.type(description, "New copy");
     userEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText("Saved")).toBeInTheDocument();
+    expect(await screen.findByText("Home page content saved")).toBeInTheDocument();
     expect(updateSiteContent).toHaveBeenCalledWith(expect.objectContaining({ description: "New copy" }));
   });
 
@@ -55,6 +55,6 @@ describe("HomeContentSection", () => {
 
     userEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText("Failed to save")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't save. Check the video link and try again.")).toBeInTheDocument();
   });
 });

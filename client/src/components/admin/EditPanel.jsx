@@ -70,7 +70,8 @@ function EditPanel({ open, onClose, title, message, onSave, saveLabel, saving, s
             </Button>
           )}
           {message && (
-            <Typography variant="body2" role="status" sx={{ mr: "auto" }}>
+            // Only failures reach the panel now; successes close it and show a toast.
+            <Typography variant="body2" color="error" role="alert" sx={{ mr: "auto" }}>
               {message}
             </Typography>
           )}

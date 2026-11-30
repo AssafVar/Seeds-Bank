@@ -579,7 +579,7 @@ function ManageSubFieldsMap({
 
         {subFields.length > 0 && (
           <Box>
-            <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+            <Typography variant="subtitle2" component="h2" sx={{ mb: 0.5 }}>
               Sub-fields
             </Typography>
             <List dense disablePadding sx={{ border: "1px solid", borderColor: "divider", borderRadius: 1 }}>
@@ -642,7 +642,7 @@ function ManageSubFieldsMap({
 
         <Divider />
 
-        <Typography variant="subtitle2">
+        <Typography variant="subtitle2" component="h2">
           {selectedId ? "Edit selected sub-field" : "Add a new sub-field"}
           {selectedId && (
             <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>

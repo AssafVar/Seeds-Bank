@@ -95,7 +95,7 @@ function RailContent({ items, expanded, onToggle, onNavigate, toggleControls }) 
         to="/app"
         onClick={onNavigate}
         aria-label={expanded ? undefined : "Seeds Bank home"}
-        sx={{ display: "flex", alignItems: "center", gap: 1.5, minHeight: TOUCH_TARGET, px: expanded ? 1.5 : 0, justifyContent: expanded ? "flex-start" : "center", color: "text.primary", textDecoration: "none", mb: 1 }}
+        sx={{ display: "flex", alignItems: "center", gap: 1.5, minHeight: TOUCH_TARGET, px: expanded ? 1.5 : 0, justifyContent: expanded ? "flex-start" : "center", color: "text.primary", textDecoration: "none", mb: 1, borderRadius: 1, "&:focus-visible": { outline: "2px solid var(--color-primary)", outlineOffset: 2 } }}
       >
         <img src={SeedsBankLogo} alt="" width={28} height={28} style={{ objectFit: "contain" }} />
         {expanded && <Typography component="span" sx={{ fontWeight: 650 }}>Seeds Bank</Typography>}

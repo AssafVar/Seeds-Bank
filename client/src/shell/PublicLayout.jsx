@@ -17,6 +17,7 @@ import CloseIcon from "@mui/icons-material/Close";
 import useAuth from "../hooks/useAuth";
 import SeedsBankLogo from "./SeedsBank.png";
 import { TOUCH_TARGET } from "./constants";
+import SkipLink from "./SkipLink";
 
 const PUBLIC_LINKS = [
   { to: "/about", label: "About" },
@@ -83,28 +84,7 @@ function PublicLayout() {
 
   return (
     <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default", color: "text.primary" }}>
-      <Box
-        component="a"
-        href="#main"
-        sx={{
-          position: "absolute",
-          left: 8,
-          top: -64,
-          zIndex: (t) => t.zIndex.tooltip + 1,
-          bgcolor: "background.paper",
-          color: "text.primary",
-          border: "2px solid var(--color-primary)",
-          borderRadius: 1,
-          px: 2,
-          py: 1,
-          minHeight: 44,
-          display: "inline-flex",
-          alignItems: "center",
-          "&:focus": { top: 8 },
-        }}
-      >
-        Skip to main content
-      </Box>
+      <SkipLink />
       <Box
         component="header"
         sx={{ position: "sticky", top: 0, zIndex: (t) => t.zIndex.appBar, bgcolor: "background.default", borderBottom: "1px solid var(--color-divider)" }}

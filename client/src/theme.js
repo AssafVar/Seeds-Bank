@@ -4,6 +4,10 @@ import { getTokens } from "./tokens";
 const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 export const MONO = 'ui-monospace, "SF Mono", Menlo, Consolas, monospace';
 
+// Touch screens (a finger, not a mouse) get 44px targets everywhere.
+const COARSE = "@media (pointer: coarse)";
+const touchTarget = { minHeight: 44 };
+
 const focusRing = ({ theme }) => ({
   "&.Mui-focusVisible, &:focus-visible": {
     outline: `2px solid ${theme.palette.primary.main}`,
@@ -49,15 +53,32 @@ const buildTheme = (mode) => {
     },
     components: {
       MuiCssBaseline: {
-        styleOverrides: { body: { margin: 0 } },
+        styleOverrides: {
+          // viewport-fit=cover (index.html) turns on env(safe-area-inset-*); keep content clear
+          // of a notch at the sides in landscape. The bottom inset is handled by the tab bar.
+          body: { margin: 0, paddingLeft: "env(safe-area-inset-left)", paddingRight: "env(safe-area-inset-right)" },
+          // Leaflet draws its popups white with dark text; follow the colour mode instead.
+          ".leaflet-popup-content-wrapper, .leaflet-popup-tip": {
+            background: "var(--color-paper)",
+            color: "var(--color-text-primary)",
+          },
+          ".leaflet-container a.leaflet-popup-close-button": { color: "var(--color-muted)" },
+          // Leaflet's zoom buttons are 30px; make them a full finger target on touch screens.
+          [COARSE]: {
+            ".leaflet-bar a, .leaflet-touch .leaflet-bar a": { width: 44, height: 44, lineHeight: "44px" },
+          },
+        },
       },
       MuiButtonBase: { styleOverrides: { root: focusRing } },
       MuiChip: { styleOverrides: { root: focusRing } },
       MuiLink: { styleOverrides: { root: focusRing } },
       MuiButton: {
         defaultProps: { disableElevation: true },
-        styleOverrides: { root: { textTransform: "none", borderRadius: 8, fontWeight: 600 } },
+        styleOverrides: { root: { textTransform: "none", borderRadius: 8, fontWeight: 600, [COARSE]: touchTarget } },
       },
+      // Dense "small" buttons stay compact for a mouse, but reach 44px under a finger.
+      MuiToggleButton: { styleOverrides: { root: { [COARSE]: touchTarget } } },
+      MuiIconButton: { styleOverrides: { root: { [COARSE]: { ...touchTarget, minWidth: 44 } } } },
       MuiCard: { styleOverrides: { root: { borderRadius: 8, backgroundImage: "none" } } },
       MuiPaper: { styleOverrides: { root: { backgroundImage: "none" } } },
       MuiDialog: {

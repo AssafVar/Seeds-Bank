@@ -54,13 +54,13 @@ describe("AuthPage", () => {
   });
 
   it("shows the server's error when sign in fails", async () => {
-    const onLogin = jest.fn().mockRejectedValue({ response: { status: 401, data: "Wrong username or password!" } });
+    const onLogin = jest.fn().mockRejectedValue({ response: { status: 401, data: "Wrong email or password. Please try again." } });
     renderWithProviders(<AuthPage mode="signin" />, { authValue: buildAuthValue({ onLogin }) });
     fillSignIn();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /log in/i }));
     });
-    expect(screen.getByRole("alert")).toHaveTextContent("Wrong username or password!");
+    expect(screen.getByRole("alert")).toHaveTextContent("Wrong email or password. Please try again.");
   });
 
   it("sign up logs in with the same details, then goes to /app", async () => {

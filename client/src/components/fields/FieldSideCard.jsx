@@ -3,6 +3,7 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import List from "@mui/material/List";
+import ListItem from "@mui/material/ListItem";
 import ListItemButton from "@mui/material/ListItemButton";
 import ListItemText from "@mui/material/ListItemText";
 import Typography from "@mui/material/Typography";
@@ -88,10 +89,17 @@ export default function FieldSideCard({ field, subFields, selectedSubId, onSelec
         <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, bgcolor: "background.paper" }}>
           <List dense disablePadding aria-label="Sub-fields">
             {subFields.map((f) => (
-              <ListItemButton key={f.id} selected={f.id === selectedSubId} onClick={() => onSelectSub(f.id === selectedSubId ? null : f.id)} sx={{ minHeight: 56 }}>
-                <ListItemText primary={f.name} secondary={`${f.variety || "Custom"} · ${f.totalCapacity ?? 0} plants`} primaryTypographyProps={{ fontWeight: 700, sx: { wordBreak: "break-word" } }} secondaryTypographyProps={{ sx: { wordBreak: "break-word" } }} />
-                <Chip label={statusLabel(f.status)} size="small" color={STATUS_CHIP_COLOR[f.status] || "default"} variant={f.status && f.status !== "planning" ? "filled" : "outlined"} />
-              </ListItemButton>
+              <ListItem key={f.id} disablePadding>
+                <ListItemButton
+                  selected={f.id === selectedSubId}
+                  aria-pressed={f.id === selectedSubId}
+                  onClick={() => onSelectSub(f.id === selectedSubId ? null : f.id)}
+                  sx={{ minHeight: 56 }}
+                >
+                  <ListItemText primary={f.name} secondary={`${f.variety || "Custom"} · ${f.totalCapacity ?? 0} plants`} primaryTypographyProps={{ fontWeight: 700, sx: { wordBreak: "break-word" } }} secondaryTypographyProps={{ sx: { wordBreak: "break-word" } }} />
+                  <Chip label={statusLabel(f.status)} size="small" color={STATUS_CHIP_COLOR[f.status] || "default"} variant={f.status && f.status !== "planning" ? "filled" : "outlined"} />
+                </ListItemButton>
+              </ListItem>
             ))}
           </List>
         </Box>

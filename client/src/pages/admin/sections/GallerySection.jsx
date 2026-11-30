@@ -10,6 +10,7 @@ import ConfirmDialog from "../../../components/admin/ConfirmDialog.jsx";
 import EditPanel from "../../../components/admin/EditPanel.jsx";
 import SectionHeader from "../../../components/admin/SectionHeader.jsx";
 import Spinner, { InlineSpinner } from "../../../components/common/Spinner.jsx";
+import Toast, { useToast } from "../../../components/common/Toast.jsx";
 import { useSearchParams } from "react-router-dom";
 import {
   deleteGalleryImage,
@@ -23,7 +24,8 @@ function GallerySection() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [caption, setCaption] = useState("");
   const [isUploading, setIsUploading] = useState(false);
-  const [uploadMessage, setUploadMessage] = useState("");
+  const [uploadError, setUploadError] = useState("");
+  const { toast, showToast, closeToast } = useToast();
   // The upload panel is ?edit=new. Photos have no caption-edit endpoint, so
   // there is no ?edit=<id>; anything else is dropped.
   const [params, setParams] = useSearchParams();
@@ -41,6 +43,7 @@ function GallerySection() {
       { replace }
     );
   const closePanel = () => {
+    setUploadError("");
     setSelectedFile(null);
     setCaption("");
     setEdit(null, true);
@@ -71,16 +74,16 @@ function GallerySection() {
   const handleUpload = async () => {
     if (!selectedFile) return;
     setIsUploading(true);
+    setUploadError("");
     const uploaded = await uploadGalleryImage(selectedFile, caption);
     setIsUploading(false);
     if (uploaded) {
       setImages([uploaded, ...images]);
-      setUploadMessage("Uploaded");
       closePanel();
+      showToast("Photo uploaded");
     } else {
-      setUploadMessage("Upload failed");
+      setUploadError("Couldn't upload. Check the file type and try again.");
     }
-    setTimeout(() => setUploadMessage(""), 2000);
   };
 
   const handleDeleteImage = async (imageId) => {
@@ -89,6 +92,9 @@ function GallerySection() {
     setDeletingImageId(null);
     if (success) {
       setImages(images.filter((image) => image.id !== imageId));
+      showToast("Photo deleted");
+    } else {
+      showToast("Couldn't delete the photo. Try again.", "error");
     }
   };
 
@@ -103,15 +109,11 @@ function GallerySection() {
   return (
     <Box style={classes.sectionBox}>
       <SectionHeader title="Picture gallery" buttonLabel="Upload photo" onAdd={() => setEdit("new", false)} />
-      {uploadMessage && (
-        <Typography variant="body2" role="status" sx={{ mb: 1 }}>
-          {uploadMessage}
-        </Typography>
-      )}
         <EditPanel
           open={panelOpen}
           onClose={closePanel}
           title="Upload photo"
+          message={uploadError}
           onSave={handleUpload}
           saveLabel="Upload"
           saving={isUploading}
@@ -166,6 +168,7 @@ function GallerySection() {
             setConfirmImageId(null);
           }}
         />
+        <Toast toast={toast} onClose={closeToast} />
     </Box>
   );
 }

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SeedsBank.Server.DTOs;
 
 public class FieldDto
@@ -25,6 +27,7 @@ public class FieldDto
     public int? ParentFieldId { get; set; }
     public List<GeoVertexDto>? GeoVertices { get; set; }
 
+    [JsonConverter(typeof(UtcDateTimeConverter))]
     public DateTime CreatedAt { get; set; }
 
     // Defaults to "planning" (see FieldService.ToDto) when unset.

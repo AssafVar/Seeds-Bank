@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace SeedsBank.Server.DTOs;
 
 public class VegetableVarietyDto
@@ -10,5 +12,6 @@ public class VegetableVarietyDto
     public double FertilizerKgPer100m2 { get; set; }
     public double SeedBufferPercent { get; set; }
     public string SeedUnit { get; set; } = "seeds";
+    [JsonConverter(typeof(UtcDateTimeConverter))]
     public DateTime CreatedAt { get; set; }
 }

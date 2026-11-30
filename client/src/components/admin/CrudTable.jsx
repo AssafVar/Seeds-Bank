@@ -29,7 +29,13 @@ const stickyActionsSx = {
   px: { xs: 0.5, sm: 2 },
 };
 
-function CrudTable({ columns, rows, getRowId, getRowLabel, selectedId, onEdit, onRowClick, onDelete, deletingId, emptyText }) {
+// A column with hideBelow: "sm" is left out on screens narrower than that breakpoint.
+const columnSx = (col) => ({
+  ...(col.hideBelow ? { display: { xs: "none", [col.hideBelow]: "table-cell" } } : null),
+  ...col.cellSx,
+});
+
+function CrudTable({ columns, rows, getRowId, getRowLabel, selectedId, onEdit, onRowClick, onDelete, deletingId, emptyText, deleteNoun = "row" }) {
   const [confirmId, setConfirmId] = useState(null);
 
   if (rows.length === 0) {
@@ -49,11 +55,11 @@ function CrudTable({ columns, rows, getRowId, getRowLabel, selectedId, onEdit, o
           <TableHead>
             <TableRow>
               {columns.map((col) => (
-                <TableCell key={col.key} align={col.align}>
+                <TableCell key={col.key} align={col.align} sx={col.hideBelow ? columnSx({ hideBelow: col.hideBelow }) : undefined}>
                   {col.header}
                 </TableCell>
               ))}
-              <TableCell align="right" sx={stickyActionsSx}>
+              <TableCell align="right" sx={{ ...stickyActionsSx, pr: { xs: 1.5, sm: 2 } }}>
                 Actions
               </TableCell>
             </TableRow>
@@ -70,7 +76,7 @@ function CrudTable({ columns, rows, getRowId, getRowLabel, selectedId, onEdit, o
                   sx={onRowClick ? { cursor: "pointer" } : undefined}
                 >
                   {columns.map((col) => (
-                    <TableCell key={col.key} align={col.align} sx={col.cellSx}>
+                    <TableCell key={col.key} align={col.align} sx={columnSx(col)}>
                       {col.render ? col.render(row) : row[col.key]}
                     </TableCell>
                   ))}
@@ -110,7 +116,7 @@ function CrudTable({ columns, rows, getRowId, getRowLabel, selectedId, onEdit, o
 
       <ConfirmDialog
         open={confirmId != null}
-        title="Delete this row?"
+        title={`Delete this ${deleteNoun}?`}
         message={
           confirmRow && getRowLabel
             ? `Delete "${getRowLabel(confirmRow)}"? This can't be undone.`
