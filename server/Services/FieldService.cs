@@ -38,7 +38,8 @@ public class FieldService : IFieldService
     // separately by parent id and appended unpaged.
     public async Task<PagedResultDto<FieldDto>> GetByProjectAsync(string projectId, int page, int pageSize)
     {
-        page = Math.Max(1, page);
+        // Clamp so (page - 1) * pageSize can't overflow into a negative offset.
+        page = Math.Clamp(page, 1, FieldWorkLogService.MaxPage);
         pageSize = Math.Clamp(pageSize, 1, 50);
 
         var topLevelQuery = _db.Fields.AsNoTracking()

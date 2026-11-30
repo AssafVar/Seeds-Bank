@@ -574,6 +574,20 @@ public class FieldServiceTests
     }
 
     [Fact]
+    public async Task GetByProjectAsync_clamps_a_huge_page_instead_of_overflowing_the_offset()
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+        await service.CreateAsync("p1", MakeRectangleRequest());
+
+        var result = await service.GetByProjectAsync("p1", int.MaxValue, 50);
+
+        Assert.Equal(FieldWorkLogService.MaxPage, result.Page);
+        Assert.Empty(result.Items);
+        Assert.Equal(1, result.TotalCount);
+    }
+
+    [Fact]
     public async Task GetByProjectAsync_paginates_top_level_fields_and_reports_total_count()
     {
         using var db = TestDbContextFactory.Create();
