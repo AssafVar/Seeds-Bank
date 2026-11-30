@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SeedsBank.Server.Services;
@@ -12,6 +13,9 @@ namespace SeedsBank.Server.Controllers;
 [Route("api/users/{userId}")]
 public class FieldBoardController : OwnedResourceControllerBase
 {
+    // Longer ids are answered 400 by model validation before any lookup.
+    public const int MaxProjectIdLength = 200;
+
     private readonly IFieldBoardService _board;
 
     public FieldBoardController(IFieldBoardService board, IProjectsService projectsService)
@@ -22,7 +26,7 @@ public class FieldBoardController : OwnedResourceControllerBase
 
     // 200, 401, 403, 404. pageSize is clamped to 1..50.
     [HttpGet("fields")]
-    public async Task<IActionResult> GetBoard(string userId, [FromQuery] string? projectId = null,
+    public async Task<IActionResult> GetBoard(string userId, [FromQuery, StringLength(MaxProjectIdLength)] string? projectId = null,
         [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
         if (await RejectAsync(userId, projectId) is { } rejected) return rejected;
@@ -32,7 +36,7 @@ public class FieldBoardController : OwnedResourceControllerBase
 
     // 200, 401, 403, 404. limit is clamped to 1..10.
     [HttpGet("work-logs")]
-    public async Task<IActionResult> GetRecentWorkLogs(string userId, [FromQuery] string? projectId = null, [FromQuery] int limit = 10)
+    public async Task<IActionResult> GetRecentWorkLogs(string userId, [FromQuery, StringLength(MaxProjectIdLength)] string? projectId = null, [FromQuery] int limit = 10)
     {
         if (await RejectAsync(userId, projectId) is { } rejected) return rejected;
 

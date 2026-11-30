@@ -254,4 +254,20 @@ public class FieldBoardServiceTests
         Assert.Empty(board.Items);
         Assert.Equal((0, 0, 0), (board.TotalCount, board.ProjectCount, board.AttentionCount));
     }
+
+    [Fact]
+    public async Task An_unreadable_outline_shows_area_zero_instead_of_failing_the_board()
+    {
+        var s = TestServices.Create();
+        await s.ProjectAsync("u1", "p1");
+        var broken = await AddField(s, "p1", "Broken");
+        broken.VerticesJson = "not json";
+        await s.Db.SaveChangesAsync();
+        await AddField(s, "p1", "Fine");
+
+        var board = await s.Board.GetBoardAsync("u1", null, 1, 20, Today);
+
+        Assert.Equal(0, board.Items.Single(f => f.Name == "Broken").Area);
+        Assert.Equal(100, board.Items.Single(f => f.Name == "Fine").Area, 3);
+    }
 }

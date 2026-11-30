@@ -170,10 +170,23 @@ public class FieldBoardService : IFieldBoardService
             .ToListAsync();
     }
 
+    // One unreadable outline shows as area 0 instead of failing the whole board.
+    private static double AreaOf(string? verticesJson)
+    {
+        if (string.IsNullOrEmpty(verticesJson)) return 0;
+        try
+        {
+            return PolygonMath.Area(JsonSerializer.Deserialize<List<VertexDto>>(verticesJson) ?? new List<VertexDto>());
+        }
+        catch (JsonException)
+        {
+            return 0;
+        }
+    }
+
     private static BoardFieldDto ToRow(Field f, string projectName, DateTime today)
     {
         var isContainer = f.ParentFieldId == null && f.PlantSpacing == null;
-        var vertices = JsonSerializer.Deserialize<List<VertexDto>>(f.VerticesJson) ?? new List<VertexDto>();
         return new BoardFieldDto
         {
             Id = f.Id,
@@ -186,7 +199,7 @@ public class FieldBoardService : IFieldBoardService
             Variety = f.Variety,
             SowingDate = f.SowingDate,
             HarvestDate = f.HarvestDate,
-            Area = PolygonMath.Area(vertices),
+            Area = AreaOf(f.VerticesJson),
             Attention = isContainer ? new List<string>() : AttentionCodes(f.Status, f.SowingDate, f.HarvestDate, f.Variety, today),
         };
     }

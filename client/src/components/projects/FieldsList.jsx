@@ -16,6 +16,7 @@ import Typography from "@mui/material/Typography";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
 import ViewListOutlinedIcon from "@mui/icons-material/ViewListOutlined";
+import MapOutlinedIcon from "@mui/icons-material/MapOutlined";
 import { createField, getFields } from "../../services/serverCalls";
 import { STATUS_CHIP_COLOR, statusLabel } from "../../libs/fieldStatus.js";
 import FieldDrawingCanvas from "./FieldDrawingCanvas.jsx";
@@ -319,17 +320,17 @@ function FieldsList({ userId, projectId }) {
           Fields
         </Typography>
         <ToggleButtonGroup exclusive size="small" value={view} onChange={(e, next) => changeView(next)} aria-label="Fields view">
-          <ToggleButton value="season" sx={{ minHeight: 40, gap: 0.75, px: 1.5 }}>
+          <ToggleButton value="season" sx={{ minHeight: 44, gap: 0.75, px: 1.5 }}>
             <CalendarMonthOutlinedIcon fontSize="small" aria-hidden="true" />
             Season
           </ToggleButton>
-          <ToggleButton value="list" sx={{ minHeight: 40, gap: 0.75, px: 1.5 }}>
+          <ToggleButton value="list" sx={{ minHeight: 44, gap: 0.75, px: 1.5 }}>
             <ViewListOutlinedIcon fontSize="small" aria-hidden="true" />
             List
           </ToggleButton>
         </ToggleButtonGroup>
         <Box sx={{ flex: 1 }} />
-        <Button variant="contained" onClick={() => setIsAddingField(true)} sx={{ minHeight: 40 }}>
+        <Button variant="contained" onClick={() => setIsAddingField(true)} sx={{ minHeight: 44 }}>
           Add Field
         </Button>
       </Box>
@@ -343,7 +344,12 @@ function FieldsList({ userId, projectId }) {
           workTitle="Recent work"
           page={page}
           onPageChange={goToPage}
-          empty={emptyText}
+          empty={
+            <Box sx={{ textAlign: "center", py: 5, px: 2, border: 1, borderStyle: "dashed", borderColor: "divider", borderRadius: 1, bgcolor: "background.paper" }}>
+              <MapOutlinedIcon aria-hidden="true" color="primary" sx={{ fontSize: 40, mb: 1 }} />
+              {emptyText}
+            </Box>
+          }
           today={today}
         />
       ) : isLoadingFields ? (

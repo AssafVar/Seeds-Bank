@@ -38,7 +38,7 @@ export default function AttentionCard({ count = 0, items = [], showProject = fal
                   to={fieldPagePath(a.projectId, a.topFieldId, { fieldId: a.fieldId, tab: "data" })}
                   underline="hover"
                   color="inherit"
-                  sx={{ display: "block", minHeight: 32, fontWeight: 600, wordBreak: "break-word" }}
+                  sx={{ display: "flex", alignItems: "center", minHeight: 44, fontWeight: 600, wordBreak: "break-word" }}
                 >
                   {attentionLine(a.codes, a.fieldName)}
                 </Link>

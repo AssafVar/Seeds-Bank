@@ -69,7 +69,11 @@ export default function FieldBoardView({
         gridTemplateRows: { md: "auto 1fr" },
       }}
     >
-      <Box component="section" aria-labelledby="board-season" sx={{ ...boardCardSx, gridArea: "board" }}>
+      <Box
+        component="section"
+        aria-labelledby="board-season"
+        sx={{ ...boardCardSx, gridArea: "board", opacity: status === "loading" ? 0.6 : 1, transition: "opacity 120ms" }}
+      >
         <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 1, flexWrap: "wrap", mb: 1 }}>
           <Typography id="board-season" variant="h2" component="h2">
             {boardTitle}

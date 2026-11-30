@@ -40,6 +40,7 @@ export default function RecentWorkCard({ logs = [], title = "Recent work", showP
                     color: "text.primary",
                     textDecoration: "none",
                     "&:hover .work-worker, &:focus-visible .work-worker": { textDecoration: "underline" },
+                    "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: -2, borderRadius: 1 },
                   }}
                 >
                   <Box aria-hidden="true" sx={{ width: 30, height: 30, borderRadius: "50%", bgcolor: "action.selected", color: "primary.main", display: "grid", placeItems: "center", fontWeight: 700, fontSize: 12 }}>
