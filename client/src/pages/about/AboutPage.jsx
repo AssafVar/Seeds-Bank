@@ -1,73 +1,68 @@
-import { Card, CardContent, Grid, Typography } from "@mui/material";
-import { Container } from "@mui/system";
 import React from "react";
-import PageHeadline from "../../components/headline/PageHeadline";
-import AccountTreeIcon from "@mui/icons-material/AccountTree";
-import CallSplitIcon from "@mui/icons-material/CallSplit";
-import HealthAndSafetyIcon from "@mui/icons-material/HealthAndSafety";
-import InsightsIcon from "@mui/icons-material/Insights";
+import { Link as RouterLink } from "react-router-dom";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import Chip from "@mui/material/Chip";
+import Typography from "@mui/material/Typography";
+import useAuth from "../../hooks/useAuth";
+import useDocumentTitle from "../../hooks/useDocumentTitle";
+import { cardBodySx, cardSx, eyebrowSx, pageTitleSx, sectionSx } from "../../styles/publicStyle";
+import { CAPABILITIES } from "./capabilities";
 
-const CAPABILITIES = [
-  {
-    icon: AccountTreeIcon,
-    title: "Pedigree & trait tracking",
-    description:
-      "Keep a full record of each plant's pedigree, genotype, and phenotype, and trace its lineage generation by generation.",
-  },
-  {
-    icon: CallSplitIcon,
-    title: "Smart breeding pairs",
-    description:
-      "See which lines have gone stable and cross the ones most likely to produce the traits you're after.",
-  },
-  {
-    icon: HealthAndSafetyIcon,
-    title: "Health & performance records",
-    description:
-      "Track disease resistance, environmental tolerance, yield, and growth rate alongside every plant's data.",
-  },
-  {
-    icon: InsightsIcon,
-    title: "Streamlined decisions",
-    description:
-      "Spend less time on spreadsheets and more time breeding — spot desirable traits and act on them faster.",
-  },
-];
-
+// About and Functionality in one page (/functionality redirects here).
 function AboutPage() {
-  return (
-    <Container>
-      <PageHeadline title="About Us" />
-      <Typography variant="h6" sx={{ mt: 2, maxWidth: 720 }}>
-        SeedsBank helps plant breeders manage and organize their breeding
-        programs — from a single seedling to a fully mapped pedigree.
-      </Typography>
-      <Typography variant="body1" color="text.secondary" sx={{ mt: 1, maxWidth: 720 }}>
-        Whether you're a professional breeder or just getting started, it
-        gives you one place to track lineage, plan crosses, and make
-        informed decisions about which plants to keep.
-      </Typography>
+  const { activeUser } = useAuth();
+  useDocumentTitle("About · Seeds Bank");
 
-      <Grid container spacing={2} sx={{ mt: 2 }}>
+  return (
+    <Box sx={{ ...sectionSx, display: "grid", gap: 3.75 }}>
+      <Box sx={{ maxWidth: "60ch", display: "grid", gap: 1.25 }}>
+        <Typography component="span" sx={eyebrowSx}>About Seeds Bank</Typography>
+        <Typography variant="h1" sx={{ ...pageTitleSx, fontSize: { xs: "1.6rem", sm: "2.1rem" } }}>
+          One place for a breeding program, from a single seedling to a mapped pedigree.
+        </Typography>
+        <Typography color="text.secondary">
+          Whether you breed professionally or are just starting, it keeps lineage, crosses and decisions together, so you
+          spend less time in spreadsheets.
+        </Typography>
+      </Box>
+
+      <Box
+        component="ul"
+        aria-label="What Seeds Bank does"
+        sx={{ listStyle: "none", m: 0, p: 0, display: "grid", gap: 1.5, gridTemplateColumns: { xs: "1fr", sm: "repeat(2, 1fr)", md: "repeat(3, 1fr)" } }}
+      >
         {CAPABILITIES.map(({ icon: Icon, title, description }) => (
-          <Grid item xs={12} sm={6} key={title}>
-            <Card variant="outlined" sx={{ height: "100%" }}>
-              <CardContent sx={{ display: "flex", gap: 2 }}>
-                <Icon color="success" fontSize="large" sx={{ flexShrink: 0 }} />
-                <div>
-                  <Typography variant="subtitle1" fontWeight="bold" gutterBottom>
-                    {title}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {description}
-                  </Typography>
-                </div>
-              </CardContent>
-            </Card>
-          </Grid>
+          <Box component="li" key={title} sx={cardBodySx}>
+            <Icon color="primary" />
+            <Typography variant="h2" component="h2" sx={{ fontSize: "1rem" }}>{title}</Typography>
+            <Typography color="text.secondary" sx={{ fontSize: "0.92rem" }}>{description}</Typography>
+          </Box>
         ))}
-      </Grid>
-    </Container>
+      </Box>
+
+      <Box sx={{ ...cardSx, p: 2, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1.5, flexWrap: "wrap" }}>
+        <Box>
+          <Typography variant="h2" component="h2" sx={{ fontSize: "1rem" }}>Trait selection</Typography>
+          <Typography color="text.secondary" sx={{ fontSize: "0.92rem" }}>
+            Rank lines by the traits you care about and see the best crosses.
+          </Typography>
+        </Box>
+        <Chip label="Coming soon" color="warning" variant="outlined" size="small" />
+      </Box>
+
+      <Box>
+        {activeUser ? (
+          <Button component={RouterLink} to="/app" variant="contained" sx={{ minHeight: 44 }}>
+            Open the app
+          </Button>
+        ) : (
+          <Button component={RouterLink} to="/signup" variant="contained" sx={{ minHeight: 44 }}>
+            Create account
+          </Button>
+        )}
+      </Box>
+    </Box>
   );
 }
 

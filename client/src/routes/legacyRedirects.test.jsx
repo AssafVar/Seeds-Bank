@@ -62,6 +62,7 @@ describe("legacy URL redirects", () => {
     ["/projects/5/fields?tab=2", "/app/projects/5/fields"],
     ["/account", "/app/account"],
     ["/admin", "/app/admin"],
+    ["/functionality", "/about"],
   ])("%s goes to %s", (from, to) => {
     renderAt(from);
     expect(screen.getByTestId("where")).toHaveTextContent(new RegExp(`^${to}$`));
@@ -72,7 +73,7 @@ describe("legacy URL redirects", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/app/projects/a%2Fb/lines");
   });
 
-  it.each(["/projects", "/projects/5?tab=1", "/projects/5/fields", "/account", "/admin"])(
+  it.each(["/projects", "/projects/5?tab=1", "/projects/5/fields", "/account", "/admin", "/functionality"])(
     "%s redirects with replace, so Back does not return to the old URL",
     (from) => {
       renderAt(from);
