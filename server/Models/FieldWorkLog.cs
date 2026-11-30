@@ -30,6 +30,12 @@ public class FieldWorkLog
     [Column("hourly_rate_at_entry")]
     public double HourlyRateAtEntry { get; set; }
 
+    // Optional free text ("What was done"), trimmed, blank stored as null,
+    // stored verbatim (the client renders it as text only).
+    [Column("note")]
+    [MaxLength(500)]
+    public string? Note { get; set; }
+
     [Column("created_at")]
     public DateTime CreatedAt { get; set; }
 }

@@ -1,20 +1,12 @@
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../test-utils/renderWithProviders.jsx";
-import { getFields, createField, deleteField, renameField, getVegetableVarieties } from "../../services/serverCalls";
+import { getFields, createField } from "../../services/serverCalls";
 import FieldsList from "./FieldsList.jsx";
 
 jest.mock("../../services/serverCalls", () => ({
   getFields: jest.fn(),
   createField: jest.fn(),
-  deleteField: jest.fn(),
-  renameField: jest.fn(),
-  updateFieldGeometry: jest.fn(),
-  updateFieldProperties: jest.fn(),
-  getFieldWorkLogs: jest.fn(),
-  createFieldWorkLog: jest.fn(),
-  deleteFieldWorkLog: jest.fn(),
-  getVegetableVarieties: jest.fn(),
 }));
 
 // These pull in leaflet-based map drawing, out of scope for a unit test -
@@ -27,8 +19,6 @@ jest.mock("./FieldDrawingCanvas.jsx", () => ({ onFinish }) => (
 jest.mock("./FieldMapDrawing.jsx", () => ({ onFinish }) => (
   <button onClick={() => onFinish([{ lat: 1, lng: 1 }, { lat: 2, lng: 1 }, { lat: 2, lng: 2 }])}>map-drawing-finish</button>
 ));
-jest.mock("./ManageSubFieldsMap.jsx", () => () => <div>manage-sub-fields</div>);
-jest.mock("./ManageSubFieldsPanel.jsx", () => () => <div>manage-sub-fields-panel</div>);
 
 const paged = (items, overrides = {}) => ({
   items,
@@ -45,7 +35,6 @@ afterEach(() => {
 
 beforeEach(() => {
   getFields.mockResolvedValue(paged([]));
-  getVegetableVarieties.mockResolvedValue([]);
 });
 
 describe("FieldsList", () => {
@@ -73,7 +62,7 @@ describe("FieldsList", () => {
     expect(screen.getByText(/50\.0m² · 100 plants/)).toBeInTheDocument();
   });
 
-  it("expands a container to show its sub-fields, and selecting one shows its detail panel", async () => {
+  it("links each field card to its notebook page, and lists no sub-fields inline", async () => {
     getFields.mockResolvedValue(
       paged([
         { id: 1, name: "Big block", plantSpacing: null, area: 200, totalCapacity: 0, parentFieldId: null },
@@ -82,18 +71,12 @@ describe("FieldsList", () => {
     );
 
     renderWithProviders(<FieldsList userId="u1" projectId="p1" />);
-    await screen.findByText("Big block");
 
+    const link = await screen.findByRole("link", { name: /Big block/ });
+    expect(link).toHaveAttribute("href", "/app/projects/p1/fields/1");
+    expect(screen.getByText("200m² boundary · 1 sub-field")).toBeInTheDocument();
     expect(screen.queryByText("Sub plot A")).not.toBeInTheDocument();
-
-    userEvent.click(screen.getByText("Big block"));
-
-    expect(await screen.findByText("Sub plot A")).toBeInTheDocument();
-    expect(screen.queryByText("Timeline")).not.toBeInTheDocument();
-
-    userEvent.click(screen.getByText("Sub plot A"));
-
-    expect(await screen.findByText("Timeline")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Rename|Delete|Expand/ })).not.toBeInTheDocument();
   });
 
   it("shows a container's total sub-field capacity and status breakdown without expanding", async () => {
@@ -111,58 +94,6 @@ describe("FieldsList", () => {
     expect(await screen.findByText("80 plants total")).toBeInTheDocument();
     expect(screen.getByText("2 growing")).toBeInTheDocument();
     expect(screen.getByText("1 harvested")).toBeInTheDocument();
-  });
-
-  it("renames a top-level field via the inline edit control", async () => {
-    getFields.mockResolvedValueOnce(
-      paged([{ id: 1, name: "Big block", plantSpacing: null, area: 200, totalCapacity: 0, parentFieldId: null }])
-    );
-    renameField.mockResolvedValue({ id: 1, name: "North block", plantSpacing: null, area: 200, totalCapacity: 0, parentFieldId: null });
-
-    renderWithProviders(<FieldsList userId="u1" projectId="p1" />);
-    await screen.findByText("Big block");
-
-    userEvent.click(screen.getByRole("button", { name: "Rename Big block" }));
-    const input = screen.getByDisplayValue("Big block");
-    userEvent.clear(input);
-    userEvent.type(input, "North block");
-    userEvent.keyboard("{Enter}");
-
-    await waitFor(() => expect(renameField).toHaveBeenCalledWith("u1", "p1", 1, "North block"));
-    expect(await screen.findByText("North block")).toBeInTheDocument();
-  });
-
-  it("does not submit a rename when the value is unchanged", async () => {
-    getFields.mockResolvedValue(
-      paged([{ id: 1, name: "Big block", plantSpacing: null, area: 200, totalCapacity: 0, parentFieldId: null }])
-    );
-
-    renderWithProviders(<FieldsList userId="u1" projectId="p1" />);
-    await screen.findByText("Big block");
-
-    userEvent.click(screen.getByRole("button", { name: "Rename Big block" }));
-    userEvent.keyboard("{Enter}");
-
-    await waitFor(() => expect(screen.queryByDisplayValue("Big block")).not.toBeInTheDocument());
-    expect(renameField).not.toHaveBeenCalled();
-  });
-
-  it("removes a top-level field from the list once it's deleted", async () => {
-    getFields.mockResolvedValueOnce(
-      paged([
-        { id: 1, name: "North plot", plantSpacing: 0.3, rowSpacing: 0.5, shapeType: "rectangle", area: 50, totalCapacity: 100, parentFieldId: null },
-      ])
-    );
-    deleteField.mockResolvedValue(true);
-    getFields.mockResolvedValueOnce(paged([]));
-
-    renderWithProviders(<FieldsList userId="u1" projectId="p1" />);
-    await screen.findByText("North plot");
-
-    userEvent.click(screen.getByRole("button", { name: "Delete North plot" }));
-
-    await waitFor(() => expect(deleteField).toHaveBeenCalledWith("u1", "p1", 1));
-    await waitFor(() => expect(screen.queryByText("North plot")).not.toBeInTheDocument());
   });
 
   it("shows pagination controls only when there is more than one page", async () => {

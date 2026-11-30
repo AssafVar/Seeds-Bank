@@ -35,13 +35,14 @@ public class FieldsControllerTests
 
     public static TheoryData<string> EveryEndpoint => new()
     {
-        "GetFields", "CreateField", "RenameField", "UpdateFieldGeometry", "UpdateFieldProperties",
+        "GetFields", "GetField", "CreateField", "RenameField", "UpdateFieldGeometry", "UpdateFieldProperties",
         "DeleteField", "GetWorkLogs", "CreateWorkLog", "DeleteWorkLog",
     };
 
     private static Task<IActionResult> Call(FieldsController c, string endpoint, string projectId) => endpoint switch
     {
         "GetFields" => c.GetFields("u1", projectId),
+        "GetField" => c.GetField("u1", projectId, 1),
         "CreateField" => c.CreateField("u1", projectId, new FieldRequest()),
         "RenameField" => c.RenameField("u1", projectId, 1, new RenameFieldRequest { Name = "x" }),
         "UpdateFieldGeometry" => c.UpdateFieldGeometry("u1", projectId, 1, new UpdateFieldGeometryRequest()),
@@ -231,7 +232,7 @@ public class FieldsControllerTests
     public async Task GetWorkLogs_returns_ok_with_the_field_s_logs()
     {
         var workLogService = new Mock<IFieldWorkLogService>();
-        workLogService.Setup(s => s.GetByFieldAsync("p1", 1)).ReturnsAsync(new List<FieldWorkLogDto>());
+        workLogService.Setup(s => s.GetByFieldAsync("p1", 1, false, 1, 20)).ReturnsAsync(new WorkLogPageDto());
         var controller = MakeController(new Mock<IFieldService>(), workLogService);
 
         var result = await controller.GetWorkLogs("u1", "p1", 1);
@@ -285,5 +286,43 @@ public class FieldsControllerTests
         var result = await controller.DeleteWorkLog("u1", "p1", 1, 999);
 
         Assert.IsType<NotFoundResult>(result);
+    }
+
+    [Fact]
+    public async Task GetField_returns_ok_with_the_detail()
+    {
+        var fieldService = new Mock<IFieldService>();
+        var detail = new FieldDetailDto { ProjectName = "Tomatoes", Field = new FieldDto { Id = 7 } };
+        fieldService.Setup(s => s.GetDetailAsync("p1", 7)).ReturnsAsync(detail);
+        var controller = MakeController(fieldService, new Mock<IFieldWorkLogService>());
+
+        var result = await controller.GetField("u1", "p1", 7);
+
+        Assert.Same(detail, Assert.IsType<OkObjectResult>(result).Value);
+    }
+
+    [Fact]
+    public async Task GetField_returns_not_found_when_the_service_finds_no_such_field_in_the_project()
+    {
+        var fieldService = new Mock<IFieldService>();
+        fieldService.Setup(s => s.GetDetailAsync("p1", 999)).ReturnsAsync((FieldDetailDto?)null);
+        var controller = MakeController(fieldService, new Mock<IFieldWorkLogService>());
+
+        var result = await controller.GetField("u1", "p1", 999);
+
+        Assert.IsType<NotFoundResult>(result);
+    }
+
+    [Fact]
+    public async Task GetWorkLogs_forwards_includeSubFields_page_and_pageSize_to_the_service()
+    {
+        var workLogService = new Mock<IFieldWorkLogService>();
+        workLogService.Setup(s => s.GetByFieldAsync("p1", 3, true, 2, 5)).ReturnsAsync(new WorkLogPageDto { Page = 2 });
+        var controller = MakeController(new Mock<IFieldService>(), workLogService);
+
+        var result = await controller.GetWorkLogs("u1", "p1", 3, true, 2, 5);
+
+        Assert.Equal(2, Assert.IsType<WorkLogPageDto>(Assert.IsType<OkObjectResult>(result).Value).Page);
+        workLogService.Verify(s => s.GetByFieldAsync("p1", 3, true, 2, 5), Times.Once);
     }
 }

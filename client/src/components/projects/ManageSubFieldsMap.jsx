@@ -36,8 +36,7 @@ import {
 } from "./mapDrawingShared.jsx";
 import { InlineSpinner } from "../common/Spinner.jsx";
 import FieldTimeline from "./FieldTimeline.jsx";
-import FieldLaborTab from "./FieldLaborTab.jsx";
-import { getVegetableVarieties, getWorkers } from "../../services/serverCalls";
+import { getVegetableVarieties } from "../../services/serverCalls";
 
 const MIN_MAP_HEIGHT = 240;
 const emptyNewField = {
@@ -247,9 +246,7 @@ function ManageSubFieldsMap({
   onUpdateGeometry,
   onUpdateProperties,
   onDelete,
-  onGetWorkLogs,
-  onCreateWorkLog,
-  onDeleteWorkLog,
+  renderWorkLog,
   onClose,
 }) {
   const [selectedId, setSelectedId] = useState(null);
@@ -267,7 +264,6 @@ function ManageSubFieldsMap({
   const [deletingFieldId, setDeletingFieldId] = useState(null);
 
   const [varieties, setVarieties] = useState([]);
-  const [workers, setWorkers] = useState([]);
 
   const saveTimeoutRef = useRef(null);
   const pendingSaveRef = useRef(null);
@@ -275,7 +271,6 @@ function ManageSubFieldsMap({
 
   useEffect(() => {
     getVegetableVarieties().then((data) => data && setVarieties(data));
-    getWorkers().then((data) => data && setWorkers(data));
   }, []);
 
   const commitSave = async (fieldId, values) => {
@@ -558,15 +553,16 @@ function ManageSubFieldsMap({
   const isDataFocused = Boolean(selectedId) && (activeEditTab === 1 || activeEditTab === 2);
 
   return (
-    <Box sx={{ flex: 1, minHeight: 0, display: "flex", overflow: "hidden" }}>
+    <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: { xs: "column", md: "row" }, overflow: { xs: "visible", md: "hidden" } }}>
       <Box
         sx={{
-          width: isDataFocused ? 520 : 360,
+          width: { xs: "auto", md: isDataFocused ? 520 : 360 },
           transition: "width 0.2s ease",
           flexShrink: 0,
-          p: 3,
-          overflowY: "auto",
-          borderRight: "1px solid",
+          p: { xs: 2, md: 3 },
+          overflowY: { md: "auto" },
+          borderRight: { md: "1px solid" },
+          borderBottom: { xs: "1px solid", md: "none" },
           borderColor: "divider",
           display: "flex",
           flexDirection: "column",
@@ -576,6 +572,9 @@ function ManageSubFieldsMap({
         <Typography variant="body2" color="text.secondary">
           Drag a sub-field on the map to reposition it, use the icons below to copy or delete one, or draw a new
           one further down.
+        </Typography>
+        <Typography variant="caption" color="text.secondary" sx={{ display: { xs: "block", md: "none" } }}>
+          The map sits above this form. Drag on the map to move it; to scroll the page, drag outside the map.
         </Typography>
 
         {subFields.length > 0 && (
@@ -668,7 +667,7 @@ function ManageSubFieldsMap({
           >
             <Tab label="Shape & Basics" />
             <Tab label="Field Data" />
-            <Tab label="Labor" />
+            <Tab label="Work log" />
           </Tabs>
         )}
 
@@ -683,6 +682,7 @@ function ManageSubFieldsMap({
             <TextField
               label="Field name"
               fullWidth
+              inputProps={{ maxLength: 100 }}
               value={newField.name}
               onChange={(e) => updateFieldValue({ name: e.target.value })}
             />
@@ -770,12 +770,14 @@ function ManageSubFieldsMap({
               />
               <TextField
                 label="Unit" placeholder="kg" fullWidth
+                inputProps={{ maxLength: 30 }}
                 value={newField.yieldUnit}
                 onChange={(e) => updateFieldValue({ yieldUnit: e.target.value })}
               />
             </Box>
             <TextField
               label="Notes"
+              inputProps={{ maxLength: 2000 }}
               placeholder="Irrigation, fertilizing, pest issues, anything else worth logging..."
               multiline
               minRows={3}
@@ -812,7 +814,7 @@ function ManageSubFieldsMap({
         )}
 
         <Box sx={{ display: "flex", gap: 1 }}>
-          <Button onClick={onClose}>Close</Button>
+          {onClose && <Button onClick={onClose}>Close</Button>}
           {selectedId ? (
             <Button variant="contained" onClick={handleDoneEditing}>
               Done
@@ -827,13 +829,15 @@ function ManageSubFieldsMap({
 
       <Box
         sx={{
-          flex: isDataFocused ? "0 0 320px" : 1,
+          flex: { xs: "none", md: isDataFocused ? "0 0 320px" : 1 },
+          height: { xs: 380, md: "auto" },
+          order: { xs: -1, md: 0 },
           minHeight: 0,
           display: "flex",
           transition: "flex-basis 0.2s ease",
         }}
       >
-        <Box sx={{ border: "1px solid", borderColor: "divider", flex: 1, minHeight: MIN_MAP_HEIGHT }}>
+        <Box sx={{ border: "1px solid", borderColor: "divider", flex: 1, minHeight: MIN_MAP_HEIGHT, height: { xs: 380, md: "auto" } }}>
           <MapContainer
             center={[DEFAULT_CENTER.lat, DEFAULT_CENTER.lng]}
             zoom={DEFAULT_ZOOM}
@@ -895,7 +899,7 @@ function ManageSubFieldsMap({
       </Box>
 
       {isDataFocused && (
-        <Box sx={{ flex: 1, minHeight: 0, overflowY: "auto", borderLeft: "1px solid", borderColor: "divider" }}>
+        <Box sx={{ flex: { xs: "none", md: 1 }, minHeight: 0, overflowY: "auto", borderLeft: { md: "1px solid" }, borderTop: { xs: "1px solid", md: "none" }, borderColor: "divider" }}>
           {activeEditTab === 1 && (
             <FieldTimeline
               status={selectedField?.status}
@@ -907,15 +911,7 @@ function ManageSubFieldsMap({
               varieties={varieties}
             />
           )}
-          {activeEditTab === 2 && (
-            <FieldLaborTab
-              fieldId={selectedId}
-              workers={workers}
-              onGetWorkLogs={onGetWorkLogs}
-              onCreateWorkLog={onCreateWorkLog}
-              onDeleteWorkLog={onDeleteWorkLog}
-            />
-          )}
+          {activeEditTab === 2 && renderWorkLog && renderWorkLog(selectedId)}
         </Box>
       )}
     </Box>

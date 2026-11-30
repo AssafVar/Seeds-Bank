@@ -30,7 +30,7 @@ public class PostgresIntegrationTests
 
         Assert.Empty(db.Database.GetPendingMigrations());
         Assert.Equal(
-            new[] { "20261128151711_InitialPostgres", "20261128194157_AddHomeSummaryIndexes" },
+            new[] { "20261128151711_InitialPostgres", "20261128194157_AddHomeSummaryIndexes", "20261130170115_AddFieldWorkLogNote" },
             db.Database.GetAppliedMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
     }
@@ -183,6 +183,58 @@ public class PostgresIntegrationTests
         Assert.Empty(await Find("x_z"));
         // A literal backslash is escaped, not taken as the escape character.
         Assert.Empty(await Find("\\"));
+    }
+
+    [PostgresFact]
+    public async Task Work_log_journal_pages_sub_field_logs_with_totals_on_postgres()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        var (_, projectId) = await NewProjectAsync(pg);
+        int parentId;
+        await using (var db = pg.NewContext())
+        {
+            var now = new DateTime(2026, 6, 1, 8, 0, 0);
+            var worker = new Worker { Name = "Alice", HourlyRate = 10, CreatedAt = now };
+            var parent = new Field { ProjectId = projectId, Name = "North-2", VerticesJson = "[]", CreatedAt = now };
+            var other = new Field { ProjectId = projectId, Name = "Other", VerticesJson = "[]", CreatedAt = now };
+            db.AddRange(worker, parent, other);
+            await db.SaveChangesAsync();
+            var sub = new Field { ProjectId = projectId, Name = "A", VerticesJson = "[]", ParentFieldId = parent.Id, CreatedAt = now };
+            db.Fields.Add(sub);
+            await db.SaveChangesAsync();
+            parentId = parent.Id;
+            // Three logs on the same day so the order relies on the createdAt/id tie-break.
+            foreach (var (field, hours, minute) in new[] { (parent, 1.0, 1), (sub, 2.0, 2), (sub, 3.0, 3) })
+            {
+                db.FieldWorkLogs.Add(new FieldWorkLog
+                {
+                    FieldId = field.Id, WorkerId = worker.Id, WorkDate = new DateTime(2026, 6, 1),
+                    HoursWorked = hours, HourlyRateAtEntry = 12.5, Note = $"n{hours}", CreatedAt = now.AddMinutes(minute),
+                });
+            }
+            db.FieldWorkLogs.Add(new FieldWorkLog
+            {
+                FieldId = other.Id, WorkerId = worker.Id, WorkDate = new DateTime(2026, 6, 2), HoursWorked = 9, HourlyRateAtEntry = 10, CreatedAt = now,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await using var read = pg.NewContext();
+        var service = new FieldWorkLogService(read);
+        var first = await service.GetByFieldAsync(projectId, parentId, true, 1, 2);
+        var second = await service.GetByFieldAsync(projectId, parentId, true, 2, 2);
+        var ownOnly = await service.GetByFieldAsync(projectId, parentId, false, 1, 2);
+
+        Assert.Equal(3, first.TotalCount);
+        Assert.Equal(6, first.TotalHours);
+        Assert.Equal(75, first.TotalCost);
+        Assert.Equal(new[] { 3.0, 2.0 }, first.Items.Select(l => l.HoursWorked));
+        Assert.Equal(new[] { "A", "A" }, first.Items.Select(l => l.FieldName));
+        Assert.Equal("Alice", first.Items[0].WorkerName);
+        Assert.Equal("n3", first.Items[0].Note);
+        Assert.Equal(1.0, Assert.Single(second.Items).HoursWorked);
+        Assert.Equal(1, ownOnly.TotalCount);
+        Assert.Equal(12.5, ownOnly.TotalCost);
     }
 
     [PostgresFact]

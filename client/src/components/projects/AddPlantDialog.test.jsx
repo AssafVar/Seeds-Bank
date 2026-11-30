@@ -40,6 +40,10 @@ const pick = async (label, tag) => {
   userEvent.click(await screen.findByText(tag, { selector: "[role=option] span" }));
 };
 
+// These tests drive whole dialogs and routes; under a full parallel run they can
+// pass 5 s on a busy machine, so give them more room (no assertion changes).
+jest.setTimeout(20000);
+
 describe("AddPlantDialog", () => {
   // The parent picker and the placement preview are debounced. Fake timers make
   // waitFor/findBy advance that debounce itself, so nothing depends on how fast

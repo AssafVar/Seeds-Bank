@@ -5,8 +5,10 @@ namespace SeedsBank.Server.DTOs;
 public class UpdateFieldPropertiesRequest
 {
     [Required]
+    [StringLength(100)]
     public string Name { get; set; } = null!;
 
+    [StringLength(100)]
     public string? Variety { get; set; }
 
     // "grid" or "staggered" - validated in FieldService.
@@ -21,6 +23,8 @@ public class UpdateFieldPropertiesRequest
     public DateTime? SowingDate { get; set; }
     public DateTime? HarvestDate { get; set; }
     public double? YieldAmount { get; set; }
+    [StringLength(30)]
     public string? YieldUnit { get; set; }
+    [StringLength(2000)]
     public string? Notes { get; set; }
 }

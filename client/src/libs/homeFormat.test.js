@@ -52,6 +52,10 @@ describe("homeFormat", () => {
       detail: "Tomato 2026",
       to: "/app/projects/p%201/fields",
     });
+    // With the field id the row opens that field's notebook page.
+    expect(activityRow({ ...base, type: "fieldLog", fieldId: 9, fieldName: "North-2", hoursWorked: 6 }).to).toBe(
+      "/app/projects/p%201/fields/9"
+    );
   });
 
   it("copes with missing optional fields", () => {

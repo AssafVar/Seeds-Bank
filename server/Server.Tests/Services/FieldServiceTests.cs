@@ -574,6 +574,20 @@ public class FieldServiceTests
     }
 
     [Fact]
+    public async Task GetByProjectAsync_clamps_a_huge_page_instead_of_overflowing_the_offset()
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+        await service.CreateAsync("p1", MakeRectangleRequest());
+
+        var result = await service.GetByProjectAsync("p1", int.MaxValue, 50);
+
+        Assert.Equal(FieldWorkLogService.MaxPage, result.Page);
+        Assert.Empty(result.Items);
+        Assert.Equal(1, result.TotalCount);
+    }
+
+    [Fact]
     public async Task GetByProjectAsync_paginates_top_level_fields_and_reports_total_count()
     {
         using var db = TestDbContextFactory.Create();
@@ -616,5 +630,134 @@ public class FieldServiceTests
 
         Assert.Equal(1, result.TotalCount); // only the container counts as top-level
         Assert.Equal(2, result.Items.Count); // container + its sub-field both come back
+    }
+
+    [Fact]
+    public async Task CreateAsync_rejects_a_name_or_variety_over_100_characters()
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+
+        var longName = MakeRectangleRequest(new string('n', 101));
+        var longVariety = MakeRectangleRequest();
+        longVariety.Variety = new string('v', 101);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync("p1", longName));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync("p1", longVariety));
+        Assert.Empty(db.Fields);
+        Assert.NotNull(await service.CreateAsync("p1", MakeRectangleRequest(new string('n', 100))));
+    }
+
+    [Fact]
+    public async Task RenameAsync_rejects_a_name_over_100_characters()
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+        var field = await service.CreateAsync("p1", MakeRectangleRequest());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.RenameAsync("p1", field.Id, new string('n', 101)));
+        Assert.Equal("North plot", (await service.RenameAsync("p1", field.Id, "North plot"))!.Name);
+    }
+
+    [Theory]
+    [InlineData("name", 101)]
+    [InlineData("variety", 101)]
+    [InlineData("unit", 31)]
+    [InlineData("notes", 2001)]
+    public async Task UpdatePropertiesAsync_rejects_over_long_text(string which, int length)
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+        var field = await service.CreateAsync("p1", MakeRectangleRequest());
+        var text = new string('x', length);
+        var request = new UpdateFieldPropertiesRequest { Name = "A", PlantSpacing = 2, RowSpacing = 2 };
+        switch (which)
+        {
+            case "name": request.Name = text; break;
+            case "variety": request.Variety = text; break;
+            case "unit": request.YieldUnit = text; break;
+            default: request.Notes = text; break;
+        }
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdatePropertiesAsync("p1", field.Id, request));
+    }
+
+    [Fact]
+    public async Task UpdatePropertiesAsync_accepts_text_at_the_limits()
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+        var field = await service.CreateAsync("p1", MakeRectangleRequest());
+
+        var updated = await service.UpdatePropertiesAsync("p1", field.Id, new UpdateFieldPropertiesRequest
+        {
+            Name = new string('n', 100), Variety = new string('v', 100), YieldUnit = new string('u', 30),
+            Notes = new string('t', 2000), PlantSpacing = 2, RowSpacing = 2,
+        });
+
+        Assert.Equal(2000, updated!.Notes!.Length);
+    }
+
+    [Fact]
+    public void The_field_requests_declare_the_same_text_limits()
+    {
+        static bool Valid(object r) => System.ComponentModel.DataAnnotations.Validator.TryValidateObject(r, new System.ComponentModel.DataAnnotations.ValidationContext(r), new List<System.ComponentModel.DataAnnotations.ValidationResult>(), true);
+
+        Assert.False(Valid(new RenameFieldRequest { Name = new string('n', 101) }));
+        Assert.True(Valid(new RenameFieldRequest { Name = new string('n', 100) }));
+        Assert.False(Valid(new FieldRequest { Name = "A", Variety = new string('v', 101) }));
+        Assert.False(Valid(new UpdateFieldPropertiesRequest { Name = "A", YieldUnit = new string('u', 31) }));
+        Assert.False(Valid(new UpdateFieldPropertiesRequest { Name = "A", Notes = new string('t', 2001) }));
+        Assert.True(Valid(new UpdateFieldPropertiesRequest { Name = "A", Notes = new string('t', 2000) }));
+    }
+
+    [Fact]
+    public async Task GetDetailAsync_returns_a_container_with_its_sub_fields_and_the_project_name()
+    {
+        using var db = TestDbContextFactory.Create();
+        db.Projects.Add(new SeedsBank.Server.Models.Project { ProjectId = "p1", ProjectName = "Tomatoes", UserId = "u1", PlantType = "Vegetable" });
+        await db.SaveChangesAsync();
+        var service = new FieldService(db);
+        var parent = await service.CreateAsync("p1", new FieldRequest { Name = "Big", GeoVertices = LargeFieldBoundary() });
+        var child = await service.CreateAsync("p1", new FieldRequest
+        {
+            Name = "Row A", ParentFieldId = parent.Id, GeoVertices = SubFieldBoundaryInsideLargeField(), PlantSpacing = 2, RowSpacing = 2,
+        });
+        await service.CreateAsync("p1", MakeRectangleRequest("Other top-level"));
+
+        var detail = await service.GetDetailAsync("p1", parent.Id);
+
+        Assert.Equal("Tomatoes", detail!.ProjectName);
+        Assert.Equal(parent.Id, detail.Field.Id);
+        Assert.NotNull(detail.Field.Vertices);
+        Assert.Equal(child.Id, Assert.Single(detail.SubFields).Id);
+    }
+
+    [Fact]
+    public async Task GetDetailAsync_for_a_sub_field_has_no_sub_fields()
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+        var parent = await service.CreateAsync("p1", new FieldRequest { Name = "Big", GeoVertices = LargeFieldBoundary() });
+        var child = await service.CreateAsync("p1", new FieldRequest
+        {
+            Name = "Row A", ParentFieldId = parent.Id, GeoVertices = SubFieldBoundaryInsideLargeField(), PlantSpacing = 2, RowSpacing = 2,
+        });
+
+        var detail = await service.GetDetailAsync("p1", child.Id);
+
+        Assert.Equal(parent.Id, detail!.Field.ParentFieldId);
+        Assert.Empty(detail.SubFields);
+    }
+
+    [Fact]
+    public async Task GetDetailAsync_returns_null_for_a_missing_field_and_for_a_field_of_another_project()
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+        var field = await service.CreateAsync("p1", MakeRectangleRequest());
+
+        Assert.Null(await service.GetDetailAsync("p1", 999));
+        Assert.Null(await service.GetDetailAsync("p2", field.Id));
     }
 }

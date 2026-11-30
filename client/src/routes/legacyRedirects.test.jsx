@@ -21,6 +21,7 @@ jest.mock("./ProjectLayout", () => {
 });
 jest.mock("../components/projects/ProjectItem", () => ({ section }) => <div>project-{section}</div>);
 jest.mock("../pages/projects/FieldsPage", () => () => <div>project-fields</div>);
+jest.mock("../pages/projects/FieldPage", () => () => <div>field-page</div>);
 jest.mock("../pages/projects/UserProjectsPage", () => () => <div>projects-list</div>);
 jest.mock("../pages/account/AccountPage", () => () => <div>account-page</div>);
 jest.mock("../pages/admin/AdminPage", () => () => <div>admin-page</div>);

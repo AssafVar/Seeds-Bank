@@ -18,6 +18,13 @@ public class FieldService : IFieldService
         "planning", "sown", "growing", "harvested",
     };
 
+    // Mirrored by the StringLength attributes on the request DTOs (the
+    // service is also called outside model binding).
+    public const int MaxNameLength = 100;
+    public const int MaxVarietyLength = 100;
+    public const int MaxYieldUnitLength = 30;
+    public const int MaxNotesLength = 2000;
+
     private readonly AppDbContext _db;
 
     public FieldService(AppDbContext db)
@@ -31,7 +38,8 @@ public class FieldService : IFieldService
     // separately by parent id and appended unpaged.
     public async Task<PagedResultDto<FieldDto>> GetByProjectAsync(string projectId, int page, int pageSize)
     {
-        page = Math.Max(1, page);
+        // Clamp so (page - 1) * pageSize can't overflow into a negative offset.
+        page = Math.Clamp(page, 1, FieldWorkLogService.MaxPage);
         pageSize = Math.Clamp(pageSize, 1, 50);
 
         var topLevelQuery = _db.Fields.AsNoTracking()
@@ -58,8 +66,42 @@ public class FieldService : IFieldService
         };
     }
 
+    // One field of the project with its direct sub-fields. A field of another
+    // project (or none) is null: the caller answers both with the same 404.
+    public async Task<FieldDetailDto?> GetDetailAsync(string projectId, int fieldId)
+    {
+        var field = await _db.Fields.AsNoTracking()
+            .FirstOrDefaultAsync(f => f.Id == fieldId && f.ProjectId == projectId);
+        if (field is null)
+        {
+            return null;
+        }
+
+        var projectName = await _db.Projects.AsNoTracking()
+            .Where(p => p.ProjectId == projectId)
+            .Select(p => p.ProjectName)
+            .FirstOrDefaultAsync() ?? string.Empty;
+
+        // Sub-fields are scoped by their own ProjectId too, so a child whose
+        // ParentFieldId points here from another project never rides along.
+        var subFields = await _db.Fields.AsNoTracking()
+            .Where(f => f.ProjectId == projectId && f.ParentFieldId == fieldId)
+            .OrderBy(f => f.CreatedAt).ThenBy(f => f.Id)
+            .ToListAsync();
+
+        return new FieldDetailDto
+        {
+            ProjectName = projectName,
+            Field = ToDto(field),
+            SubFields = subFields.Select(ToDto).ToList(),
+        };
+    }
+
     public async Task<FieldDto> CreateAsync(string projectId, FieldRequest request)
     {
+        EnsureMaxLength(request.Name, MaxNameLength, "Name");
+        EnsureMaxLength(request.Variety, MaxVarietyLength, "Variety");
+
         Field? parent = null;
         if (request.ParentFieldId is { } parentId)
         {
@@ -258,6 +300,7 @@ public class FieldService : IFieldService
         {
             throw new ArgumentException("Name cannot be empty.");
         }
+        EnsureMaxLength(name, MaxNameLength, "Name");
 
         var field = await _db.Fields.FirstOrDefaultAsync(f => f.Id == fieldId && f.ProjectId == projectId);
         if (field is null)
@@ -272,6 +315,11 @@ public class FieldService : IFieldService
 
     public async Task<FieldDto?> UpdatePropertiesAsync(string projectId, int fieldId, UpdateFieldPropertiesRequest request)
     {
+        EnsureMaxLength(request.Name, MaxNameLength, "Name");
+        EnsureMaxLength(request.Variety, MaxVarietyLength, "Variety");
+        EnsureMaxLength(request.YieldUnit, MaxYieldUnitLength, "Yield unit");
+        EnsureMaxLength(request.Notes, MaxNotesLength, "Notes");
+
         var field = await _db.Fields.FirstOrDefaultAsync(f => f.Id == fieldId && f.ProjectId == projectId);
         if (field is null)
         {
@@ -317,6 +365,14 @@ public class FieldService : IFieldService
         _db.Fields.Remove(field);
         await _db.SaveChangesAsync();
         return true;
+    }
+
+    private static void EnsureMaxLength(string? value, int max, string label)
+    {
+        if (value is not null && value.Length > max)
+        {
+            throw new ArgumentException($"{label} cannot be longer than {max} characters.");
+        }
     }
 
     private static void ValidateSpacing(double? plantSpacing, double? rowSpacing)

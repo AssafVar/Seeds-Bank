@@ -29,6 +29,15 @@ public class FieldsController : OwnedResourceControllerBase
         return Ok(fields);
     }
 
+    [HttpGet("{fieldId}")]
+    public async Task<IActionResult> GetField(string userId, string projectId, int fieldId)
+    {
+        if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
+
+        var detail = await _fieldService.GetDetailAsync(projectId, fieldId);
+        return detail is null ? NotFound() : Ok(detail);
+    }
+
     [HttpPost]
     public async Task<IActionResult> CreateField(string userId, string projectId, FieldRequest request)
     {
@@ -103,11 +112,12 @@ public class FieldsController : OwnedResourceControllerBase
     }
 
     [HttpGet("{fieldId}/work-logs")]
-    public async Task<IActionResult> GetWorkLogs(string userId, string projectId, int fieldId)
+    public async Task<IActionResult> GetWorkLogs(string userId, string projectId, int fieldId,
+        [FromQuery] bool includeSubFields = false, [FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {
         if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
 
-        var logs = await _fieldWorkLogService.GetByFieldAsync(projectId, fieldId);
+        var logs = await _fieldWorkLogService.GetByFieldAsync(projectId, fieldId, includeSubFields, page, pageSize);
         return Ok(logs);
     }
 

@@ -9,7 +9,6 @@ jest.mock("../../services/serverCalls", () => ({
 }));
 
 jest.mock("./FieldTimeline.jsx", () => ({ status }) => <div>field-timeline-{status}</div>);
-jest.mock("./FieldLaborTab.jsx", () => ({ fieldId }) => <div>field-labor-{fieldId}</div>);
 
 const parentField = {
   id: 10,
@@ -45,9 +44,7 @@ function baseProps(overrides = {}) {
     onUpdateGeometry: jest.fn(),
     onUpdateProperties: jest.fn(),
     onDelete: jest.fn(),
-    onGetWorkLogs: jest.fn(),
-    onCreateWorkLog: jest.fn(),
-    onDeleteWorkLog: jest.fn(),
+    renderWorkLog: (id) => <div>field-labor-{id}</div>,
     onClose: jest.fn(),
     ...overrides,
   };
@@ -156,14 +153,14 @@ describe("ManageSubFieldsPanel", () => {
     expect(screen.getByLabelText("Field name")).toHaveValue("Tomato row");
   });
 
-  it("shows the Field Data and Labor tabs for a selected sub-field", () => {
+  it("shows the Field Data and Work log tabs for a selected sub-field", () => {
     render(<ManageSubFieldsPanel {...baseProps({ subFields: [subField] })} />);
 
     userEvent.click(screen.getByText("Tomato row"));
     userEvent.click(screen.getByRole("tab", { name: "Field Data" }));
     expect(screen.getByText("field-timeline-growing")).toBeInTheDocument();
 
-    userEvent.click(screen.getByRole("tab", { name: "Labor" }));
+    userEvent.click(screen.getByRole("tab", { name: "Work log" }));
     expect(screen.getByText("field-labor-1")).toBeInTheDocument();
   });
 
@@ -308,5 +305,22 @@ describe("ManageSubFieldsPanel", () => {
     userEvent.click(screen.getByRole("button", { name: "Close" }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no Close button when it is shown inline without onClose", () => {
+    render(<ManageSubFieldsPanel {...baseProps({ onClose: undefined })} />);
+
+    expect(screen.queryByRole("button", { name: "Close" })).not.toBeInTheDocument();
+  });
+
+  it("caps the field name, unit and notes like the server does", () => {
+    render(<ManageSubFieldsPanel {...baseProps({ subFields: [subField] })} />);
+
+    userEvent.click(screen.getByText("Tomato row"));
+    userEvent.click(screen.getByRole("tab", { name: "Basics" }));
+    expect(screen.getByLabelText("Field name")).toHaveAttribute("maxlength", "100");
+    userEvent.click(screen.getByRole("tab", { name: "Field Data" }));
+    expect(screen.getByLabelText("Unit")).toHaveAttribute("maxlength", "30");
+    expect(screen.getByLabelText("Notes")).toHaveAttribute("maxlength", "2000");
   });
 });

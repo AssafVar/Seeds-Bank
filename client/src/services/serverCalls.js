@@ -274,22 +274,27 @@ export const deleteField = async (userId, projectId, fieldId) => {
   }
 };
 
-export const getFieldWorkLogs = async (userId, projectId, fieldId) => {
-  try {
-    const results = await api.get(`/projects/${userId}/${projectId}/fields/${fieldId}/work-logs`);
-    return results.data;
-  } catch (err) {
-    console.log(err);
-  }
+// One field with its direct sub-fields and the project name. Rethrows so the
+// field page can tell "no access" (403/404) from a failed load.
+export const getFieldDetail = async (userId, projectId, fieldId) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/fields/${encodeURIComponent(fieldId)}`);
+  return response.data;
 };
 
+// A page of a field's work logs, newest first, with totals over every page.
+// includeSubFields adds the logs of the field's direct sub-fields. Rethrows.
+export const getFieldWorkLogs = async (userId, projectId, fieldId, { includeSubFields = false, page = 1, pageSize = 20 } = {}) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/fields/${encodeURIComponent(fieldId)}/work-logs`, {
+    params: { includeSubFields, page, pageSize },
+  });
+  return response.data;
+};
+
+// log is { workerId, workDate, hoursWorked, note? }. Rethrows so the composer
+// can show the server's validation message.
 export const createFieldWorkLog = async (userId, projectId, fieldId, log) => {
-  try {
-    const response = await api.post(`/projects/${userId}/${projectId}/fields/${fieldId}/work-logs`, log);
-    return response.data;
-  } catch (err) {
-    console.log(err);
-  }
+  const response = await api.post(`${projectPath(userId, projectId)}/fields/${encodeURIComponent(fieldId)}/work-logs`, log);
+  return response.data;
 };
 
 export const deleteFieldWorkLog = async (userId, projectId, fieldId, logId) => {

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -23,8 +23,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import { STATUS_OPTIONS, STATUS_CHIP_COLOR, statusLabel } from "../../libs/fieldStatus.js";
 import { InlineSpinner } from "../common/Spinner.jsx";
 import FieldTimeline from "./FieldTimeline.jsx";
-import FieldLaborTab from "./FieldLaborTab.jsx";
-import { getVegetableVarieties, getWorkers } from "../../services/serverCalls";
+import { getVegetableVarieties } from "../../services/serverCalls";
 
 const emptyNewField = {
   name: "",
@@ -276,14 +275,29 @@ function SubFieldsOverview({
     (PREVIEW_WIDTH - PREVIEW_PADDING * 2) / shapeWidth,
     (PREVIEW_HEIGHT - PREVIEW_PADDING * 2) / shapeHeight
   );
+  // The SVG is drawn at its natural 400px but scales down to fit a narrow
+  // screen; `ratio` is rendered width / natural width, so pointer deltas (in
+  // screen pixels) can be turned back into local meters.
+  const svgRef = useRef(null);
+  const [ratio, setRatio] = useState(1);
+  useLayoutEffect(() => {
+    const measure = () => {
+      const w = svgRef.current?.getBoundingClientRect().width;
+      setRatio(w > 0 ? w / PREVIEW_WIDTH : 1);
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, []);
+  const clientScale = scale * ratio;
   const toX = (x) => (x - minX) * scale + PREVIEW_PADDING;
   const toY = (y) => (y - minY) * scale + PREVIEW_PADDING;
   const toPixel = (v) => ({ x: toX(v.x), y: toY(v.y) });
   const toLocal = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
     return {
-      x: (e.clientX - rect.left - PREVIEW_PADDING) / scale + minX,
-      y: (e.clientY - rect.top - PREVIEW_PADDING) / scale + minY,
+      x: (e.clientX - rect.left) / ratio / scale - PREVIEW_PADDING / scale + minX,
+      y: (e.clientY - rect.top) / ratio / scale - PREVIEW_PADDING / scale + minY,
     };
   };
 
@@ -299,8 +313,8 @@ function SubFieldsOverview({
     const original = drawVertices[index];
 
     const handleMouseMove = (moveEvt) => {
-      const dx = (moveEvt.clientX - start.x) / scale;
-      const dy = (moveEvt.clientY - start.y) / scale;
+      const dx = (moveEvt.clientX - start.x) / clientScale;
+      const dy = (moveEvt.clientY - start.y) / clientScale;
       onDrawVertexDrag(index, { x: original.x + dx, y: original.y + dy });
     };
     const handleMouseUp = () => {
@@ -313,10 +327,12 @@ function SubFieldsOverview({
 
   return (
     <svg
+      ref={svgRef}
       width={PREVIEW_WIDTH}
       height={PREVIEW_HEIGHT}
+      viewBox={`0 0 ${PREVIEW_WIDTH} ${PREVIEW_HEIGHT}`}
       onClick={handleSvgClick}
-      style={{ cursor: isDrawing && !isDrawClosed ? "crosshair" : "default" }}
+      style={{ cursor: isDrawing && !isDrawClosed ? "crosshair" : "default", width: "100%", maxWidth: PREVIEW_WIDTH, height: "auto", aspectRatio: `${PREVIEW_WIDTH} / ${PREVIEW_HEIGHT}` }}
     >
       <DraggableSubFieldShape
         field={{ id: parentField.id, vertices: parentField.vertices, plantPositions: [] }}
@@ -324,7 +340,7 @@ function SubFieldsOverview({
         onSelect={() => {}}
         onMoved={onMovedBoundary}
         toPixel={toPixel}
-        scale={scale}
+        scale={clientScale}
         allowShapeDrag={false}
         dashed
       />
@@ -336,7 +352,7 @@ function SubFieldsOverview({
           onSelect={onSelect}
           onMoved={onMoved}
           toPixel={toPixel}
-          scale={scale}
+          scale={clientScale}
         />
       ))}
       {isDrawing && drawVertices.length > 0 && (
@@ -439,9 +455,7 @@ function ManageSubFieldsPanel({
   onUpdateGeometry,
   onUpdateProperties,
   onDelete,
-  onGetWorkLogs,
-  onCreateWorkLog,
-  onDeleteWorkLog,
+  renderWorkLog,
   onClose,
 }) {
   const [selectedId, setSelectedId] = useState(null);
@@ -461,14 +475,12 @@ function ManageSubFieldsPanel({
   const [deletingFieldId, setDeletingFieldId] = useState(null);
 
   const [varieties, setVarieties] = useState([]);
-  const [workers, setWorkers] = useState([]);
 
   const saveTimeoutRef = useRef(null);
   const pendingSaveRef = useRef(null);
 
   useEffect(() => {
     getVegetableVarieties().then((data) => data && setVarieties(data));
-    getWorkers().then((data) => data && setWorkers(data));
   }, []);
 
   const commitSave = async (fieldId, values) => {
@@ -755,14 +767,15 @@ function ManageSubFieldsPanel({
   const selectedField = subFields.find((f) => f.id === selectedId);
 
   return (
-    <Box sx={{ flex: 1, minHeight: 0, display: "flex", overflow: "hidden" }}>
+    <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: { xs: "column", md: "row" }, overflow: { xs: "visible", md: "hidden" } }}>
       <Box
         sx={{
-          width: 460,
+          width: { xs: "auto", md: 460 },
           flexShrink: 0,
-          p: 3,
-          overflowY: "auto",
-          borderRight: "1px solid",
+          p: { xs: 2, md: 3 },
+          overflowY: { md: "auto" },
+          borderRight: { md: "1px solid" },
+          borderBottom: { xs: "1px solid", md: "none" },
           borderColor: "divider",
           display: "flex",
           flexDirection: "column",
@@ -890,7 +903,7 @@ function ManageSubFieldsPanel({
           >
             <Tab label="Basics" />
             <Tab label="Field Data" />
-            <Tab label="Labor" />
+            <Tab label="Work log" />
           </Tabs>
         )}
 
@@ -905,6 +918,7 @@ function ManageSubFieldsPanel({
             <TextField
               label="Field name"
               fullWidth
+              inputProps={{ maxLength: 100 }}
               value={newField.name}
               onChange={(e) => updateFieldValue({ name: e.target.value })}
             />
@@ -1020,12 +1034,14 @@ function ManageSubFieldsPanel({
               />
               <TextField
                 label="Unit" placeholder="kg" fullWidth
+                inputProps={{ maxLength: 30 }}
                 value={newField.yieldUnit}
                 onChange={(e) => updateFieldValue({ yieldUnit: e.target.value })}
               />
             </Box>
             <TextField
               label="Notes"
+              inputProps={{ maxLength: 2000 }}
               placeholder="Irrigation, fertilizing, pest issues, anything else worth logging..."
               multiline
               minRows={3}
@@ -1043,7 +1059,7 @@ function ManageSubFieldsPanel({
         )}
 
         <Box sx={{ display: "flex", gap: 1 }}>
-          <Button onClick={onClose}>Close</Button>
+          {onClose && <Button onClick={onClose}>Close</Button>}
           {selectedId ? (
             <Button variant="contained" onClick={handleDoneEditing}>
               Done
@@ -1056,8 +1072,8 @@ function ManageSubFieldsPanel({
         </Box>
       </Box>
 
-      <Box sx={{ flex: 1, minHeight: 0, display: "flex", flexDirection: "column" }}>
-        <Box sx={{ flex: 1, minHeight: 0, display: "flex", alignItems: "flex-start", justifyContent: "center", p: 3, overflow: "auto" }}>
+      <Box sx={{ flex: { xs: "none", md: 1 }, order: { xs: -1, md: 0 }, minHeight: 0, display: "flex", flexDirection: "column" }}>
+        <Box sx={{ flex: 1, minHeight: 0, display: "flex", alignItems: "flex-start", justifyContent: "center", p: { xs: 1, md: 3 }, overflow: "auto" }}>
           <SubFieldsOverview
             parentField={parentField}
             subFields={subFields}
@@ -1093,13 +1109,7 @@ function ManageSubFieldsPanel({
         )}
         {selectedId && activeEditTab === 2 && (
           <Box sx={{ borderTop: "1px solid", borderColor: "divider", overflowY: "auto", maxHeight: "40%" }}>
-            <FieldLaborTab
-              fieldId={selectedId}
-              workers={workers}
-              onGetWorkLogs={onGetWorkLogs}
-              onCreateWorkLog={onCreateWorkLog}
-              onDeleteWorkLog={onDeleteWorkLog}
-            />
+            {renderWorkLog ? renderWorkLog(selectedId) : null}
           </Box>
         )}
       </Box>

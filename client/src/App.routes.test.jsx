@@ -21,6 +21,7 @@ jest.mock("./pages/projects/UserProjectsPage", () => () => <div>projects-page</d
 jest.mock("./pages/account/AccountPage", () => () => <div>account-page</div>);
 jest.mock("./pages/admin/AdminPage", () => () => <div>admin-page</div>);
 jest.mock("./pages/projects/FieldsPage", () => () => <div>project-fields-page</div>);
+jest.mock("./pages/projects/FieldPage", () => () => <div>field-notebook-page</div>);
 jest.mock("./routes/ProjectLayout", () => {
   const { Outlet } = require("react-router-dom");
   return () => <Outlet />;
@@ -96,6 +97,13 @@ describe("App routes", () => {
     it("opens a deep link inside the shell when signed in", () => {
       renderApp("/app/projects/5/fields", user);
       expect(screen.getByText("project-fields-page")).toBeInTheDocument();
+      expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
+    });
+
+    it("serves a field notebook inside the shell, beside the project layout", () => {
+      renderApp("/app/projects/5/fields/9", user);
+      expect(screen.getByText("field-notebook-page")).toBeInTheDocument();
+      expect(screen.queryByText("project-fields-page")).not.toBeInTheDocument();
       expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
     });
 
