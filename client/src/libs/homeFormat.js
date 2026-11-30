@@ -81,7 +81,7 @@ export const activityRow = (a) => {
     return {
       title: `Logged ${hours} h on ${a.fieldName ?? "a field"}`,
       detail: a.projectName,
-      to: `/app/projects/${pid}/fields`,
+      to: a.fieldId != null ? `/app/projects/${pid}/fields/${encodeURIComponent(a.fieldId)}` : `/app/projects/${pid}/fields`,
     };
   }
   const to = `/app/projects/${pid}/lines`;
