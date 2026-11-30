@@ -101,6 +101,17 @@ describe("ProjectItem", () => {
     expect(await screen.findByRole("button", { name: "Edit Fruit color of RA-F3-001" })).toHaveTextContent("Yellow");
   });
 
+  it("opens the plant sheet from the tag", async () => {
+    load();
+
+    renderProjectRoutes(renderOptions);
+    userEvent.click(await screen.findByRole("button", { name: "RA-F3-001" }));
+
+    const sheet = await screen.findByRole("dialog", { name: "RA-F3-001" });
+    expect(within(sheet).getByLabelText("Fruit color")).toHaveValue("Red");
+    expect(within(sheet).getByText("Roma-A")).toBeInTheDocument();
+  });
+
   it("keeps the old value when Esc cancels an inline edit", async () => {
     load();
 
