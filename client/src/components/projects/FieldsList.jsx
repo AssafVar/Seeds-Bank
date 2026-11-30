@@ -218,7 +218,9 @@ function FieldsList({ userId, projectId }) {
     if (created) {
       closeAddFieldDialog();
       // Straight to the new field, where its sub-fields are drawn.
-      navigate(fieldPagePath(projectId, created.id, { tab: "map" }));
+      navigate(fieldPagePath(projectId, created.id, { tab: "map" }), {
+        state: { notice: `${created.name || "Field"} created. Draw its sub-fields on the map.` },
+      });
     } else {
       setFieldError("Failed to create field");
     }

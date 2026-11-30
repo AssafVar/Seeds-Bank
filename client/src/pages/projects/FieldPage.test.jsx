@@ -26,7 +26,12 @@ const detail = (over = {}) => ({ projectName: "Tomatoes", field: container, subF
 
 function Where() {
   const loc = useLocation();
-  return <div data-testid="where">{loc.pathname + loc.search}</div>;
+  return (
+    <>
+      <div data-testid="where">{loc.pathname + loc.search}</div>
+      <div data-testid="state">{JSON.stringify(loc.state)}</div>
+    </>
+  );
 }
 
 function renderPage(route = "/app/projects/5/fields/9") {
@@ -196,6 +201,16 @@ describe("FieldPage", () => {
     expect(rename).toHaveTextContent("");
     expect(screen.getByRole("button", { name: "Delete North-2" })).toHaveTextContent("");
     resetMatchMedia();
+  });
+
+  it("shows a notice handed over in router state once, then drops it from history", async () => {
+    getFieldDetail.mockResolvedValue(detail());
+    renderPage({ pathname: "/app/projects/5/fields/9", search: "?tab=map", state: { notice: "North-2 created. Draw its sub-fields on the map." } });
+
+    const toast = await screen.findByText("North-2 created. Draw its sub-fields on the map.");
+    expect(toast.closest('[role="status"]')).not.toBeNull();
+    expect(screen.getByTestId("where")).toHaveTextContent("/app/projects/5/fields/9?tab=map");
+    expect(screen.getByTestId("state")).toHaveTextContent("null");
   });
 
   it("restores the document title when the page unmounts", async () => {

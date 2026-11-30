@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { Link as RouterLink, Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -10,6 +10,7 @@ import FieldDataTab from "../../components/fields/FieldDataTab.jsx";
 import FieldHeader from "../../components/fields/FieldHeader.jsx";
 import FieldJournalTab from "../../components/fields/FieldJournalTab.jsx";
 import FieldMapTab from "../../components/fields/FieldMapTab.jsx";
+import Toast, { useToast } from "../../components/common/Toast.jsx";
 import useAuth from "../../hooks/useAuth";
 import useFieldDetail from "../../hooks/useFieldDetail";
 import { hasMap } from "../../libs/fieldFormat.js";
@@ -61,7 +62,18 @@ function FieldPage() {
   const { projectId, fieldId } = useParams();
   const { activeUser } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
+  const { toast, showToast, closeToast } = useToast();
+
+  // A page that sent the user here can leave a one-off notice ("Field created")
+  // in router state. Show it once, then drop it so back or a reload doesn't repeat it.
+  const notice = typeof location.state?.notice === "string" ? location.state.notice : null;
+  useEffect(() => {
+    if (!notice) return;
+    showToast(notice);
+    navigate({ pathname: location.pathname, search: location.search }, { replace: true, state: null });
+  }, [notice, showToast, navigate, location.pathname, location.search]);
   const userId = activeUser?.userId;
   const state = useFieldDetail({ userId, projectId, fieldId });
   const tab = parseTab(searchParams.get("tab"));
@@ -133,6 +145,7 @@ function FieldPage() {
       <Box role="tabpanel" id="field-panel" aria-labelledby={`field-tab-${tab}`}>
         <Content {...tabProps} />
       </Box>
+      <Toast toast={toast} onClose={closeToast} />
     </Box>
   );
 }
