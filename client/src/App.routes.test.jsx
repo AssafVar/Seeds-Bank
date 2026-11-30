@@ -22,6 +22,7 @@ jest.mock("./pages/account/AccountPage", () => () => <div>account-page</div>);
 jest.mock("./pages/admin/AdminPage", () => () => <div>admin-page</div>);
 jest.mock("./pages/projects/FieldsPage", () => () => <div>project-fields-page</div>);
 jest.mock("./pages/projects/FieldPage", () => () => <div>field-notebook-page</div>);
+jest.mock("./pages/app/FieldsIndexPage", () => () => <div>all-fields-page</div>);
 jest.mock("./routes/ProjectLayout", () => {
   const { Outlet } = require("react-router-dom");
   return () => <Outlet />;
@@ -127,12 +128,12 @@ describe("App routes", () => {
       expect(screen.getByText("project-varieties-page")).toBeInTheDocument();
     });
 
-    it("serves projects, the fields placeholder and the account page", () => {
+    it("serves projects, all fields and the account page", () => {
       const first = renderApp("/app/projects", user);
       expect(screen.getByText("projects-page")).toBeInTheDocument();
       first.unmount();
       const second = renderApp("/app/fields", user);
-      expect(screen.getByText("Pick a project to see its fields.")).toBeInTheDocument();
+      expect(screen.getByText("all-fields-page")).toBeInTheDocument();
       second.unmount();
       renderApp("/app/account", user);
       expect(screen.getByText("account-page")).toBeInTheDocument();

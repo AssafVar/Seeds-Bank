@@ -51,6 +51,7 @@ builder.Services.Configure<PedigreeOptions>(builder.Configuration.GetSection(Ped
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProjectsService, ProjectsService>();
 builder.Services.AddScoped<IHomeService, HomeService>();
+builder.Services.AddScoped<IFieldBoardService, FieldBoardService>();
 builder.Services.AddScoped<ILineService, LineService>();
 builder.Services.AddScoped<IPlantService, PlantService>();
 builder.Services.AddScoped<ISiteContentService, SiteContentService>();

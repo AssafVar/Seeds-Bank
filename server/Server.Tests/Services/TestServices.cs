@@ -19,6 +19,7 @@ public sealed class TestServices
         Home = new HomeService(db);
         Fields = new FieldService(db);
         WorkLogs = new FieldWorkLogService(db);
+        Board = new FieldBoardService(db);
     }
 
     public AppDbContext Db { get; }
@@ -29,6 +30,7 @@ public sealed class TestServices
     public HomeService Home { get; }
     public FieldService Fields { get; }
     public FieldWorkLogService WorkLogs { get; }
+    public FieldBoardService Board { get; }
 
     public static TestServices Create(PedigreeOptions? options = null) => new(TestDbContextFactory.Create(), options);
 

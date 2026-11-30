@@ -18,7 +18,7 @@ public class RouteSweepTests
     private static readonly Type[] Controllers =
     {
         typeof(ProjectsController), typeof(PlantsController), typeof(LinesController), typeof(PopulationsController),
-        typeof(HomeController), typeof(FieldsController),
+        typeof(HomeController), typeof(FieldsController), typeof(FieldBoardController),
     };
 
     private static IEnumerable<MethodInfo> Actions(Type controller) =>
@@ -48,6 +48,7 @@ public class RouteSweepTests
             nameof(PopulationsController) => new PopulationsController(s.Lines, s.Projects),
             nameof(HomeController) => new HomeController(s.Home),
             nameof(FieldsController) => new FieldsController(s.Fields, s.WorkLogs, s.Projects),
+            nameof(FieldBoardController) => new FieldBoardController(s.Board, s.Projects),
             _ => throw new InvalidOperationException(controllerName),
         };
         ControllerTestHelpers.SetUser(controller, callerUserId);
@@ -81,7 +82,8 @@ public class RouteSweepTests
         Assert.Equal(4, ProjectActions(typeof(LinesController)).Count());
         Assert.Equal(2, ProjectActions(typeof(PopulationsController)).Count());
         Assert.Equal(10, ProjectActions(typeof(FieldsController)).Count());
-        Assert.Equal(26, ProjectScopedActions().Count());
+        Assert.Equal(2, ProjectActions(typeof(FieldBoardController)).Count());
+        Assert.Equal(28, ProjectScopedActions().Count());
     }
 
     [Theory]

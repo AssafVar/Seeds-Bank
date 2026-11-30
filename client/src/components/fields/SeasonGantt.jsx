@@ -36,7 +36,7 @@ const rowDescription = (row) => {
 function GanttRow({ row, range, today, todayLeft }) {
   const span = row.headingOnly ? null : barSpan(row, range, today);
   const label = row.to ? (
-    <Link component={RouterLink} to={row.to} underline="hover" color="inherit" sx={{ fontWeight: 700, fontSize: 13, display: "inline-flex", alignItems: "center", minHeight: 32, wordBreak: "break-word" }}>
+    <Link component={RouterLink} to={row.to} underline="hover" color="inherit" sx={{ fontWeight: 700, fontSize: 13, display: "inline-flex", alignItems: "center", minHeight: 44, wordBreak: "break-word" }}>
       {row.label}
     </Link>
   ) : (
@@ -138,7 +138,7 @@ export default function SeasonGantt({ rows, today = new Date(), label = "Season 
         ))}
       </Box>
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
-        Today {todayText}, marked by the dark line
+        Today {todayText}, marked by the vertical line
       </Typography>
     </Box>
   );
