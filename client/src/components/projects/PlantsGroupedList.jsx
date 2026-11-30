@@ -10,7 +10,7 @@ import { alpha } from "@mui/material/styles";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import GrassIcon from "@mui/icons-material/Grass";
 import LinkOffIcon from "@mui/icons-material/LinkOff";
-import { traitSummary } from "../../libs/pedigree";
+import { traitColumns } from "../../libs/plantColumns";
 import { KebabMenu, LineHeader, PopulationHeader, menuItem } from "./GroupHeaders.jsx";
 import { GenerationChip, ParentRemovedChip } from "./PedigreeChips.jsx";
 
@@ -19,20 +19,17 @@ const POPULATION_LIMIT = 5;
 function ParentLink({ parent, role, onOpen, onEditParents }) {
   if (parent.removed) return <ParentRemovedChip onClick={onEditParents} />;
   return (
-    <Typography variant="body2" component="span">
-      {role}:{" "}
-      <Link component="button" type="button" variant="body2" onClick={(e) => { e.stopPropagation(); onOpen(); }} aria-label={`${role} ${parent.tag}, opens plant`} sx={{ minHeight: 44, verticalAlign: "baseline" }}>
-        {parent.tag}
-      </Link>
-    </Typography>
+    <Link component="button" type="button" variant="body2" onClick={(e) => { e.stopPropagation(); onOpen(); }} aria-label={`${role} ${parent.tag}, opens plant`} sx={{ minHeight: 44, verticalAlign: "baseline", fontFamily: "monospace" }}>
+      {parent.tag}
+    </Link>
   );
 }
 
-function PlantCard({ plant, onAction }) {
+function PlantCard({ plant, columns, onAction }) {
   const hasParents = Boolean(plant.mother || plant.father);
   const open = () => onAction({ type: "open-plant", plant });
   return (
-    <Paper variant="outlined" onClick={open} sx={{ minHeight: 64, p: 1.5, mx: 2, my: 1, cursor: "pointer" }}>
+    <Paper variant="outlined" onClick={open} sx={{ minHeight: 64, p: 1.5, mx: 2, my: 1, cursor: "pointer", "&:hover": { bgcolor: "action.hover" } }}>
       <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
         <Link component="button" type="button" underline="none" onClick={(e) => { e.stopPropagation(); open(); }} title={plant.tag} aria-label={`Open ${plant.tag}`} sx={{ fontWeight: 700, minHeight: 44, minWidth: 0, textAlign: "left", maxWidth: "55%" }} noWrap>
           {plant.tag}
@@ -47,10 +44,11 @@ function PlantCard({ plant, onAction }) {
           </KebabMenu>
         </Box>
       </Box>
-      <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: 2, alignItems: "center" }}>
+      <Box sx={{ display: "flex", flexWrap: "wrap", columnGap: 1, alignItems: "center" }}>
         {hasParents ? (
           <>
             {plant.mother && <ParentLink parent={plant.mother} role="Mother" onOpen={() => onAction({ type: "open-parent", parentId: plant.mother.plantId })} onEditParents={() => onAction({ type: "edit-parents", plant })} />}
+            {plant.mother && plant.father && <Typography variant="body2" color="text.secondary" aria-hidden="true">×</Typography>}
             {plant.father && <ParentLink parent={plant.father} role="Father" onOpen={() => onAction({ type: "open-parent", parentId: plant.father.plantId })} onEditParents={() => onAction({ type: "edit-parents", plant })} />}
           </>
         ) : (
@@ -58,7 +56,7 @@ function PlantCard({ plant, onAction }) {
         )}
       </Box>
       <Typography variant="body2" color="text.secondary">
-        {traitSummary(plant).join(" · ")}
+        {columns.map((c) => c.summary(plant[c.key]) || "—").join(" · ")}
       </Typography>
     </Paper>
   );
@@ -77,7 +75,9 @@ export default function PlantsGroupedList({
   onGoToPage,
   onLoadMore,
   onAction,
+  traitKeys,
 }) {
+  const columns = traitColumns(traitKeys);
   const [showAll, setShowAll] = useState(() => new Set());
 
   return (
@@ -115,7 +115,7 @@ export default function PlantsGroupedList({
                         Could not load plants. Check your connection and try again.
                       </Alert>
                     )}
-                    {popOpen && (state?.items ?? []).map((plant) => <PlantCard key={plant.plantId} plant={plant} onAction={onAction} />)}
+                    {popOpen && (state?.items ?? []).map((plant) => <PlantCard key={plant.plantId} plant={plant} columns={columns} onAction={onAction} />)}
                     {popOpen && state && state.totalCount > loaded && loaded > 0 && (
                       <Box sx={{ px: 2, pb: 1.5, display: "flex", alignItems: "center", gap: 2 }}>
                         <Button onClick={() => onLoadMore(population.id)} sx={{ minHeight: 44 }}>{`Show ${pageSize} more`}</Button>

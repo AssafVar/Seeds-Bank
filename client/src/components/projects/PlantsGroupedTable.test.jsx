@@ -144,4 +144,39 @@ describe("PlantsGroupedTable", () => {
 
     expect(props.onGoToPage).toHaveBeenCalledWith(10, 1);
   });
+
+  it("makes the tag a button that opens the plant", () => {
+    const props = open([line()], { 10: { items: [plant()], page: 1, totalCount: 1, status: "ready" } });
+    renderWithProviders(<PlantsGroupedTable {...props} />);
+
+    userEvent.click(screen.getByRole("button", { name: "RA-F3-001" }));
+
+    expect(props.onAction).toHaveBeenCalledWith({ type: "open-plant", plant: expect.objectContaining({ tag: "RA-F3-001" }) });
+  });
+
+  it("keeps the tag column sticky with an opaque background, in the header and in rows", () => {
+    renderWithProviders(<PlantsGroupedTable {...open([line()], { 10: { items: [plant()], page: 1, totalCount: 1, status: "ready" } })} />);
+
+    const rowTag = screen.getByRole("rowheader", { name: /RA-F3-001/ });
+    const headTag = screen.getByRole("columnheader", { name: "Tag" });
+    [rowTag, headTag].forEach((cell) => {
+      const style = window.getComputedStyle(cell);
+      expect(style.position).toBe("sticky");
+      expect(style.left).toBe("0px");
+      expect(style.backgroundColor).not.toBe("");
+      expect(style.backgroundColor).not.toBe("transparent");
+    });
+  });
+
+  it("shows only the chosen trait columns and sizes the group rows to match", () => {
+    const props = open([line()], { 10: { items: [plant()], page: 1, totalCount: 1, status: "ready" } });
+    renderWithProviders(<PlantsGroupedTable {...props} traitKeys={["fruitColor", "seedWeight"]} />);
+
+    expect(screen.getByRole("columnheader", { name: "Fruit color" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Seed wt (mg)" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Fruit wt (g)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Edit Seed color of RA-F3-001" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Edit Fruit color of RA-F3-001" })).toBeInTheDocument();
+    expect(document.querySelector("td[colspan]")).toHaveAttribute("colspan", "6");
+  });
 });

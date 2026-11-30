@@ -265,19 +265,16 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
     <Tooltip title="Coming in a later step">
       <span>
         <Button disabled aria-disabled="true" startIcon={<LockOutlinedIcon />} sx={{ minHeight: 44, width: { xs: "100%", md: "auto" }, borderStyle: "dashed", borderWidth: 1, borderColor: "divider" }} variant="outlined">
-          Rank &amp; select · later
+          Rank &amp; select <Box component="span" sx={{ ml: 0.5, fontSize: 12, opacity: 0.8 }}>soon</Box>
         </Button>
       </span>
     </Tooltip>
   );
 
   return (
-    <Box sx={{ mx: { xs: 0, sm: 1 } }}>
+    <Box>
       <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: { md: "center" }, gap: 1.5, mb: 2, flexDirection: { xs: "column", md: "row" } }}>
         <Box sx={{ flex: 1 }}>
-          <Typography variant="h5" component="h2">
-            Plants
-          </Typography>
           <Typography variant="body2" color="text.secondary">
             {summary}
           </Typography>
