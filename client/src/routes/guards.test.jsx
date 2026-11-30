@@ -16,6 +16,11 @@ function AdminPage() {
   return <div>admin page</div>;
 }
 
+function SignIn() {
+  const location = useLocation();
+  return <div>signin from:{location.state?.from?.pathname ?? "none"}</div>;
+}
+
 function Landing() {
   const location = useLocation();
   return <div>landing from:{location.state?.from?.pathname ?? "none"}</div>;
@@ -28,6 +33,9 @@ function renderAt(route, activeUser, state) {
         <Routes>
           <Route element={<SignedOutOnly />}>
             <Route path="/" element={<Landing />} />
+          </Route>
+          <Route element={<SignedOutOnly />}>
+            <Route path="/signin" element={<SignIn />} />
           </Route>
           <Route path="/app" element={<div>app home</div>} />
           <Route path="/app/projects/:id" element={<div>deep project</div>} />
@@ -52,9 +60,9 @@ describe("route guards", () => {
     expect(screen.getByText("protected page")).toBeInTheDocument();
   });
 
-  it("RequireAuth sends a signed-out user to the landing page with the denied location, never mounting the page", () => {
+  it("RequireAuth sends a signed-out user to /signin with the denied location, never mounting the page", () => {
     renderAt("/secret", null);
-    expect(screen.getByText("landing from:/secret")).toBeInTheDocument();
+    expect(screen.getByText("signin from:/secret")).toBeInTheDocument();
     expect(screen.queryByText("protected page")).not.toBeInTheDocument();
     expect(mockProtectedApi).not.toHaveBeenCalled();
   });
@@ -78,15 +86,23 @@ describe("route guards", () => {
     expect(screen.getByText("admin page")).toBeInTheDocument();
   });
 
-  it("a signed-out visitor to /app/admin lands on the landing page, not the admin page", () => {
+  it("a signed-out visitor to /app/admin lands on the sign-in page, not the admin page", () => {
     renderAt("/app/admin", null);
-    expect(screen.getByText("landing from:/app/admin")).toBeInTheDocument();
+    expect(screen.getByText("signin from:/app/admin")).toBeInTheDocument();
     expect(mockAdminApi).not.toHaveBeenCalled();
   });
 
   it("SignedOutOnly shows the landing page to a signed-out user", () => {
     renderAt("/", null);
     expect(screen.getByText("landing from:none")).toBeInTheDocument();
+  });
+
+  it("SignedOutOnly shows /signin to a signed-out user and sends a signed-in one to their return-to", () => {
+    const { unmount } = renderAt("/signin", null);
+    expect(screen.getByText("signin from:none")).toBeInTheDocument();
+    unmount();
+    renderAt("/signin", { userId: "u1", token: "t" }, { from: { pathname: "/app/projects/5" } });
+    expect(screen.getByText("deep project")).toBeInTheDocument();
   });
 
   it("SignedOutOnly sends a signed-in user to /app", () => {

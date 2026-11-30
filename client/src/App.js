@@ -3,7 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import HomePage from './pages/homePage/HomePage';
 import AccountPage from './pages/account/AccountPage';
 import AboutPage from './pages/about/AboutPage';
-import FunctionalitiesPage from './pages/functionalities/FunctionalitiesPage';
+import AuthPage from './pages/auth/AuthPage';
 import NewsPage from './pages/news/NewsPage';
 import UserProjectsPage from './pages/projects/UserProjectsPage';
 import ProjectItem from './components/projects/ProjectItem';
@@ -31,14 +31,16 @@ function App() {
       <Route path='/projects/:projectId/fields' element={<LegacyProjectRedirect section='fields'/>}/>
       <Route path='/account' element={<Navigate to='/app/account' replace/>}/>
       <Route path='/admin' element={<Navigate to='/app/admin' replace/>}/>
+      <Route path='/functionality' element={<Navigate to='/about' replace/>}/>
 
       <Route element={<PublicLayout/>}>
         <Route element={<SignedOutOnly/>}>
           <Route index element={<HomePage/>}/>
+          <Route path='/signin' element={<AuthPage mode='signin'/>}/>
+          <Route path='/signup' element={<AuthPage mode='signup'/>}/>
         </Route>
         <Route path='/welcome' element={<HomePage/>}/>
         <Route path='/about' element={<AboutPage/>}/>
-        <Route path='/functionality' element={<FunctionalitiesPage/>}/>
         <Route path='/climate' element={<ClimatePage/>}/>
         <Route path='/news' element={<NewsPage/>}/>
         <Route path='*' element={<NotFoundPage/>}/>
@@ -66,7 +68,7 @@ function App() {
             <Route path='admin' element={<AdminOverviewPage/>}/>
             <Route path='admin/:section' element={<AdminSectionPage/>}/>
           </Route>
-          <Route path='*' element={<NotFoundPage homeTo='/app' homeLabel='Back to the app'/>}/>
+          <Route path='*' element={<NotFoundPage inApp/>}/>
         </Route>
       </Route>
     </Routes>

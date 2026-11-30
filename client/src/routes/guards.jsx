@@ -13,7 +13,7 @@ export function RequireAuth() {
   const location = useLocation();
   if (!isReady) return null;
   if (!activeUser) {
-    return <Navigate to="/" replace state={{ from: location }} />;
+    return <Navigate to="/signin" replace state={{ from: location }} />;
   }
   return <Outlet />;
 }
@@ -28,8 +28,9 @@ export function RequireAdmin() {
   return <Outlet />;
 }
 
-// For the landing page: a signed-in user goes to where they were headed (a
-// validated /app path from router state) or to the app home.
+// For the landing, sign-in and sign-up pages: a signed-in user goes to where
+// they were headed (a validated /app path from router state) or to the app
+// home. Signing in lands here too, so this is what sends them onward.
 export function SignedOutOnly() {
   const { activeUser } = useAuth();
   const location = useLocation();

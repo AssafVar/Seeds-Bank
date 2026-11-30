@@ -82,4 +82,38 @@ public class SiteContentControllerTests
 
         Assert.IsType<NotFoundResult>(result);
     }
+
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData("", true)]
+    [InlineData("https://www.youtube.com/watch?v=abc123", true)]
+    [InlineData("https://youtu.be/abc123", true)]
+    [InlineData("https://vimeo.com/12345", true)]
+    [InlineData("https://player.vimeo.com/video/12345", true)]
+    [InlineData("javascript:alert(1)", false)]
+    [InlineData("data:text/html,<script>alert(1)</script>", false)]
+    [InlineData("http://www.youtube.com/watch?v=abc123", false)]
+    [InlineData("https://example.com/video/1", false)]
+    [InlineData("https://youtube.com.evil.example/watch?v=abc123", false)]
+    [InlineData("https://user@youtube.com/watch?v=abc123", false)]
+    [InlineData("https://youtube.com:8443/watch?v=abc123", false)]
+    [InlineData("not-a-url", false)]
+    public void VideoUrl_accepts_only_https_youtube_or_vimeo_links(string? url, bool expected)
+    {
+        var request = new UpdateSiteContentRequest { VideoUrl = url };
+        var valid = System.ComponentModel.DataAnnotations.Validator.TryValidateObject(
+            request, new System.ComponentModel.DataAnnotations.ValidationContext(request),
+            new List<System.ComponentModel.DataAnnotations.ValidationResult>(), true);
+        Assert.Equal(expected, valid);
+    }
+
+    [Fact]
+    public void VideoUrl_is_capped_at_300_characters()
+    {
+        var request = new UpdateSiteContentRequest { VideoUrl = "https://youtu.be/" + new string('a', 300) };
+        var valid = System.ComponentModel.DataAnnotations.Validator.TryValidateObject(
+            request, new System.ComponentModel.DataAnnotations.ValidationContext(request),
+            new List<System.ComponentModel.DataAnnotations.ValidationResult>(), true);
+        Assert.False(valid);
+    }
 }

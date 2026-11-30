@@ -14,7 +14,6 @@ jest.mock("./services/serverCalls", () => ({
 }));
 jest.mock("./pages/homePage/HomePage", () => () => <div>landing-page</div>);
 jest.mock("./pages/about/AboutPage", () => () => <div>about-page</div>);
-jest.mock("./pages/functionalities/FunctionalitiesPage", () => () => <div>functionality-page</div>);
 jest.mock("./pages/news/NewsPage", () => () => <div>news-page</div>);
 jest.mock("./pages/climate/ClimatePage", () => () => <div>climate-page</div>);
 jest.mock("./pages/projects/UserProjectsPage", () => () => <div>projects-page</div>);
@@ -55,8 +54,9 @@ describe("App routes", () => {
     it("shows the landing page to a signed-out visitor at /", () => {
       renderApp("/");
       expect(screen.getByText("landing-page")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Login" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Sign up" })).toBeInTheDocument();
+      const header = within(screen.getByRole("banner"));
+      expect(header.getByRole("link", { name: "Sign in" })).toHaveAttribute("href", "/signin");
+      expect(header.getByRole("link", { name: "Create account" })).toHaveAttribute("href", "/signup");
     });
 
     it("sends a signed-in user from / to the app home", async () => {
@@ -69,12 +69,11 @@ describe("App routes", () => {
     it("always shows the landing page at /welcome, even signed in", () => {
       renderApp("/welcome", user);
       expect(screen.getByText("landing-page")).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: "Open app" })).toHaveAttribute("href", "/app");
+      expect(within(screen.getByRole("banner")).getByRole("link", { name: "Open the app" })).toHaveAttribute("href", "/app");
     });
 
     it.each([
       ["/about", "about-page"],
-      ["/functionality", "functionality-page"],
       ["/news", "news-page"],
       ["/climate", "climate-page"],
     ])("serves %s in the public layout", (route, text) => {
@@ -83,10 +82,33 @@ describe("App routes", () => {
       expect(screen.getByRole("navigation", { name: "Site navigation" })).toBeInTheDocument();
     });
 
-    it("shows Open app instead of Login when signed in on a public page", () => {
+    it("shows Open the app instead of Sign in when signed in on a public page", () => {
       renderApp("/news", user);
-      expect(screen.getByRole("link", { name: "Open app" })).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Login" })).not.toBeInTheDocument();
+      const header = within(screen.getByRole("banner"));
+      expect(header.getByRole("link", { name: "Open the app" })).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: "Sign in" })).not.toBeInTheDocument();
+    });
+
+    it("serves /signin and /signup in the public layout to a signed-out visitor", () => {
+      const first = renderApp("/signin");
+      expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeInTheDocument();
+      expect(screen.getByRole("navigation", { name: "Site navigation" })).toBeInTheDocument();
+      first.unmount();
+      renderApp("/signup");
+      expect(screen.getByRole("heading", { level: 1, name: "Create your account" })).toBeInTheDocument();
+    });
+
+    it("sends a signed-in visitor from /signin and /signup to the app home", async () => {
+      const first = renderApp("/signin", user);
+      expect(await screen.findByRole("heading", { name: "Welcome, Casey" })).toBeInTheDocument();
+      first.unmount();
+      renderApp("/signup", user);
+      expect(await screen.findByRole("heading", { name: "Welcome, Casey" })).toBeInTheDocument();
+    });
+
+    it("redirects /functionality to the merged About page", () => {
+      renderApp("/functionality");
+      expect(screen.getByText("about-page")).toBeInTheDocument();
     });
 
     it("shows a not-found page for an unknown public URL", () => {
@@ -140,12 +162,12 @@ describe("App routes", () => {
       expect(screen.getByText("account-page")).toBeInTheDocument();
     });
 
-    it("keeps a signed-out visitor out of /app and shows the landing page", () => {
+    it("keeps a signed-out visitor out of /app and sends them to the sign-in page", () => {
       renderApp("/app/projects/5/fields");
       expect(screen.queryByText("project-fields-page")).not.toBeInTheDocument();
-      expect(screen.getByText("landing-page")).toBeInTheDocument();
-      // the guard asks them to log in
-      expect(screen.getByRole("dialog")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { level: 1, name: "Sign in" })).toBeInTheDocument();
+      // the guard says why they are here
+      expect(screen.getByText("Sign in to continue to that page.")).toBeInTheDocument();
     });
 
     it("shows the real home (summary call, no placeholder) at /app", async () => {

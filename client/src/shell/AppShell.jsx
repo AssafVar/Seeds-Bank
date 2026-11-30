@@ -31,6 +31,9 @@ function AppShell() {
           borderRadius: 1,
           px: 2,
           py: 1,
+          minHeight: 44,
+          display: "inline-flex",
+          alignItems: "center",
           "&:focus": { top: 8 },
         }}
       >

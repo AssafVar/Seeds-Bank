@@ -45,7 +45,7 @@ function LocationInfo(props) {
   };
 
   return (
-    <Container>
+    <Container disableGutters>
       <Typography variant="h5">Search a location to explore its climate</Typography>
       <br />
       <div style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: "5px" }}>

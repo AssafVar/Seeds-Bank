@@ -33,7 +33,13 @@ function SearchCities({handleLocation}) {
 
   return (
     <Autocomplete
-      style={{ display:"inline"}}
+      sx={{
+        flex: "1 1 260px",
+        maxWidth: 400,
+        minWidth: 0,
+        "& .MuiAutocomplete-endAdornment": { top: "50%", transform: "translateY(-50%)", right: 8 },
+        "& .MuiAutocomplete-clearIndicator, & .MuiAutocomplete-popupIndicator": { width: 44, height: 44 },
+      }}
       options={options}
       loading={isLoading}
       getOptionLabel={(option) => option}
@@ -43,7 +49,8 @@ function SearchCities({handleLocation}) {
         onChange={(event)=>setCity(event.target.value)}
           variant="standard"
           style={{
-            width: "400px",
+            width: "100%",
+            boxSizing: "border-box",
             border: "1px solid var(--color-divider)",
             borderRadius: "20px",
             textAlign: "left",
@@ -54,6 +61,7 @@ function SearchCities({handleLocation}) {
           InputProps={{
             disableUnderline: true,
             ...params.InputProps,
+            sx: { minHeight: 44 },
             startAdornment: (
               <>
                 <SearchIcon />
