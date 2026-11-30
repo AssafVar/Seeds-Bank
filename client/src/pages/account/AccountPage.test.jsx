@@ -1,47 +1,92 @@
-import { screen } from "@testing-library/react";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useLocation } from "react-router-dom";
 import { renderWithProviders, buildAuthValue } from "../../test-utils/renderWithProviders.jsx";
 import AccountPage from "./AccountPage.jsx";
 
-jest.mock("../../services/serverCalls", () => ({
-  updateProfile: jest.fn(),
-}));
+jest.mock("../../services/serverCalls", () =>
+  require("../../test-utils/serverCallsMock").mockServerCalls(["updateProfile", "changePassword", "deleteAccount"])
+);
 
-const authValue = buildAuthValue({ activeUser: { userName: "Casey" } });
+const authValue = buildAuthValue({ activeUser: { userId: "u1", userName: "Casey", email: "casey@example.com", token: "t" } });
+
+function Where() {
+  const { pathname, hash } = useLocation();
+  return <div data-testid="where">{pathname + hash}</div>;
+}
 
 describe("AccountPage", () => {
-  it("greets the active user by name in the header", () => {
-    renderWithProviders(<AccountPage />, { authValue });
-
-    expect(screen.getByText("Casey's Account")).toBeInTheDocument();
+  let scrollSpy;
+  beforeEach(() => {
+    scrollSpy = jest.fn();
+    Element.prototype.scrollIntoView = scrollSpy;
+  });
+  afterEach(() => {
+    delete Element.prototype.scrollIntoView;
   });
 
-  it("falls back to 'My Account' when the user has no userName", () => {
-    renderWithProviders(<AccountPage />, { authValue: buildAuthValue({ activeUser: {} }) });
-
-    expect(screen.getByText("My Account")).toBeInTheDocument();
-  });
-
-  it("shows the General section by default", () => {
+  it("renders the five anchored sections, each labelled by its heading", () => {
     renderWithProviders(<AccountPage />, { authValue });
 
-    expect(screen.getByText("Change account user name")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Account" })).toBeInTheDocument();
+    [
+      ["details", "Name and email"],
+      ["password", "Password"],
+      ["appearance", "Appearance"],
+      ["session", "Session"],
+      ["delete", "Delete account"],
+    ].forEach(([id, title]) => {
+      const section = document.getElementById(id);
+      expect(section).toHaveAccessibleName(title);
+      expect(within(section).getByRole("heading", { level: 2, name: title })).toBeInTheDocument();
+    });
   });
 
-  it("switches to the Profile section when clicked", () => {
+  it("has a jump bar nav with a link per section and the first one current", () => {
     renderWithProviders(<AccountPage />, { authValue });
 
-    userEvent.click(screen.getByRole("button", { name: "Profile" }));
-
-    expect(screen.getByLabelText("First Name")).toBeInTheDocument();
-    expect(screen.queryByText("Change account user name")).not.toBeInTheDocument();
+    const nav = screen.getByRole("navigation", { name: "Jump to section" });
+    const links = within(nav).getAllByRole("link");
+    expect(links.map((l) => l.textContent)).toEqual(["Details", "Password", "Appearance", "Session", "Delete"]);
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["#details", "#password", "#appearance", "#session", "#delete"]);
+    expect(links[0]).toHaveAttribute("aria-current", "true");
+    expect(links[1]).not.toHaveAttribute("aria-current");
   });
 
-  it("switches to the Delete Account section when clicked", () => {
-    renderWithProviders(<AccountPage />, { authValue });
+  it("scrolls to a section, sets the hash with replace and marks the chip current", () => {
+    renderWithProviders(
+      <>
+        <AccountPage />
+        <Where />
+      </>,
+      { authValue }
+    );
 
-    userEvent.click(screen.getByRole("button", { name: "Delete Account" }));
+    userEvent.click(screen.getByRole("link", { name: "Appearance" }));
 
-    expect(screen.getByText("Delete the account will delete all the account information.")).toBeInTheDocument();
+    expect(scrollSpy).toHaveBeenCalledTimes(1);
+    expect(scrollSpy.mock.instances[0]).toBe(document.getElementById("appearance"));
+    expect(screen.getByTestId("where")).toHaveTextContent("/#appearance");
+    expect(screen.getByRole("link", { name: "Appearance" })).toHaveAttribute("aria-current", "true");
+    expect(screen.getByRole("link", { name: "Details" })).not.toHaveAttribute("aria-current");
+  });
+
+  it("scrolls to the section named in the hash on load", () => {
+    renderWithProviders(<AccountPage />, { authValue, route: "/app/account#password" });
+
+    expect(scrollSpy.mock.instances[0]).toBe(document.getElementById("password"));
+    expect(screen.getByRole("link", { name: "Password" })).toHaveAttribute("aria-current", "true");
+  });
+
+  it("ignores a hash that is not one of its sections", () => {
+    renderWithProviders(<AccountPage />, { authValue, route: "/app/account#main" });
+
+    expect(scrollSpy).not.toHaveBeenCalled();
+  });
+
+  it("does not crash when the session has just been cleared", () => {
+    renderWithProviders(<AccountPage />, { authValue: buildAuthValue({ activeUser: null }) });
+
+    expect(screen.getByRole("heading", { level: 1, name: "Account" })).toBeInTheDocument();
   });
 });

@@ -48,8 +48,7 @@ describe("CrudTable", () => {
   it("calls onEdit with the row when its edit icon is clicked", () => {
     render(<CrudTable {...baseProps} />);
 
-    const editButtons = screen.getAllByRole("button", { name: "" }).filter((btn) => btn.querySelector('[data-testid="EditIcon"]'));
-    userEvent.click(editButtons[0]);
+    userEvent.click(screen.getByRole("button", { name: "Edit Alice" }));
 
     expect(baseProps.onEdit).toHaveBeenCalledWith(rows[0]);
   });
@@ -85,5 +84,17 @@ describe("CrudTable", () => {
     const deleteButton = bobRow.querySelectorAll("button")[1];
 
     expect(deleteButton).toBeDisabled();
+  });
+
+  it("opens the row on click without triggering the icon buttons' own handlers", () => {
+    const onRowClick = jest.fn();
+    render(<CrudTable {...baseProps} onRowClick={onRowClick} />);
+
+    userEvent.click(screen.getByText("Bob"));
+    expect(onRowClick).toHaveBeenCalledWith(rows[1]);
+
+    userEvent.click(screen.getByRole("button", { name: "Edit Alice" }));
+    expect(baseProps.onEdit).toHaveBeenCalledWith(rows[0]);
+    expect(onRowClick).toHaveBeenCalledTimes(1);
   });
 });

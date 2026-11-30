@@ -49,4 +49,25 @@ public class JwtTokenServiceTests
         Assert.Equal("false", jwt.Claims.First(c => c.Type == "isAdmin").Value);
         Assert.Equal(string.Empty, jwt.Claims.First(c => c.Type == "userName").Value);
     }
+
+    [Fact]
+    public void GenerateToken_carries_the_users_security_stamp()
+    {
+        var service = MakeService();
+        var user = new User { UserId = "u1", Email = "casey@example.com", SecurityStamp = "stamp-123" };
+
+        var jwt = new JwtSecurityTokenHandler().ReadJwtToken(service.GenerateToken(user));
+
+        Assert.Equal("stamp-123", jwt.Claims.First(c => c.Type == "stamp").Value);
+    }
+
+    [Fact]
+    public void A_new_user_gets_a_random_non_empty_stamp()
+    {
+        var a = new User().SecurityStamp;
+        var b = new User().SecurityStamp;
+
+        Assert.Equal(32, a.Length);
+        Assert.NotEqual(a, b);
+    }
 }

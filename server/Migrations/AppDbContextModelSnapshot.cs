@@ -601,6 +601,12 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnType("text")
                         .HasColumnName("password");
 
+                    b.Property<string>("SecurityStamp")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("securityStamp");
+
                     b.Property<string>("UserName")
                         .HasColumnType("text")
                         .HasColumnName("userName");

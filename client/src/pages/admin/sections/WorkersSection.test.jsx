@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../../test-utils/renderWithProviders.jsx";
 import { getWorkers, createWorker, updateWorker, deleteWorker } from "../../../services/serverCalls";
@@ -87,5 +87,67 @@ describe("WorkersSection", () => {
     expect(screen.getByText("Alice")).toBeInTheDocument();
     // let the catch handler's own setDeletingId(null) settle before the test ends
     await waitFor(() => expect(document.querySelector('[data-testid="DeleteIcon"]')).toBeInTheDocument());
+  });
+
+  describe("URL-driven edit panel", () => {
+    it("opens the add form from ?edit=new", async () => {
+      getWorkers.mockResolvedValue([{ id: 1, name: "Alice", role: "Picker", hourlyRate: 15 }]);
+
+      renderWithProviders(<WorkersSection />, { route: "/app/admin/workers?edit=new" });
+
+      expect(await screen.findByRole("dialog", { name: "New worker" })).toBeInTheDocument();
+    });
+
+    it("opens a prefilled edit form from ?edit=<id>", async () => {
+      getWorkers.mockResolvedValue([{ id: 1, name: "Alice", role: "Picker", hourlyRate: 15 }]);
+
+      renderWithProviders(<WorkersSection />, { route: "/app/admin/workers?edit=1" });
+
+      expect(await screen.findByRole("dialog", { name: "Edit worker" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Name")).toHaveValue("Alice");
+    });
+
+    it.each(["999", "abc", "1e3", "-1", "0x1", "1;2", "../x"])("drops an ?edit=%s that matches no row", async (value) => {
+      getWorkers.mockResolvedValue([{ id: 1, name: "Alice", role: "Picker", hourlyRate: 15 }]);
+
+      renderWithProviders(<WorkersSection />, { route: `/app/admin/workers?edit=${encodeURIComponent(value)}` });
+      await screen.findByText("Alice");
+
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("closes the panel when Cancel is clicked", async () => {
+      getWorkers.mockResolvedValue([{ id: 1, name: "Alice", role: "Picker", hourlyRate: 15 }]);
+
+      renderWithProviders(<WorkersSection />, { route: "/app/admin/workers?edit=1" });
+      await screen.findByRole("dialog", { name: "Edit worker" });
+
+      userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    });
+
+    it("deletes from the panel after confirming", async () => {
+      getWorkers.mockResolvedValue([{ id: 1, name: "Alice", role: "Picker", hourlyRate: 15 }]);
+      deleteWorker.mockResolvedValue(true);
+
+      renderWithProviders(<WorkersSection />, { route: "/app/admin/workers?edit=1" });
+      await screen.findByRole("dialog", { name: "Edit worker" });
+
+      userEvent.click(within(screen.getByRole("dialog", { name: "Edit worker" })).getByRole("button", { name: "Delete" }));
+      userEvent.click(screen.getAllByRole("button", { name: "Delete" }).pop());
+
+      await waitFor(() => expect(deleteWorker).toHaveBeenCalledWith(1));
+      await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit worker" })).not.toBeInTheDocument());
+    });
+
+    it("opens the panel when a row is clicked", async () => {
+      getWorkers.mockResolvedValue([{ id: 1, name: "Alice", role: "Picker", hourlyRate: 15 }]);
+
+      renderWithProviders(<WorkersSection />);
+      userEvent.click(await screen.findByText("Alice"));
+
+      expect(await screen.findByRole("dialog", { name: "Edit worker" })).toBeInTheDocument();
+    });
   });
 });

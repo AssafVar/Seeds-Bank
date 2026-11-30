@@ -7,7 +7,8 @@ import { extractErrorMessage } from '../../services/serverCalls';
 import { InlineSpinner } from '../common/Spinner.jsx';
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MIN_PASSWORD_LENGTH = 6;
+const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_LENGTH = 72;
 
 function RegisterForm({isSignup, setIsSignup, handleLogin}) {
 
@@ -47,6 +48,9 @@ function RegisterForm({isSignup, setIsSignup, handleLogin}) {
         }
         if (isSignup && password.length < MIN_PASSWORD_LENGTH) {
             return `Password must be at least ${MIN_PASSWORD_LENGTH} characters`;
+        }
+        if (isSignup && password.length > MAX_PASSWORD_LENGTH) {
+            return `Password must be at most ${MAX_PASSWORD_LENGTH} characters`;
         }
         if (isSignup && password !== confirmPassword) {
             return "Passwords do not match";

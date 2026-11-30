@@ -24,7 +24,8 @@ jest.mock("../pages/projects/FieldsPage", () => () => <div>project-fields</div>)
 jest.mock("../pages/projects/FieldPage", () => () => <div>field-page</div>);
 jest.mock("../pages/projects/UserProjectsPage", () => () => <div>projects-list</div>);
 jest.mock("../pages/account/AccountPage", () => () => <div>account-page</div>);
-jest.mock("../pages/admin/AdminPage", () => () => <div>admin-page</div>);
+jest.mock("../pages/admin/AdminOverviewPage", () => () => <div>admin-page</div>);
+jest.mock("../pages/admin/AdminSectionPage", () => () => <div>admin-section-page</div>);
 jest.mock("../pages/homePage/HomePage", () => () => <div>landing</div>);
 
 function Where() {
@@ -78,4 +79,10 @@ describe("legacy URL redirects", () => {
       expect(screen.getByTestId("where")).toHaveAttribute("data-nav", "REPLACE");
     }
   );
+
+  it("keeps /app/admin/:section as a real page for an admin, with no redirect", () => {
+    renderAt("/app/admin/news?edit=new");
+    expect(screen.getByText("admin-section-page")).toBeInTheDocument();
+    expect(screen.getByTestId("where")).toHaveTextContent("/app/admin/news?edit=new");
+  });
 });

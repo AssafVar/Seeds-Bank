@@ -115,3 +115,36 @@ describe("RegisterForm return-to after login", () => {
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/app$/);
   });
 });
+
+describe("RegisterForm sign-up password rules", () => {
+  const signup = async (password) => {
+    const onLogin = jest.fn().mockResolvedValue({});
+    renderWithProviders(<RegisterForm isSignup setIsSignup={jest.fn()} handleLogin={jest.fn()} />, {
+      authValue: buildAuthValue({ onLogin }),
+    });
+    fireEvent.change(screen.getByLabelText(/email/i), { target: { value: "a@b.com" } });
+    fireEvent.change(screen.getByLabelText(/^password/i), { target: { value: password } });
+    fireEvent.change(screen.getByLabelText(/confirm password/i), { target: { value: password } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /create account/i }));
+    });
+    return onLogin;
+  };
+
+  it("rejects a 7-character password without calling the server", async () => {
+    const onLogin = await signup("1234567");
+    expect(screen.getByText("Password must be at least 8 characters")).toBeInTheDocument();
+    expect(onLogin).not.toHaveBeenCalled();
+  });
+
+  it("rejects a password over 72 characters", async () => {
+    const onLogin = await signup("a".repeat(73));
+    expect(screen.getByText("Password must be at most 72 characters")).toBeInTheDocument();
+    expect(onLogin).not.toHaveBeenCalled();
+  });
+
+  it("accepts an 8-character password and signs up with email and password only", async () => {
+    const onLogin = await signup("12345678");
+    expect(onLogin).toHaveBeenCalledWith("a@b.com", "12345678", "signup");
+  });
+});

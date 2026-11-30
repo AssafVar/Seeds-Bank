@@ -50,6 +50,8 @@ public static class HostingExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<ILoginThrottle, LoginThrottle>();
         services.AddScoped<LoginThrottleFilter>();
+        services.AddSingleton<AccountRateLimiter>();
+        services.AddScoped<AccountRateLimitFilter>();
         services.AddHealthChecks();
         services.AddRateLimiter(options =>
         {

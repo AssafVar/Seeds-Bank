@@ -121,6 +121,33 @@ describe("breeding serverCalls", () => {
   });
 });
 
+describe("account serverCalls", () => {
+  it("confirmUser sends only email and password: the server makes the user id", async () => {
+    await calls.confirmUser("a@b.com", "password1", "signup");
+    expect(mockApi.post).toHaveBeenLastCalledWith("/users/signup", { email: "a@b.com", password: "password1" });
+  });
+
+  it("changePassword posts both passwords and returns the fresh session", async () => {
+    mockApi.post.mockResolvedValue({ data: { token: "new" } });
+    await expect(calls.changePassword("old-pass", "new-pass-1")).resolves.toEqual({ token: "new" });
+    expect(mockApi.post).toHaveBeenLastCalledWith("/users/password", { currentPassword: "old-pass", newPassword: "new-pass-1" });
+  });
+
+  it("changePassword rethrows a failure", async () => {
+    const err = new Error("bad");
+    mockApi.post.mockRejectedValue(err);
+    await expect(calls.changePassword("a", "b")).rejects.toBe(err);
+  });
+
+  it("deleteAccount sends the password as the DELETE body and rethrows a failure", async () => {
+    await calls.deleteAccount("pw");
+    expect(mockApi.delete).toHaveBeenLastCalledWith("/users/me", { data: { password: "pw" } });
+    const err = new Error("conflict");
+    mockApi.delete.mockRejectedValue(err);
+    await expect(calls.deleteAccount("pw")).rejects.toBe(err);
+  });
+});
+
 describe("api instance", () => {
   it("is created same-origin under /api/", () => {
     expect(mockCreateConfigs).toHaveLength(1);

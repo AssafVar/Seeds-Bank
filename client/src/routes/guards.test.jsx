@@ -35,6 +35,7 @@ function renderAt(route, activeUser, state) {
             <Route path="/secret" element={<ProtectedPage />} />
             <Route element={<RequireAdmin />}>
               <Route path="/app/admin" element={<AdminPage />} />
+              <Route path="/app/admin/:section" element={<AdminPage />} />
             </Route>
           </Route>
         </Routes>
@@ -60,6 +61,13 @@ describe("route guards", () => {
 
   it("RequireAdmin sends a non-admin to /app and never mounts the admin page or calls its API", () => {
     renderAt("/app/admin", { userId: "u1", token: "t", isAdmin: false });
+    expect(screen.getByText("app home")).toBeInTheDocument();
+    expect(screen.queryByText("admin page")).not.toBeInTheDocument();
+    expect(mockAdminApi).not.toHaveBeenCalled();
+  });
+
+  it("RequireAdmin also guards /app/admin/:section, with or without ?edit=", () => {
+    renderAt("/app/admin/news?edit=new", { userId: "u1", token: "t", isAdmin: false });
     expect(screen.getByText("app home")).toBeInTheDocument();
     expect(screen.queryByText("admin page")).not.toBeInTheDocument();
     expect(mockAdminApi).not.toHaveBeenCalled();

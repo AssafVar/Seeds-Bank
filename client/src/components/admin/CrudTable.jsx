@@ -17,7 +17,19 @@ import { InlineSpinner } from "../common/Spinner.jsx";
 // Vegetable varieties, Workers) - the caller supplies the columns and rows,
 // only the table chrome, the edit/delete actions column, and the delete
 // confirmation gate are shared.
-function CrudTable({ columns, rows, getRowId, getRowLabel, selectedId, onEdit, onDelete, deletingId, emptyText }) {
+// On a phone the table scrolls sideways; the actions column stays pinned to the right edge so Edit
+// and Delete are always in reach.
+const stickyActionsSx = {
+  position: "sticky",
+  right: 0,
+  bgcolor: "background.paper",
+  borderLeft: { xs: 1, sm: 0 },
+  borderColor: "divider",
+  whiteSpace: "nowrap",
+  px: { xs: 0.5, sm: 2 },
+};
+
+function CrudTable({ columns, rows, getRowId, getRowLabel, selectedId, onEdit, onRowClick, onDelete, deletingId, emptyText }) {
   const [confirmId, setConfirmId] = useState(null);
 
   if (rows.length === 0) {
@@ -41,24 +53,47 @@ function CrudTable({ columns, rows, getRowId, getRowLabel, selectedId, onEdit, o
                   {col.header}
                 </TableCell>
               ))}
-              <TableCell align="right">Actions</TableCell>
+              <TableCell align="right" sx={stickyActionsSx}>
+                Actions
+              </TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
             {rows.map((row) => {
               const id = getRowId(row);
               return (
-                <TableRow key={id} selected={selectedId === id}>
+                <TableRow
+                  key={id}
+                  hover={Boolean(onRowClick)}
+                  selected={selectedId === id}
+                  onClick={onRowClick ? () => onRowClick(row) : undefined}
+                  sx={onRowClick ? { cursor: "pointer" } : undefined}
+                >
                   {columns.map((col) => (
                     <TableCell key={col.key} align={col.align} sx={col.cellSx}>
                       {col.render ? col.render(row) : row[col.key]}
                     </TableCell>
                   ))}
-                  <TableCell align="right">
-                    <IconButton size="small" onClick={() => onEdit(row)}>
+                  <TableCell align="right" sx={stickyActionsSx}>
+                    <IconButton
+                      aria-label={`Edit ${getRowLabel ? getRowLabel(row) : "row"}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onEdit(row);
+                      }}
+                      sx={{ width: 44, height: 44 }}
+                    >
                       <EditIcon fontSize="small" />
                     </IconButton>
-                    <IconButton size="small" onClick={() => setConfirmId(id)} disabled={deletingId === id}>
+                    <IconButton
+                      aria-label={`Delete ${getRowLabel ? getRowLabel(row) : "row"}`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setConfirmId(id);
+                      }}
+                      disabled={deletingId === id}
+                      sx={{ width: 44, height: 44 }}
+                    >
                       {deletingId === id ? (
                         <InlineSpinner size={16} />
                       ) : (

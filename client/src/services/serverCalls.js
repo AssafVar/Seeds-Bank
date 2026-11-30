@@ -57,12 +57,11 @@ export const extractErrorMessage = (err, fallback = "Something went wrong. Pleas
   return data.title || fallback;
 };
 
+// The server generates the user id on signup; the client never sends one.
 export const confirmUser = async (email, password, register) => {
-  const userId = nanoid();
   const results = await api.post(`/users/${register}`, {
     email,
     password,
-    userId,
   });
   return results;
 };
@@ -71,6 +70,20 @@ export const updateProfile = async (userName) => {
   const response = await api.put("/users/profile", { userName });
   return response.data;
 };
+// Returns a fresh session ({ token, ... }, same shape as the login response) so
+// the caller can replace the stored one. A wrong current password is a 400
+// { message }, never a 401. Rethrows so the form can show the server message.
+export const changePassword = async (currentPassword, newPassword) => {
+  const response = await api.post("/users/password", { currentPassword, newPassword });
+  return response.data;
+};
+
+// Deletes the signed-in user's own account. 409 bodies carry { message, code }
+// ("owns-projects" with projectCount, or "last-admin"). Rethrows.
+export const deleteAccount = async (password) => {
+  await api.delete("/users/me", { data: { password } });
+};
+
 export const getTempDataAPI = async (lat, log) => {
   try {
  const results = await axios.get(

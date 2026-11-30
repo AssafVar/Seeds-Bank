@@ -9,7 +9,8 @@ import UserProjectsPage from './pages/projects/UserProjectsPage';
 import ProjectItem from './components/projects/ProjectItem';
 import FieldsPage from './pages/projects/FieldsPage';
 import FieldPage from './pages/projects/FieldPage';
-import AdminPage from './pages/admin/AdminPage';
+import AdminOverviewPage from './pages/admin/AdminOverviewPage';
+import AdminSectionPage from './pages/admin/AdminSectionPage';
 import ClimatePage from './pages/climate/ClimatePage';
 import AppHomePage from './pages/app/AppHomePage';
 import FieldsIndexPage from './pages/app/FieldsIndexPage';
@@ -62,7 +63,8 @@ function App() {
           <Route path='climate' element={<ClimatePage/>}/>
           <Route path='account' element={<AccountPage/>}/>
           <Route element={<RequireAdmin/>}>
-            <Route path='admin' element={<AdminPage/>}/>
+            <Route path='admin' element={<AdminOverviewPage/>}/>
+            <Route path='admin/:section' element={<AdminSectionPage/>}/>
           </Route>
           <Route path='*' element={<NotFoundPage homeTo='/app' homeLabel='Back to the app'/>}/>
         </Route>

@@ -7,8 +7,8 @@ import AddIcon from "@mui/icons-material/Add";
 // the header row repeated at the top of every Admin CRUD section.
 function SectionHeader({ title, description, buttonLabel, onAdd }) {
   return (
-    <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", mb: 2 }}>
-      <Box>
+    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2, mb: 2 }}>
+      <Box sx={{ minWidth: 0 }}>
         <Typography variant="h6">{title}</Typography>
         {description && (
           <Typography variant="body2" color="text.secondary">
@@ -16,7 +16,7 @@ function SectionHeader({ title, description, buttonLabel, onAdd }) {
           </Typography>
         )}
       </Box>
-      <Button variant="contained" startIcon={<AddIcon />} onClick={onAdd} sx={{ flexShrink: 0 }}>
+      <Button variant="contained" startIcon={<AddIcon />} onClick={onAdd} sx={{ flexShrink: 0, minHeight: 44 }}>
         {buttonLabel}
       </Button>
     </Box>

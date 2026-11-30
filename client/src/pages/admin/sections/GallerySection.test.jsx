@@ -37,6 +37,8 @@ describe("GallerySection", () => {
     renderWithProviders(<GallerySection />);
     await screen.findByText("No photos uploaded yet.");
 
+    userEvent.click(screen.getByRole("button", { name: "Upload photo" }));
+
     expect(screen.getByRole("button", { name: "Upload" })).toBeDisabled();
   });
 
@@ -47,6 +49,7 @@ describe("GallerySection", () => {
     renderWithProviders(<GallerySection />);
     await screen.findByText("No photos uploaded yet.");
 
+    userEvent.click(screen.getByRole("button", { name: "Upload photo" }));
     const file = new File(["fake-bytes"], "photo.jpg", { type: "image/jpeg" });
     const fileInput = document.querySelector('input[type="file"]');
     userEvent.upload(fileInput, file);
@@ -70,5 +73,47 @@ describe("GallerySection", () => {
 
     await waitFor(() => expect(deleteGalleryImage).toHaveBeenCalledWith(1));
     await waitFor(() => expect(screen.queryByAltText("Garden")).not.toBeInTheDocument());
+  });
+
+  it("opens the upload panel from ?edit=new and ignores any other edit value", async () => {
+    getSiteContent.mockResolvedValue({ images: [] });
+
+    renderWithProviders(<GallerySection />, { route: "/app/admin/gallery?edit=new" });
+
+    expect(await screen.findByRole("dialog", { name: "Upload photo" })).toBeInTheDocument();
+  });
+
+  it("drops an unknown ?edit value instead of opening a panel", async () => {
+    getSiteContent.mockResolvedValue({ images: [] });
+
+    renderWithProviders(<GallerySection />, { route: "/app/admin/gallery?edit=7" });
+    await screen.findByText("No photos uploaded yet.");
+
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("closes the panel without uploading when Cancel is clicked", async () => {
+    getSiteContent.mockResolvedValue({ images: [] });
+
+    renderWithProviders(<GallerySection />, { route: "/app/admin/gallery?edit=new" });
+    await screen.findByRole("dialog", { name: "Upload photo" });
+
+    userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(uploadGalleryImage).not.toHaveBeenCalled();
+  });
+
+  it("shows a failed upload and keeps the panel open", async () => {
+    getSiteContent.mockResolvedValue({ images: [] });
+    uploadGalleryImage.mockResolvedValue(undefined);
+
+    renderWithProviders(<GallerySection />, { route: "/app/admin/gallery?edit=new" });
+    await screen.findByRole("dialog", { name: "Upload photo" });
+    userEvent.upload(document.querySelector('input[type="file"]'), new File(["x"], "p.jpg", { type: "image/jpeg" }));
+    userEvent.click(screen.getByRole("button", { name: "Upload" }));
+
+    expect(await screen.findByText("Upload failed")).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Upload photo" })).toBeInTheDocument();
   });
 });

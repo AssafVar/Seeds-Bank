@@ -9,6 +9,18 @@ function Probe() {
   return <button onClick={toggleMode}>mode:{mode}</button>;
 }
 
+function PrefProbe() {
+  const { mode, preference, setMode } = useColorMode();
+  return (
+    <>
+      <p>pref:{preference} mode:{mode}</p>
+      {["light", "dark", "system", "banana"].map((v) => (
+        <button key={v} onClick={() => setMode(v)}>set {v}</button>
+      ))}
+    </>
+  );
+}
+
 const rootVar = (name) => document.documentElement.style.getPropertyValue(name);
 
 describe("ColorModeProvider", () => {
@@ -58,5 +70,32 @@ describe("ColorModeProvider", () => {
     localStorage.setItem("sb-color-mode", "<script>");
     renderWithProviders(<Probe />);
     expect(screen.getByRole("button")).toHaveTextContent("mode:light");
+  });
+
+  it("reports system as the preference when nothing is stored", () => {
+    renderWithProviders(<PrefProbe />);
+    expect(screen.getByText(/pref:system/)).toBeInTheDocument();
+  });
+
+  it("choosing System clears the stored value and follows the OS live", () => {
+    localStorage.setItem("sb-color-mode", "dark");
+    renderWithProviders(<PrefProbe />);
+    expect(screen.getByText("pref:dark mode:dark")).toBeInTheDocument();
+
+    userEvent.click(screen.getByRole("button", { name: "set system" }));
+
+    expect(localStorage.getItem("sb-color-mode")).toBeNull();
+    expect(screen.getByText("pref:system mode:light")).toBeInTheDocument();
+    setPrefersDark(true);
+    expect(screen.getByText("pref:system mode:dark")).toBeInTheDocument();
+  });
+
+  it("stores an explicit light or dark choice and ignores unknown values", () => {
+    renderWithProviders(<PrefProbe />);
+    userEvent.click(screen.getByRole("button", { name: "set dark" }));
+    expect(localStorage.getItem("sb-color-mode")).toBe("dark");
+    userEvent.click(screen.getByRole("button", { name: "set banana" }));
+    expect(screen.getByText("pref:dark mode:dark")).toBeInTheDocument();
+    expect(localStorage.getItem("sb-color-mode")).toBe("dark");
   });
 });

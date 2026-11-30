@@ -3,9 +3,10 @@ import Box from "@mui/material/Box";
 import TextField from "@mui/material/TextField";
 import { classes } from "../../../styles/adminStyle.js";
 import CrudTable from "../../../components/admin/CrudTable.jsx";
-import FormDialog from "../../../components/admin/FormDialog.jsx";
+import EditPanel from "../../../components/admin/EditPanel.jsx";
 import SectionHeader from "../../../components/admin/SectionHeader.jsx";
 import Spinner from "../../../components/common/Spinner.jsx";
+import useEditPanel from "../../../hooks/useEditPanel";
 import {
   createVegetableVariety,
   deleteVegetableVariety,
@@ -41,37 +42,15 @@ const columns = [
 function VarietiesSection() {
   const [isLoading, setIsLoading] = useState(true);
   const [varieties, setVarieties] = useState([]);
-  const [form, setForm] = useState(emptyForm);
-  const [editingId, setEditingId] = useState(null);
   const [message, setMessage] = useState("");
-  const [dialogOpen, setDialogOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
 
-  const load = async () => {
-    const data = await getVegetableVarieties();
-    if (data) setVarieties(data);
-  };
-
-  useEffect(() => {
-    load().then(() => setIsLoading(false));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const resetForm = () => {
-    setEditingId(null);
-    setForm(emptyForm);
-    setDialogOpen(false);
-  };
-
-  const handleAdd = () => {
-    resetForm();
-    setDialogOpen(true);
-  };
-
-  const handleEdit = (v) => {
-    setEditingId(v.id);
-    setForm({
+  const { isOpen, editing, form, setForm, openNew, openRow, close } = useEditPanel({
+    rows: varieties,
+    ready: !isLoading,
+    emptyForm,
+    toForm: (v) => ({
       name: v.name,
       plantSpacing: String(v.plantSpacing),
       rowSpacing: String(v.rowSpacing),
@@ -79,9 +58,21 @@ function VarietiesSection() {
       fertilizerKgPer100m2: String(v.fertilizerKgPer100m2),
       seedBufferPercent: String(Math.round(v.seedBufferPercent * 100)),
       seedUnit: v.seedUnit || "seeds",
-    });
-    setDialogOpen(true);
+    }),
+  });
+  const editingId = editing?.id ?? null;
+
+  const load = async () => {
+    const data = await getVegetableVarieties();
+    if (data) setVarieties(data);
   };
+
+  useEffect(() => {
+    getVegetableVarieties().then((data) => {
+      if (data) setVarieties(data);
+      setIsLoading(false);
+    });
+  }, []);
 
   const handleSave = async () => {
     const numericValues = [
@@ -108,19 +99,19 @@ function VarietiesSection() {
     };
 
     setIsSaving(true);
-    if (editingId) {
+    if (editingId !== null) {
       const success = await updateVegetableVariety(editingId, payload);
       setMessage(success ? "Saved" : "Failed to save");
       if (success) {
         await load();
-        resetForm();
+        close();
       }
     } else {
       const created = await createVegetableVariety(payload);
       setMessage(created ? "Added" : "Failed to add");
       if (created) {
         setVarieties([...varieties, created].sort((a, b) => a.name.localeCompare(b.name)));
-        resetForm();
+        close();
       }
     }
     setIsSaving(false);
@@ -133,7 +124,7 @@ function VarietiesSection() {
     setDeletingId(null);
     if (success) {
       setVarieties(varieties.filter((v) => v.id !== id));
-      if (editingId === id) resetForm();
+      if (editingId === id) close();
     }
   };
 
@@ -151,7 +142,7 @@ function VarietiesSection() {
         title="Vegetable varieties"
           description="Powers the variety dropdown and materials estimate everywhere in the app."
           buttonLabel="New variety"
-          onAdd={handleAdd}
+          onAdd={openNew}
         />
         <CrudTable
           columns={columns}
@@ -159,18 +150,21 @@ function VarietiesSection() {
           getRowId={(v) => v.id}
           getRowLabel={(v) => v.name}
           selectedId={editingId}
-          onEdit={handleEdit}
+          onEdit={openRow}
+          onRowClick={openRow}
           onDelete={handleDelete}
           deletingId={deletingId}
           emptyText="No varieties yet."
         />
-        <FormDialog
-          open={dialogOpen}
-          onClose={resetForm}
-          title={editingId ? "Edit variety" : "New variety"}
+        <EditPanel
+          open={isOpen}
+          onClose={close}
+          title={editingId !== null ? "Edit variety" : "New variety"}
+          onDelete={editingId !== null ? () => handleDelete(editingId) : undefined}
+          deleteNoun="variety"
           message={message}
           onSave={handleSave}
-          saveLabel={editingId ? "Save" : "Add"}
+          saveLabel={editingId !== null ? "Save" : "Add"}
           saving={isSaving}
           saveDisabled={!form.name || isSaving}
         >
@@ -222,7 +216,7 @@ function VarietiesSection() {
               onChange={(e) => setForm({ ...form, seedUnit: e.target.value })}
             />
           </Box>
-        </FormDialog>
+        </EditPanel>
     </Box>
   );
 }

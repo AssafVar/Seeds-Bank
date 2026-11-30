@@ -19,7 +19,8 @@ jest.mock("./pages/news/NewsPage", () => () => <div>news-page</div>);
 jest.mock("./pages/climate/ClimatePage", () => () => <div>climate-page</div>);
 jest.mock("./pages/projects/UserProjectsPage", () => () => <div>projects-page</div>);
 jest.mock("./pages/account/AccountPage", () => () => <div>account-page</div>);
-jest.mock("./pages/admin/AdminPage", () => () => <div>admin-page</div>);
+jest.mock("./pages/admin/AdminOverviewPage", () => () => <div>admin-page</div>);
+jest.mock("./pages/admin/AdminSectionPage", () => () => <div>admin-section-page</div>);
 jest.mock("./pages/projects/FieldsPage", () => () => <div>project-fields-page</div>);
 jest.mock("./pages/projects/FieldPage", () => () => <div>field-notebook-page</div>);
 jest.mock("./pages/app/FieldsIndexPage", () => () => <div>all-fields-page</div>);
@@ -163,6 +164,17 @@ describe("App routes", () => {
       renderApp("/app/admin", { ...user, isAdmin: true });
       expect(screen.getByText("admin-page")).toBeInTheDocument();
       expect(within(screen.getByRole("navigation", { name: "Main navigation" })).getByRole("link", { name: "Admin" })).toBeInTheDocument();
+    });
+
+    it("keeps a non-admin out of /app/admin/:section", async () => {
+      renderApp("/app/admin/news", user);
+      expect(screen.queryByText("admin-section-page")).not.toBeInTheDocument();
+      expect(await screen.findByRole("heading", { name: "Welcome, Casey" })).toBeInTheDocument();
+    });
+
+    it("lets an admin into /app/admin/:section", () => {
+      renderApp("/app/admin/news", { ...user, isAdmin: true });
+      expect(screen.getByText("admin-section-page")).toBeInTheDocument();
     });
 
     it("shows a not-found page inside the shell for an unknown /app URL", () => {
