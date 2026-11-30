@@ -5,6 +5,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { classes } from "../../../styles/adminStyle.js";
 import Spinner, { InlineSpinner } from "../../../components/common/Spinner.jsx";
+import Toast, { useToast } from "../../../components/common/Toast.jsx";
 import { getSiteContent, updateSiteContent } from "../../../services/serverCalls";
 
 const emptyContent = {
@@ -19,7 +20,8 @@ function HomeContentSection() {
   const [isLoading, setIsLoading] = useState(true);
   const [content, setContent] = useState(emptyContent);
   const [isSaving, setIsSaving] = useState(false);
-  const [saveMessage, setSaveMessage] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const { toast, showToast, closeToast } = useToast();
 
   useEffect(() => {
     getSiteContent().then((data) => {
@@ -42,10 +44,11 @@ function HomeContentSection() {
 
   const handleSave = async () => {
     setIsSaving(true);
+    setSaveError("");
     const success = await updateSiteContent(content);
     setIsSaving(false);
-    setSaveMessage(success ? "Saved" : "Failed to save");
-    setTimeout(() => setSaveMessage(""), 2000);
+    if (success) showToast("Home page content saved");
+    else setSaveError("Couldn't save. Check the video link and try again.");
   };
 
   if (isLoading) {
@@ -78,17 +81,22 @@ function HomeContentSection() {
           />
           <TextField
             label="Video URL"
-            helperText="YouTube/Vimeo link or a direct video URL"
+            helperText="An https link to a YouTube or Vimeo video"
             value={content.videoUrl}
             onChange={handleFieldChange("videoUrl")}
           />
           <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-            <Button variant="contained" onClick={handleSave} disabled={isSaving}>
+            <Button variant="contained" onClick={handleSave} disabled={isSaving} sx={{ minHeight: 44 }}>
               {isSaving ? <InlineSpinner size={20} /> : "Save"}
             </Button>
-            {saveMessage && <Typography variant="body2">{saveMessage}</Typography>}
+            {saveError && (
+              <Typography variant="body2" color="error" role="alert">
+                {saveError}
+              </Typography>
+            )}
           </Box>
         </Box>
+        <Toast toast={toast} onClose={closeToast} />
     </Box>
   );
 }

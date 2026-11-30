@@ -7,6 +7,7 @@ import EditPanel from "../../../components/admin/EditPanel.jsx";
 import SectionHeader from "../../../components/admin/SectionHeader.jsx";
 import Spinner from "../../../components/common/Spinner.jsx";
 import useEditPanel from "../../../hooks/useEditPanel";
+import Toast, { useToast } from "../../../components/common/Toast.jsx";
 import {
   createVegetableVariety,
   deleteVegetableVariety,
@@ -45,6 +46,7 @@ function VarietiesSection() {
   const [message, setMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const { toast, showToast, closeToast } = useToast();
 
   const { isOpen, editing, form, setForm, openNew, openRow, close } = useEditPanel({
     rows: varieties,
@@ -84,7 +86,6 @@ function VarietiesSection() {
     ].map(Number);
     if (!form.name || numericValues.some((v) => !(v >= 0))) {
       setMessage("Please fill in a name and non-negative numbers");
-      setTimeout(() => setMessage(""), 2000);
       return;
     }
 
@@ -99,23 +100,27 @@ function VarietiesSection() {
     };
 
     setIsSaving(true);
+    setMessage("");
     if (editingId !== null) {
       const success = await updateVegetableVariety(editingId, payload);
-      setMessage(success ? "Saved" : "Failed to save");
       if (success) {
         await load();
         close();
+        showToast("Variety saved");
+      } else {
+        setMessage("Couldn't save. Try again.");
       }
     } else {
       const created = await createVegetableVariety(payload);
-      setMessage(created ? "Added" : "Failed to add");
       if (created) {
         setVarieties([...varieties, created].sort((a, b) => a.name.localeCompare(b.name)));
         close();
+        showToast("Variety added");
+      } else {
+        setMessage("Couldn't add. Try again.");
       }
     }
     setIsSaving(false);
-    setTimeout(() => setMessage(""), 2000);
   };
 
   const handleDelete = async (id) => {
@@ -125,6 +130,9 @@ function VarietiesSection() {
     if (success) {
       setVarieties(varieties.filter((v) => v.id !== id));
       if (editingId === id) close();
+      showToast("Variety deleted");
+    } else {
+      showToast("Couldn't delete the variety. Try again.", "error");
     }
   };
 
@@ -158,7 +166,10 @@ function VarietiesSection() {
         />
         <EditPanel
           open={isOpen}
-          onClose={close}
+          onClose={() => {
+            setMessage("");
+            close();
+          }}
           title={editingId !== null ? "Edit variety" : "New variety"}
           onDelete={editingId !== null ? () => handleDelete(editingId) : undefined}
           deleteNoun="variety"
@@ -217,6 +228,7 @@ function VarietiesSection() {
             />
           </Box>
         </EditPanel>
+        <Toast toast={toast} onClose={closeToast} />
     </Box>
   );
 }

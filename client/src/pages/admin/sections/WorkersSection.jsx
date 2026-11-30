@@ -7,6 +7,7 @@ import EditPanel from "../../../components/admin/EditPanel.jsx";
 import SectionHeader from "../../../components/admin/SectionHeader.jsx";
 import Spinner from "../../../components/common/Spinner.jsx";
 import useEditPanel from "../../../hooks/useEditPanel";
+import Toast, { useToast } from "../../../components/common/Toast.jsx";
 import {
   createWorker,
   deleteWorker,
@@ -29,6 +30,7 @@ function WorkersSection() {
   const [message, setMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const { toast, showToast, closeToast } = useToast();
 
   const { isOpen, editing, form, setForm, openNew, openRow, close } = useEditPanel({
     rows: workers,
@@ -54,30 +56,33 @@ function WorkersSection() {
     const hourlyRate = Number(form.hourlyRate);
     if (!form.name || !(hourlyRate >= 0)) {
       setMessage("Please fill in a name and a non-negative rate");
-      setTimeout(() => setMessage(""), 2000);
       return;
     }
 
     const payload = { name: form.name, role: form.role || null, hourlyRate };
 
     setIsSaving(true);
+    setMessage("");
     if (editingId !== null) {
       const success = await updateWorker(editingId, payload);
-      setMessage(success ? "Saved" : "Failed to save");
       if (success) {
         await load();
         close();
+        showToast("Worker saved");
+      } else {
+        setMessage("Couldn't save. Try again.");
       }
     } else {
       const created = await createWorker(payload);
-      setMessage(created ? "Added" : "Failed to add");
       if (created) {
         setWorkers([...workers, created].sort((a, b) => a.name.localeCompare(b.name)));
         close();
+        showToast("Worker added");
+      } else {
+        setMessage("Couldn't add. Try again.");
       }
     }
     setIsSaving(false);
-    setTimeout(() => setMessage(""), 2000);
   };
 
   const handleDelete = async (id) => {
@@ -87,13 +92,15 @@ function WorkersSection() {
       if (success) {
         setWorkers(workers.filter((w) => w.id !== id));
         if (editingId === id) close();
+        showToast("Worker deleted");
+      } else {
+        showToast("Couldn't delete the worker. Try again.", "error");
       }
     } catch (err) {
       // Deleting a worker who already has logged hours is a real, expected
-      // outcome here (unlike varieties, where a blocked delete would be
-      // unusual) - surface the server's message instead of failing silently.
-      setMessage(extractErrorMessage(err));
-      setTimeout(() => setMessage(""), 3000);
+      // outcome here. The delete may come from the table with no panel open,
+      // so the server's reason goes in the toast.
+      showToast(extractErrorMessage(err) || "Couldn't delete the worker. Try again.", "error");
     }
     setDeletingId(null);
   };
@@ -128,7 +135,10 @@ function WorkersSection() {
         />
         <EditPanel
           open={isOpen}
-          onClose={close}
+          onClose={() => {
+            setMessage("");
+            close();
+          }}
           title={editingId !== null ? "Edit worker" : "New worker"}
           onDelete={editingId !== null ? () => handleDelete(editingId) : undefined}
           deleteNoun="worker"
@@ -155,6 +165,7 @@ function WorkersSection() {
             />
           </Box>
         </EditPanel>
+        <Toast toast={toast} onClose={closeToast} />
     </Box>
   );
 }

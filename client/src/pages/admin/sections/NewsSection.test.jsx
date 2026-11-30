@@ -55,6 +55,7 @@ describe("NewsSection", () => {
 
     expect(await screen.findByText("Update")).toBeInTheDocument();
     expect(createNewsPost).toHaveBeenCalledWith("Update", "Details here");
+    expect(await screen.findByRole("status")).toHaveTextContent("Post published");
   });
 
   it("edits an existing post", async () => {
@@ -73,6 +74,21 @@ describe("NewsSection", () => {
     await waitFor(() =>
       expect(updateNewsPost).toHaveBeenCalledWith(1, "Season update", "Spring planting is underway.")
     );
+    expect(await screen.findByRole("status")).toHaveTextContent("Post saved");
+  });
+
+  it("keeps the panel open with an error when saving fails", async () => {
+    getNews.mockResolvedValue([{ id: 1, title: "New season", body: "Spring planting is underway." }]);
+    updateNewsPost.mockResolvedValue(false);
+
+    renderWithProviders(<NewsSection />);
+    await screen.findByText("New season");
+
+    userEvent.click(document.querySelector('[data-testid="EditIcon"]').closest("button"));
+    userEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save. Try again.");
+    expect(screen.getByRole("dialog", { name: "Edit post" })).toBeInTheDocument();
   });
 
   it("removes a post once deleted", async () => {
@@ -87,6 +103,7 @@ describe("NewsSection", () => {
 
     await waitFor(() => expect(screen.queryByText("New season")).not.toBeInTheDocument());
     expect(deleteNewsPost).toHaveBeenCalledWith(1);
+    expect(await screen.findByRole("status")).toHaveTextContent("Post deleted");
   });
 
   describe("URL-driven edit panel", () => {

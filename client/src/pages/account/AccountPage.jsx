@@ -39,6 +39,13 @@ function AccountPage() {
   // end of a short page a section can't reach the top, and the observer would hand the highlight
   // back to the section above it.
   const pinned = useRef(false);
+  // Once the user scrolls by hand, the URL hash follows the highlighted section, so a copied
+  // link or a reload lands where they are rather than on the last chip they clicked.
+  const scrolledByHand = useRef(false);
+  const navigateRef = useRef(navigate);
+  navigateRef.current = navigate;
+  const hashRef = useRef(hash);
+  hashRef.current = hash;
   const navRef = useRef(null);
   useEffect(() => {
     if (IDS.includes(initialHash.current.slice(1))) pinned.current = true;
@@ -54,7 +61,11 @@ function AccountPage() {
         if (pinned.current) return;
         entries.forEach((entry) => (entry.isIntersecting ? visible.add(entry.target.id) : visible.delete(entry.target.id)));
         const first = IDS.find((id) => visible.has(id));
-        if (first) setActive(first);
+        if (!first) return;
+        setActive(first);
+        if (scrolledByHand.current && hashRef.current !== `#${first}`) {
+          navigateRef.current({ hash: `#${first}` }, { replace: true });
+        }
       },
       { rootMargin: "-80px 0px -55% 0px" }
     );
@@ -64,6 +75,7 @@ function AccountPage() {
     });
     const unpin = () => {
       pinned.current = false;
+      scrolledByHand.current = true;
     };
     const events = ["wheel", "touchmove", "keydown"];
     events.forEach((name) => window.addEventListener(name, unpin, { passive: true }));

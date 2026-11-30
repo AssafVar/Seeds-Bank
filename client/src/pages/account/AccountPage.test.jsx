@@ -1,4 +1,4 @@
-import { screen, within } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router-dom";
 import { renderWithProviders, buildAuthValue } from "../../test-utils/renderWithProviders.jsx";
@@ -88,5 +88,49 @@ describe("AccountPage", () => {
     renderWithProviders(<AccountPage />, { authValue: buildAuthValue({ activeUser: null }) });
 
     expect(screen.getByRole("heading", { level: 1, name: "Account" })).toBeInTheDocument();
+  });
+
+  describe("while scrolling", () => {
+    let observerCallback;
+    beforeEach(() => {
+      window.IntersectionObserver = jest.fn((cb) => {
+        observerCallback = cb;
+        return { observe: jest.fn(), disconnect: jest.fn() };
+      });
+    });
+    afterEach(() => {
+      delete window.IntersectionObserver;
+    });
+
+    const sectionReachesTop = (id) =>
+      act(() => observerCallback([{ isIntersecting: true, target: document.getElementById(id) }]));
+
+    it("moves the hash to the highlighted section once the user scrolls by hand", () => {
+      renderWithProviders(
+        <>
+          <AccountPage />
+          <Where />
+        </>,
+        { authValue, route: "/app/account#password" }
+      );
+      fireEvent.wheel(window);
+      sectionReachesTop("delete");
+
+      expect(screen.getByTestId("where")).toHaveTextContent("/app/account#delete");
+      expect(screen.getByRole("link", { name: "Delete" })).toHaveAttribute("aria-current", "true");
+    });
+
+    it("leaves the URL alone when nobody has scrolled (the first highlight on load)", () => {
+      renderWithProviders(
+        <>
+          <AccountPage />
+          <Where />
+        </>,
+        { authValue, route: "/app/account" }
+      );
+      sectionReachesTop("details");
+
+      expect(screen.getByTestId("where")).toHaveTextContent(/^\/app\/account$/);
+    });
   });
 });

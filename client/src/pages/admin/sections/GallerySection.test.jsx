@@ -56,7 +56,7 @@ describe("GallerySection", () => {
     userEvent.type(screen.getByLabelText("Caption (optional)"), "New photo");
     userEvent.click(screen.getByRole("button", { name: "Upload" }));
 
-    expect(await screen.findByText("Uploaded")).toBeInTheDocument();
+    expect(await screen.findByText("Photo uploaded")).toBeInTheDocument();
     expect(uploadGalleryImage).toHaveBeenCalledWith(file, "New photo");
     expect(await screen.findByAltText("New photo")).toBeInTheDocument();
   });
@@ -113,7 +113,7 @@ describe("GallerySection", () => {
     userEvent.upload(document.querySelector('input[type="file"]'), new File(["x"], "p.jpg", { type: "image/jpeg" }));
     userEvent.click(screen.getByRole("button", { name: "Upload" }));
 
-    expect(await screen.findByText("Upload failed")).toBeInTheDocument();
+    expect(await screen.findByText("Couldn't upload. Check the file type and try again.")).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Upload photo" })).toBeInTheDocument();
   });
 });

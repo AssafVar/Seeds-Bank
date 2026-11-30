@@ -8,6 +8,7 @@ import EditPanel from "../../../components/admin/EditPanel.jsx";
 import SectionHeader from "../../../components/admin/SectionHeader.jsx";
 import Spinner from "../../../components/common/Spinner.jsx";
 import useEditPanel from "../../../hooks/useEditPanel";
+import Toast, { useToast } from "../../../components/common/Toast.jsx";
 import { createNewsPost, deleteNewsPost, getNews, updateNewsPost } from "../../../services/serverCalls";
 
 const emptyForm = { title: "", body: "" };
@@ -16,16 +17,23 @@ const columns = [
   {
     key: "title",
     header: "Title",
-    cellSx: { maxWidth: 160 },
+    cellSx: { maxWidth: { xs: "none", sm: 160 } },
     render: (post) => (
-      <Typography variant="body2" noWrap>
-        {post.title}
-      </Typography>
+      <>
+        <Typography variant="body2" noWrap>
+          {post.title}
+        </Typography>
+        {/* Phones have no Body column; its first line sits under the title. */}
+        <Typography variant="caption" color="text.secondary" noWrap aria-hidden sx={{ display: { xs: "block", sm: "none" } }}>
+          {post.body}
+        </Typography>
+      </>
     ),
   },
   {
     key: "body",
     header: "Body",
+    hideBelow: "sm",
     cellSx: { maxWidth: 280 },
     render: (post) => (
       <Typography variant="body2" noWrap>
@@ -41,6 +49,7 @@ function NewsSection() {
   const [message, setMessage] = useState("");
   const [isSaving, setIsSaving] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const { toast, showToast, closeToast } = useToast();
 
   const { isOpen, editing, form, setForm, openNew, openRow, close } = useEditPanel({
     rows: posts,
@@ -65,23 +74,27 @@ function NewsSection() {
   const handleSave = async () => {
     if (!form.title || !form.body) return;
     setIsSaving(true);
+    setMessage("");
     if (editingId !== null) {
       const success = await updateNewsPost(editingId, form.title, form.body);
-      setMessage(success ? "Saved" : "Failed to save");
       if (success) {
         await load();
         close();
+        showToast("Post saved");
+      } else {
+        setMessage("Couldn't save. Try again.");
       }
     } else {
       const created = await createNewsPost(form.title, form.body);
-      setMessage(created ? "Published" : "Failed to publish");
       if (created) {
         setPosts([created, ...posts]);
         close();
+        showToast("Post published");
+      } else {
+        setMessage("Couldn't publish. Try again.");
       }
     }
     setIsSaving(false);
-    setTimeout(() => setMessage(""), 2000);
   };
 
   const handleDelete = async (id) => {
@@ -91,6 +104,9 @@ function NewsSection() {
     if (success) {
       setPosts(posts.filter((post) => post.id !== id));
       if (editingId === id) close();
+      showToast("Post deleted");
+    } else {
+      showToast("Couldn't delete the post. Try again.", "error");
     }
   };
 
@@ -119,7 +135,10 @@ function NewsSection() {
         />
         <EditPanel
           open={isOpen}
-          onClose={close}
+          onClose={() => {
+            setMessage("");
+            close();
+          }}
           title={editingId !== null ? "Edit post" : "New post"}
           onDelete={editingId !== null ? () => handleDelete(editingId) : undefined}
           deleteNoun="post"
@@ -138,6 +157,7 @@ function NewsSection() {
             onChange={(e) => setForm({ ...form, body: e.target.value })}
           />
         </EditPanel>
+        <Toast toast={toast} onClose={closeToast} />
     </Box>
   );
 }
