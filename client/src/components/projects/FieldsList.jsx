@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { Link as RouterLink, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Card from "@mui/material/Card";
@@ -14,14 +14,21 @@ import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
+import CalendarMonthOutlinedIcon from "@mui/icons-material/CalendarMonthOutlined";
+import ViewListOutlinedIcon from "@mui/icons-material/ViewListOutlined";
 import { createField, getFields } from "../../services/serverCalls";
 import { STATUS_CHIP_COLOR, statusLabel } from "../../libs/fieldStatus.js";
 import FieldDrawingCanvas from "./FieldDrawingCanvas.jsx";
 import FieldMapDrawing from "./FieldMapDrawing.jsx";
 import ModalCloseButton from "../common/ModalCloseButton.jsx";
 import { InlineSpinner } from "../common/Spinner.jsx";
+import FieldBoardView from "../fields/board/FieldBoardView.jsx";
+import useFieldBoard from "../../hooks/useFieldBoard";
+import { fieldPagePath, projectBoardRows } from "../../libs/fieldBoard.js";
 
 const PAGE_SIZE = 12;
+const BOARD_PAGE_SIZE = 20;
+const EMPTY_TEXT = "No fields yet. Add one to plan a planting layout.";
 
 function FullScreenDialogHeader({ title, onClose }) {
   return (
@@ -122,9 +129,15 @@ function FieldsListSkeleton() {
   );
 }
 
+// A project's fields: a season board (the default) or the card list, then
+// Add Field, which opens the new field's page once it is created.
 function FieldsList({ userId, projectId }) {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const page = Math.max(1, Number(searchParams.get("page")) || 1);
+  const view = searchParams.get("view") === "list" ? "list" : "season";
+  const [today] = useState(() => new Date());
+  const boardState = useFieldBoard({ userId, projectId, page, pageSize: BOARD_PAGE_SIZE, logLimit: 5, enabled: view === "season" });
 
   const [fields, setFields] = useState([]);
   const [totalPages, setTotalPages] = useState(1);
@@ -150,7 +163,19 @@ function FieldsList({ userId, projectId }) {
     [setSearchParams]
   );
 
+  const changeView = (next) => {
+    if (!next || next === view) return;
+    setSearchParams((prev) => {
+      const params = new URLSearchParams(prev);
+      params.delete("page");
+      if (next === "list") params.set("view", "list");
+      else params.delete("view");
+      return params;
+    });
+  };
+
   const loadFields = useCallback(async () => {
+    if (view !== "list") return;
     setIsLoadingFields(true);
     const data = await getFields(userId, projectId, page, PAGE_SIZE);
     if (data) {
@@ -158,7 +183,7 @@ function FieldsList({ userId, projectId }) {
       setTotalPages(Math.max(1, data.totalPages || 1));
     }
     setIsLoadingFields(false);
-  }, [userId, projectId, page]);
+  }, [userId, projectId, page, view]);
 
   useEffect(() => {
     loadFields();
@@ -191,14 +216,8 @@ function FieldsList({ userId, projectId }) {
     setIsCreatingField(false);
     if (created) {
       closeAddFieldDialog();
-      // New fields sort first (CreatedAt desc) - jump to page 1 so it's
-      // immediately visible instead of landing wherever the current page
-      // happens to be.
-      if (page !== 1) {
-        goToPage(1);
-      } else {
-        await loadFields();
-      }
+      // Straight to the new field, where its sub-fields are drawn.
+      navigate(fieldPagePath(projectId, created.id, { tab: "map" }));
     } else {
       setFieldError("Failed to create field");
     }
@@ -287,21 +306,50 @@ function FieldsList({ userId, projectId }) {
     </Dialog>
   );
 
+  const emptyText = (
+    <Typography variant="body2" color="text.secondary">
+      {EMPTY_TEXT}
+    </Typography>
+  );
+
   return (
-    <Box sx={{ mt: 4 }}>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 2 }}>
-        <Typography variant="h5">Fields</Typography>
-        <Button variant="contained" onClick={() => setIsAddingField(true)}>
+    <Box sx={{ mt: 3 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap", mb: 2 }}>
+        <Typography variant="h5" component="h2">
+          Fields
+        </Typography>
+        <ToggleButtonGroup exclusive size="small" value={view} onChange={(e, next) => changeView(next)} aria-label="Fields view">
+          <ToggleButton value="season" sx={{ minHeight: 40, gap: 0.75, px: 1.5 }}>
+            <CalendarMonthOutlinedIcon fontSize="small" aria-hidden="true" />
+            Season
+          </ToggleButton>
+          <ToggleButton value="list" sx={{ minHeight: 40, gap: 0.75, px: 1.5 }}>
+            <ViewListOutlinedIcon fontSize="small" aria-hidden="true" />
+            List
+          </ToggleButton>
+        </ToggleButtonGroup>
+        <Box sx={{ flex: 1 }} />
+        <Button variant="contained" onClick={() => setIsAddingField(true)} sx={{ minHeight: 40 }}>
           Add Field
         </Button>
       </Box>
 
-      {isLoadingFields ? (
+      {view === "season" ? (
+        <FieldBoardView
+          state={boardState}
+          rows={boardState.board ? projectBoardRows(boardState.board.items) : []}
+          boardTitle="Season"
+          boardLabel="Season board"
+          workTitle="Recent work"
+          page={page}
+          onPageChange={goToPage}
+          empty={emptyText}
+          today={today}
+        />
+      ) : isLoadingFields ? (
         <FieldsListSkeleton />
       ) : topLevelFields.length === 0 ? (
-        <Typography variant="body2" color="text.secondary">
-          No fields yet. Add one to plan a planting layout.
-        </Typography>
+        emptyText
       ) : (
         <Stack spacing={2}>
           {topLevelFields.map((field) => (
@@ -310,7 +358,7 @@ function FieldsList({ userId, projectId }) {
         </Stack>
       )}
 
-      {!isLoadingFields && totalPages > 1 && (
+      {view === "list" && !isLoadingFields && totalPages > 1 && (
         <Box sx={{ display: "flex", justifyContent: "center", mt: 3 }}>
           <Pagination count={totalPages} page={page} onChange={(e, value) => goToPage(value)} color="primary" />
         </Box>

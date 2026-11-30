@@ -400,6 +400,52 @@ public class PostgresIntegrationTests
         ok.Lines.Add(new Line { ProjectId = projectId, Name = new string('n', 100), Code = "ABCDEF" });
         await ok.SaveChangesAsync();
     }
+
+    [PostgresFact]
+    public async Task Field_board_attention_and_recent_work_run_on_postgres()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        var (_, projectId) = await NewProjectAsync(pg);
+        var today = new DateTime(2026, 6, 14);
+        int northId, lateId;
+        await using (var db = pg.NewContext())
+        {
+            var now = new DateTime(2026, 6, 1, 8, 0, 0);
+            var worker = new Worker { Name = "Dana", HourlyRate = 18, CreatedAt = now };
+            var north = new Field { ProjectId = projectId, Name = "North", VerticesJson = "[]", CreatedAt = now };
+            db.AddRange(worker, north);
+            await db.SaveChangesAsync();
+            Field Sub(string name, string? status, DateTime? sow, DateTime? harvest, string? variety) => new()
+            {
+                ProjectId = projectId, Name = name, VerticesJson = "[]", ParentFieldId = north.Id, PlantSpacing = 0.5, RowSpacing = 1,
+                Status = status, SowingDate = sow, HarvestDate = harvest, Variety = variety, CreatedAt = now,
+            };
+            var late = Sub("Late", "growing", today.AddDays(-60), today.AddDays(-1), "Roma");
+            var soon = Sub("Soon", "growing", today.AddDays(-60), today.AddDays(14), "Roma");
+            var blank = Sub("Blank", "sown", null, null, "  ");
+            var fine = Sub("Fine", "growing", today.AddDays(-10), today.AddDays(15), "Roma");
+            var done = Sub("Done", "harvested", today.AddDays(-90), today.AddDays(-30), null);
+            db.Fields.AddRange(late, soon, blank, fine, done);
+            await db.SaveChangesAsync();
+            db.FieldWorkLogs.Add(new FieldWorkLog { FieldId = late.Id, WorkerId = worker.Id, WorkDate = today, HoursWorked = 2, HourlyRateAtEntry = 18, Note = "tied", CreatedAt = now });
+            db.FieldWorkLogs.Add(new FieldWorkLog { FieldId = north.Id, WorkerId = worker.Id, WorkDate = today.AddDays(-1), HoursWorked = 1, HourlyRateAtEntry = 18, CreatedAt = now });
+            await db.SaveChangesAsync();
+            (northId, lateId) = (north.Id, late.Id);
+        }
+
+        await using var read = pg.NewContext();
+        var service = new FieldBoardService(read);
+        var board = await service.GetBoardAsync("u1", projectId, 1, 20, today);
+        var logs = await service.GetRecentWorkLogsAsync("u1", null, 10);
+
+        Assert.Equal(new[] { northId }, board.Items.Select(f => f.Id));
+        Assert.Equal(5, board.Items[0].SubFields.Count);
+        Assert.Equal(3, board.AttentionCount);
+        Assert.Equal(new[] { "Late", "Soon", "Blank" }, board.Attention.Select(a => a.FieldName));
+        Assert.Equal(new[] { "no-sowing-date", "no-variety" }, board.Attention[2].Codes);
+        Assert.Equal(new[] { lateId, northId }, logs.Select(l => l.FieldId));
+        Assert.Equal((northId, "North", "Tomatoes"), (logs[0].TopFieldId, logs[0].TopFieldName, logs[0].ProjectName));
+    }
 }
 
 // Counts the SQL commands one context sends.

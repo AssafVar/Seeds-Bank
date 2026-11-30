@@ -138,7 +138,7 @@ export default function SeasonGantt({ rows, today = new Date(), label = "Season 
         ))}
       </Box>
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 0.75 }}>
-        Today {todayText}, marked by the dark line
+        Today {todayText}, marked by the vertical line
       </Typography>
     </Box>
   );

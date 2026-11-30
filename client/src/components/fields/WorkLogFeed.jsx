@@ -11,7 +11,7 @@ import AccessTimeIcon from "@mui/icons-material/AccessTime";
 import UndoSnackbar from "../projects/UndoSnackbar.jsx";
 import { formatLogDate } from "../../libs/season.js";
 
-const initials = (name = "") =>
+export const initials = (name = "") =>
   name
     .split(/\s+/)
     .filter(Boolean)

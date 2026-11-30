@@ -37,6 +37,21 @@ describe("breeding serverCalls", () => {
     await expect(calls.getHomeSummary("u")).rejects.toBe(err);
   });
 
+  it("getFieldBoard encodes the user id and sends the project, page and size as params", async () => {
+    await expect(calls.getFieldBoard("u/1", { projectId: "p 1", page: 2, pageSize: 20 })).resolves.toEqual({ ok: true });
+    expect(mockApi.get).toHaveBeenCalledWith("/users/u%2F1/fields", { params: { projectId: "p 1", page: 2, pageSize: 20 } });
+    await calls.getFieldBoard("u");
+    expect(mockApi.get).toHaveBeenLastCalledWith("/users/u/fields", { params: { projectId: undefined, page: 1, pageSize: 20 } });
+  });
+
+  it("getRecentWorkLogs sends the limit and rethrows a failure", async () => {
+    await calls.getRecentWorkLogs("u/1", { projectId: "p", limit: 5 });
+    expect(mockApi.get).toHaveBeenCalledWith("/users/u%2F1/work-logs", { params: { projectId: "p", limit: 5 } });
+    const err = new Error("down");
+    mockApi.get.mockRejectedValue(err);
+    await expect(calls.getRecentWorkLogs("u")).rejects.toBe(err);
+  });
+
   it("getPlants sends filters as params and drops empty values", async () => {
     await calls.getPlants("u/1", "p 1", { lineId: 3, q: "", parentId: undefined, populationId: 4, page: 2, pageSize: 25 });
     expect(mockApi.get).toHaveBeenCalledWith(`${base}/plants`, { params: { lineId: 3, populationId: 4, page: 2, pageSize: 25 } });

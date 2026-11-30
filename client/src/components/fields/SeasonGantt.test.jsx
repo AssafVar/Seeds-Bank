@@ -49,7 +49,7 @@ describe("SeasonGantt", () => {
     renderGantt();
     expect(screen.getByText("Mar")).toBeInTheDocument();
     expect(screen.getByText("Jul")).toBeInTheDocument();
-    expect(screen.getByText("Today 14 Jun, marked by the dark line")).toBeInTheDocument();
+    expect(screen.getByText("Today 14 Jun, marked by the vertical line")).toBeInTheDocument();
   });
 
   it("repeats the dates as text in the row for narrow screens", () => {

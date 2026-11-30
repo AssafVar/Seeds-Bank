@@ -274,6 +274,24 @@ export const deleteField = async (userId, projectId, fieldId) => {
   }
 };
 
+// The season board: top-level fields (with sub-fields) across the user's
+// projects, or one project's, plus the fields that need a look. Rethrows.
+export const getFieldBoard = async (userId, { projectId, page = 1, pageSize = 20 } = {}) => {
+  const response = await api.get(`/users/${encodeURIComponent(userId)}/fields`, {
+    params: { projectId: projectId || undefined, page, pageSize },
+  });
+  return response.data;
+};
+
+// The latest work logs across the user's fields (worker name and hours, no
+// rate), newest first; limit is 1 to 10. Rethrows.
+export const getRecentWorkLogs = async (userId, { projectId, limit = 10 } = {}) => {
+  const response = await api.get(`/users/${encodeURIComponent(userId)}/work-logs`, {
+    params: { projectId: projectId || undefined, limit },
+  });
+  return response.data;
+};
+
 // One field with its direct sub-fields and the project name. Rethrows so the
 // field page can tell "no access" (403/404) from a failed load.
 export const getFieldDetail = async (userId, projectId, fieldId) => {
