@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using SeedsBank.Server.DTOs;
 using SeedsBank.Server.Models;
 using SeedsBank.Server.Services;
@@ -107,5 +108,135 @@ public class FieldWorkLogServiceTests
         var success = await service.DeleteAsync("different-project", field.Id, log!.Id);
 
         Assert.False(success);
+    }
+
+    private static FieldWorkLogRequest Req(Worker worker, string? note = null, double hours = 2, DateTime? date = null) =>
+        new() { WorkerId = worker.Id, WorkDate = date ?? DateTime.UtcNow, HoursWorked = hours, Note = note };
+
+    [Fact]
+    public async Task CreateAsync_with_a_note_stores_and_returns_it_trimmed()
+    {
+        using var db = TestDbContextFactory.Create();
+        var (field, worker) = await SeedFieldAndWorker(db);
+        var service = new FieldWorkLogService(db);
+
+        var log = await service.CreateAsync("p1", field.Id, Req(worker, "  Weeded the east rows  "));
+
+        Assert.Equal("Weeded the east rows", log!.Note);
+        Assert.Equal("North plot", log.FieldName);
+        Assert.Equal("Weeded the east rows", db.FieldWorkLogs.Single().Note);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   \t ")]
+    public async Task CreateAsync_stores_a_blank_note_as_null(string? note)
+    {
+        using var db = TestDbContextFactory.Create();
+        var (field, worker) = await SeedFieldAndWorker(db);
+        var service = new FieldWorkLogService(db);
+
+        var log = await service.CreateAsync("p1", field.Id, Req(worker, note));
+
+        Assert.Null(log!.Note);
+        Assert.Null(db.FieldWorkLogs.Single().Note);
+    }
+
+    [Fact]
+    public async Task CreateAsync_accepts_a_note_of_exactly_500_characters_and_rejects_501()
+    {
+        using var db = TestDbContextFactory.Create();
+        var (field, worker) = await SeedFieldAndWorker(db);
+        var service = new FieldWorkLogService(db);
+
+        var ok = await service.CreateAsync("p1", field.Id, Req(worker, new string('a', 500)));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync("p1", field.Id, Req(worker, new string('a', 501))));
+
+        Assert.Equal(500, ok!.Note!.Length);
+        Assert.Single(db.FieldWorkLogs);
+    }
+
+    [Fact]
+    public async Task CreateAsync_trims_before_measuring_the_note()
+    {
+        using var db = TestDbContextFactory.Create();
+        var (field, worker) = await SeedFieldAndWorker(db);
+        var service = new FieldWorkLogService(db);
+
+        var log = await service.CreateAsync("p1", field.Id, Req(worker, "  " + new string('a', 500) + "  "));
+
+        Assert.Equal(500, log!.Note!.Length);
+    }
+
+    [Fact]
+    public async Task CreateAsync_stores_html_in_a_note_verbatim()
+    {
+        using var db = TestDbContextFactory.Create();
+        var (field, worker) = await SeedFieldAndWorker(db);
+        var service = new FieldWorkLogService(db);
+        const string html = "<img src=x onerror=alert(1)><script>alert(2)</script> & <b>bold</b>";
+
+        var log = await service.CreateAsync("p1", field.Id, Req(worker, html));
+
+        Assert.Equal(html, log!.Note);
+        Assert.Equal(html, db.FieldWorkLogs.Single().Note);
+    }
+
+    [Theory]
+    [InlineData(24.01)]
+    [InlineData(25)]
+    [InlineData(1e308)]
+    [InlineData(double.NaN)]
+    [InlineData(double.PositiveInfinity)]
+    [InlineData(double.NegativeInfinity)]
+    public async Task CreateAsync_rejects_hours_above_24_and_non_finite_hours(double hours)
+    {
+        using var db = TestDbContextFactory.Create();
+        var (field, worker) = await SeedFieldAndWorker(db);
+        var service = new FieldWorkLogService(db);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync("p1", field.Id, Req(worker, hours: hours)));
+        Assert.Empty(db.FieldWorkLogs);
+    }
+
+    [Theory]
+    [InlineData(0.01)]
+    [InlineData(24)]
+    public async Task CreateAsync_accepts_the_hour_limits(double hours)
+    {
+        using var db = TestDbContextFactory.Create();
+        var (field, worker) = await SeedFieldAndWorker(db);
+        var service = new FieldWorkLogService(db);
+
+        Assert.NotNull(await service.CreateAsync("p1", field.Id, Req(worker, hours: hours)));
+    }
+
+    [Fact]
+    public async Task CreateAsync_rejects_a_work_date_before_2000_or_more_than_a_year_ahead()
+    {
+        using var db = TestDbContextFactory.Create();
+        var (field, worker) = await SeedFieldAndWorker(db);
+        var service = new FieldWorkLogService(db);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync("p1", field.Id, Req(worker, date: new DateTime(1999, 12, 31))));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync("p1", field.Id, Req(worker, date: new DateTime(1, 1, 1))));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync("p1", field.Id, Req(worker, date: DateTime.UtcNow.Date.AddYears(1).AddDays(1))));
+        Assert.NotNull(await service.CreateAsync("p1", field.Id, Req(worker, date: new DateTime(2000, 1, 1))));
+        Assert.NotNull(await service.CreateAsync("p1", field.Id, Req(worker, date: DateTime.UtcNow.Date.AddYears(1))));
+        Assert.Equal(2, db.FieldWorkLogs.Count());
+    }
+
+    [Fact]
+    public void The_request_validation_rejects_a_501_character_note_and_hours_outside_0_01_to_24()
+    {
+        static bool Valid(FieldWorkLogRequest r) => Validator.TryValidateObject(r, new ValidationContext(r), new List<ValidationResult>(), true);
+
+        Assert.True(Valid(new FieldWorkLogRequest { WorkerId = 1, HoursWorked = 4, Note = new string('a', 500) }));
+        Assert.False(Valid(new FieldWorkLogRequest { WorkerId = 1, HoursWorked = 4, Note = new string('a', 501) }));
+        Assert.False(Valid(new FieldWorkLogRequest { WorkerId = 1, HoursWorked = 24.5 }));
+        Assert.False(Valid(new FieldWorkLogRequest { WorkerId = 1, HoursWorked = 0 }));
+        Assert.False(Valid(new FieldWorkLogRequest { WorkerId = 1, HoursWorked = double.NaN }));
+        Assert.True(Valid(new FieldWorkLogRequest { WorkerId = 1, HoursWorked = 24 }));
     }
 }

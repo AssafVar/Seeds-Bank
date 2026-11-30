@@ -17,6 +17,8 @@ public sealed class TestServices
         Plants = new PlantService(db, Lines, Microsoft.Extensions.Options.Options.Create(Options));
         Projects = new ProjectsService(db, Lines);
         Home = new HomeService(db);
+        Fields = new FieldService(db);
+        WorkLogs = new FieldWorkLogService(db);
     }
 
     public AppDbContext Db { get; }
@@ -25,6 +27,8 @@ public sealed class TestServices
     public PlantService Plants { get; }
     public ProjectsService Projects { get; }
     public HomeService Home { get; }
+    public FieldService Fields { get; }
+    public FieldWorkLogService WorkLogs { get; }
 
     public static TestServices Create(PedigreeOptions? options = null) => new(TestDbContextFactory.Create(), options);
 

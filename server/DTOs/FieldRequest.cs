@@ -5,8 +5,10 @@ namespace SeedsBank.Server.DTOs;
 public class FieldRequest
 {
     [Required]
+    [StringLength(100)]
     public string Name { get; set; } = null!;
 
+    [StringLength(100)]
     public string? Variety { get; set; }
 
     // "rectangle" or "polygon". Rectangle requires LandWidth/LandLength;

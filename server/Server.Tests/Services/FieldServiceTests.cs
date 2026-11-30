@@ -617,4 +617,83 @@ public class FieldServiceTests
         Assert.Equal(1, result.TotalCount); // only the container counts as top-level
         Assert.Equal(2, result.Items.Count); // container + its sub-field both come back
     }
+
+    [Fact]
+    public async Task CreateAsync_rejects_a_name_or_variety_over_100_characters()
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+
+        var longName = MakeRectangleRequest(new string('n', 101));
+        var longVariety = MakeRectangleRequest();
+        longVariety.Variety = new string('v', 101);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync("p1", longName));
+        await Assert.ThrowsAsync<ArgumentException>(() => service.CreateAsync("p1", longVariety));
+        Assert.Empty(db.Fields);
+        Assert.NotNull(await service.CreateAsync("p1", MakeRectangleRequest(new string('n', 100))));
+    }
+
+    [Fact]
+    public async Task RenameAsync_rejects_a_name_over_100_characters()
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+        var field = await service.CreateAsync("p1", MakeRectangleRequest());
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.RenameAsync("p1", field.Id, new string('n', 101)));
+        Assert.Equal("North plot", (await service.RenameAsync("p1", field.Id, "North plot"))!.Name);
+    }
+
+    [Theory]
+    [InlineData("name", 101)]
+    [InlineData("variety", 101)]
+    [InlineData("unit", 31)]
+    [InlineData("notes", 2001)]
+    public async Task UpdatePropertiesAsync_rejects_over_long_text(string which, int length)
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+        var field = await service.CreateAsync("p1", MakeRectangleRequest());
+        var text = new string('x', length);
+        var request = new UpdateFieldPropertiesRequest { Name = "A", PlantSpacing = 2, RowSpacing = 2 };
+        switch (which)
+        {
+            case "name": request.Name = text; break;
+            case "variety": request.Variety = text; break;
+            case "unit": request.YieldUnit = text; break;
+            default: request.Notes = text; break;
+        }
+
+        await Assert.ThrowsAsync<ArgumentException>(() => service.UpdatePropertiesAsync("p1", field.Id, request));
+    }
+
+    [Fact]
+    public async Task UpdatePropertiesAsync_accepts_text_at_the_limits()
+    {
+        using var db = TestDbContextFactory.Create();
+        var service = new FieldService(db);
+        var field = await service.CreateAsync("p1", MakeRectangleRequest());
+
+        var updated = await service.UpdatePropertiesAsync("p1", field.Id, new UpdateFieldPropertiesRequest
+        {
+            Name = new string('n', 100), Variety = new string('v', 100), YieldUnit = new string('u', 30),
+            Notes = new string('t', 2000), PlantSpacing = 2, RowSpacing = 2,
+        });
+
+        Assert.Equal(2000, updated!.Notes!.Length);
+    }
+
+    [Fact]
+    public void The_field_requests_declare_the_same_text_limits()
+    {
+        static bool Valid(object r) => System.ComponentModel.DataAnnotations.Validator.TryValidateObject(r, new System.ComponentModel.DataAnnotations.ValidationContext(r), new List<System.ComponentModel.DataAnnotations.ValidationResult>(), true);
+
+        Assert.False(Valid(new RenameFieldRequest { Name = new string('n', 101) }));
+        Assert.True(Valid(new RenameFieldRequest { Name = new string('n', 100) }));
+        Assert.False(Valid(new FieldRequest { Name = "A", Variety = new string('v', 101) }));
+        Assert.False(Valid(new UpdateFieldPropertiesRequest { Name = "A", YieldUnit = new string('u', 31) }));
+        Assert.False(Valid(new UpdateFieldPropertiesRequest { Name = "A", Notes = new string('t', 2001) }));
+        Assert.True(Valid(new UpdateFieldPropertiesRequest { Name = "A", Notes = new string('t', 2000) }));
+    }
 }

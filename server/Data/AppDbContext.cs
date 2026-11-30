@@ -82,6 +82,8 @@ public class AppDbContext : DbContext
             .HasForeignKey(l => l.WorkerId)
             .OnDelete(DeleteBehavior.Restrict);
 
+        modelBuilder.Entity<FieldWorkLog>().Property(l => l.Note).HasMaxLength(500);
+
         // Home summary (GET /api/home/{userId}): the "my projects, newest
         // first" list, and the "latest N" feeds per project.
         modelBuilder.Entity<Project>().HasIndex(p => new { p.UserId, p.LastUpdate });

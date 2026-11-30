@@ -155,6 +155,11 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnType("double precision")
                         .HasColumnName("hours_worked");
 
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
                     b.Property<DateTime>("WorkDate")
                         .HasColumnType("timestamp without time zone")
                         .HasColumnName("work_date");

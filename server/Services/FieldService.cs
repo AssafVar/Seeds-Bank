@@ -18,6 +18,13 @@ public class FieldService : IFieldService
         "planning", "sown", "growing", "harvested",
     };
 
+    // Mirrored by the StringLength attributes on the request DTOs (the
+    // service is also called outside model binding).
+    public const int MaxNameLength = 100;
+    public const int MaxVarietyLength = 100;
+    public const int MaxYieldUnitLength = 30;
+    public const int MaxNotesLength = 2000;
+
     private readonly AppDbContext _db;
 
     public FieldService(AppDbContext db)
@@ -60,6 +67,9 @@ public class FieldService : IFieldService
 
     public async Task<FieldDto> CreateAsync(string projectId, FieldRequest request)
     {
+        EnsureMaxLength(request.Name, MaxNameLength, "Name");
+        EnsureMaxLength(request.Variety, MaxVarietyLength, "Variety");
+
         Field? parent = null;
         if (request.ParentFieldId is { } parentId)
         {
@@ -258,6 +268,7 @@ public class FieldService : IFieldService
         {
             throw new ArgumentException("Name cannot be empty.");
         }
+        EnsureMaxLength(name, MaxNameLength, "Name");
 
         var field = await _db.Fields.FirstOrDefaultAsync(f => f.Id == fieldId && f.ProjectId == projectId);
         if (field is null)
@@ -272,6 +283,11 @@ public class FieldService : IFieldService
 
     public async Task<FieldDto?> UpdatePropertiesAsync(string projectId, int fieldId, UpdateFieldPropertiesRequest request)
     {
+        EnsureMaxLength(request.Name, MaxNameLength, "Name");
+        EnsureMaxLength(request.Variety, MaxVarietyLength, "Variety");
+        EnsureMaxLength(request.YieldUnit, MaxYieldUnitLength, "Yield unit");
+        EnsureMaxLength(request.Notes, MaxNotesLength, "Notes");
+
         var field = await _db.Fields.FirstOrDefaultAsync(f => f.Id == fieldId && f.ProjectId == projectId);
         if (field is null)
         {
@@ -317,6 +333,14 @@ public class FieldService : IFieldService
         _db.Fields.Remove(field);
         await _db.SaveChangesAsync();
         return true;
+    }
+
+    private static void EnsureMaxLength(string? value, int max, string label)
+    {
+        if (value is not null && value.Length > max)
+        {
+            throw new ArgumentException($"{label} cannot be longer than {max} characters.");
+        }
     }
 
     private static void ValidateSpacing(double? plantSpacing, double? rowSpacing)
