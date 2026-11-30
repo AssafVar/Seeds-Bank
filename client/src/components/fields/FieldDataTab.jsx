@@ -30,6 +30,7 @@ const toRow = (f, today) => {
 // timeline of the selected sub-field (or of a standalone field).
 export default function FieldDataTab({ userId, projectId, field, subFields, selectedSubId, onSelectSub, onOpenTab, replaceField, today = new Date() }) {
   const [varieties, setVarieties] = useState([]);
+  const [dirty, setDirty] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.resolve(getVegetableVarieties()).then((data) => live && Array.isArray(data) && setVarieties(data));
@@ -74,16 +75,22 @@ export default function FieldDataTab({ userId, projectId, field, subFields, sele
                 aria-pressed={f.id === target.id}
                 color={f.id === target.id ? "primary" : "default"}
                 variant={f.id === target.id ? "filled" : "outlined"}
+                disabled={dirty && f.id !== target.id}
                 onClick={() => onSelectSub(f.id)}
-                sx={{ minHeight: 40, maxWidth: 200 }}
+                sx={{ minHeight: 44, maxWidth: 200 }}
               />
             ))}
           </Box>
         )}
+        {dirty && (
+          <Typography variant="caption" color="text.secondary" role="status" sx={{ display: "block", mb: 1 }}>
+            Save your changes to switch to another sub-field.
+          </Typography>
+        )}
         <Typography variant="h2" component="h2" sx={{ mb: 1.5, wordBreak: "break-word" }}>
           {target.name}
         </Typography>
-        <FieldDataForm key={target.id} userId={userId} projectId={projectId} field={target} varieties={varieties} onSaved={replaceField} />
+        <FieldDataForm key={target.id} userId={userId} projectId={projectId} field={target} varieties={varieties} onSaved={replaceField} onDirtyChange={setDirty} />
       </Box>
       <Box sx={{ ...cardSx, p: 0 }}>
         <FieldTimeline

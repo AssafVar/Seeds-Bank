@@ -1,5 +1,5 @@
 import React from "react";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../test-utils/renderWithProviders.jsx";
 import { getVegetableVarieties, updateFieldProperties } from "../../services/serverCalls.js";
@@ -55,6 +55,27 @@ describe("FieldDataTab", () => {
       sowingDate: "2026-03-10", harvestDate: "2026-07-20", notes: "Pruned", yieldAmount: null,
     }));
     expect(h.replaceField).toHaveBeenCalledWith(expect.objectContaining({ notes: "Pruned" }));
+  });
+
+  it("disables the other sub-field chips while the form has unsaved edits", () => {
+    setup();
+    const other = screen.getByRole("button", { name: "B" });
+    expect(other).not.toHaveAttribute("aria-disabled", "true");
+    userEvent.type(screen.getByLabelText("Notes"), "x");
+    expect(other).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByText("Save your changes to switch to another sub-field.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "A" })).not.toHaveAttribute("aria-disabled", "true");
+    userEvent.type(screen.getByLabelText("Notes"), "{backspace}");
+    expect(other).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("enables the chips again after a save", async () => {
+    updateFieldProperties.mockResolvedValue({ ...subA, notes: "x" });
+    setup();
+    userEvent.type(screen.getByLabelText("Notes"), "x");
+    userEvent.click(screen.getByRole("button", { name: "Save season data" }));
+    await screen.findByText("Saved.");
+    await waitFor(() => expect(screen.getByRole("button", { name: "B" })).not.toHaveAttribute("aria-disabled", "true"));
   });
 
   it("refuses a harvest date before sowing without calling the server", async () => {

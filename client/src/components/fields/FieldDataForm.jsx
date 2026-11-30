@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -14,8 +14,7 @@ const dateValue = (v) => (typeof v === "string" ? v.slice(0, 10) : "");
 
 // Status, variety, dates, yield and notes of one planted field, saved with an
 // explicit Save. The spacing, name and sowing structure are sent back unchanged.
-export default function FieldDataForm({ userId, projectId, field, varieties, onSaved }) {
-  const [values, setValues] = useState(() => ({
+const initialValues = (field) => ({
     status: field.status || "planning",
     variety: field.variety || "Custom",
     sowingDate: dateValue(field.sowingDate),
@@ -23,7 +22,16 @@ export default function FieldDataForm({ userId, projectId, field, varieties, onS
     yieldAmount: field.yieldAmount != null ? String(field.yieldAmount) : "",
     yieldUnit: field.yieldUnit || "",
     notes: field.notes || "",
-  }));
+});
+
+export default function FieldDataForm({ userId, projectId, field, varieties, onSaved, onDirtyChange }) {
+  const [values, setValues] = useState(() => initialValues(field));
+  const [baseline, setBaseline] = useState(values);
+  const dirty = JSON.stringify(values) !== JSON.stringify(baseline);
+  useEffect(() => {
+    if (onDirtyChange) onDirtyChange(dirty);
+  }, [dirty, onDirtyChange]);
+  useEffect(() => () => onDirtyChange && onDirtyChange(false), [onDirtyChange]);
   const [errors, setErrors] = useState({});
   const [message, setMessage] = useState(null);
   const [saving, setSaving] = useState(false);
@@ -56,6 +64,7 @@ export default function FieldDataForm({ userId, projectId, field, varieties, onS
     setSaving(false);
     if (updated) {
       onSaved(updated);
+      setBaseline(values);
       setMessage({ severity: "success", text: "Saved." });
     } else {
       setMessage({ severity: "error", text: "Could not save. Check the values and try again." });

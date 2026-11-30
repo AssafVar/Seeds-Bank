@@ -32,6 +32,12 @@ describe("FieldSideCard", () => {
     expect(onSelectSub).toHaveBeenCalledWith(92);
   });
 
+  it("says No boundary drawn instead of an empty box", () => {
+    setup({ field: { ...containerField, vertices: [{ x: 0, y: 0 }] }, subFields: [] });
+    expect(screen.getByText("No boundary drawn")).toBeInTheDocument();
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+  });
+
   it("opens the map tab, and calls the action Edit layout for a canvas field", () => {
     const first = setup();
     userEvent.click(screen.getByRole("button", { name: "Edit map" }));

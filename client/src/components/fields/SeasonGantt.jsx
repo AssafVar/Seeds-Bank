@@ -15,6 +15,15 @@ const barColor = (status, overdue) => {
   return "primary.main";
 };
 
+const datesText = (row) => {
+  const sow = formatShortDate(row.sowing);
+  const har = formatShortDate(row.harvest);
+  if (sow && har) return `${sow} to ${har}`;
+  if (sow) return `Sown ${sow}`;
+  if (har) return `Harvest ${har}`;
+  return "";
+};
+
 const rowDescription = (row) => {
   const parts = [row.label, statusLabel(row.status).toLowerCase()];
   if (row.sowing) parts.push(`sown ${formatShortDate(row.sowing)}`);
@@ -57,6 +66,11 @@ function GanttRow({ row, range, today, todayLeft }) {
             {row.sub}
           </Typography>
         )}
+        {!row.headingOnly && datesText(row) && (
+          <Typography variant="caption" color="text.secondary" component="div" sx={{ display: { xs: "block", sm: "none" } }}>
+            {datesText(row)}
+          </Typography>
+        )}
       </Box>
       {row.headingOnly ? (
         <span />
@@ -77,7 +91,7 @@ function GanttRow({ row, range, today, todayLeft }) {
                 borderRadius: "4px",
                 bgcolor: planning && !row.overdue ? "transparent" : barColor(row.status, row.overdue),
                 border: planning && !row.overdue ? "1.5px dashed" : "none",
-                borderColor: "warning.main",
+                borderColor: "text.secondary",
                 opacity: row.status === "harvested" ? 0.75 : 1,
               }}
             />
@@ -112,7 +126,7 @@ export default function SeasonGantt({ rows, today = new Date(), label = "Season 
         <span />
         <Box sx={{ position: "relative", height: 16 }}>
           {ticks.map((t) => (
-            <Box key={t.key} component="span" sx={{ position: "absolute", left: `${t.left}%` }}>
+            <Box key={t.key} component="span" sx={{ position: "absolute", left: `${t.left}%`, transform: t.left > 90 ? "translateX(-100%)" : "none" }}>
               {t.label}
             </Box>
           ))}

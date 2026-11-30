@@ -4,6 +4,7 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { buildAuthValue, renderWithProviders } from "../../test-utils/renderWithProviders.jsx";
 import { deleteField, getFieldDetail, renameField } from "../../services/serverCalls.js";
+import { installMatchMedia, resetMatchMedia, setViewport } from "../../test-utils/mockMatchMedia";
 import FieldPage from "./FieldPage.jsx";
 
 jest.mock("../../services/serverCalls.js", () =>
@@ -184,6 +185,26 @@ describe("FieldPage", () => {
     expect(await screen.findByRole("heading", { name: evil })).toBeInTheDocument();
     expect(dom.querySelector("img")).toBeNull();
     expect(dom.querySelector("script")).toBeNull();
+  });
+
+  it("makes Rename and Delete icon-only on a phone, with the same names", async () => {
+    installMatchMedia();
+    setViewport(390);
+    getFieldDetail.mockResolvedValue(detail());
+    renderPage();
+    const rename = await screen.findByRole("button", { name: "Rename North-2" });
+    expect(rename).toHaveTextContent("");
+    expect(screen.getByRole("button", { name: "Delete North-2" })).toHaveTextContent("");
+    resetMatchMedia();
+  });
+
+  it("restores the document title when the page unmounts", async () => {
+    document.title = "Before";
+    getFieldDetail.mockResolvedValue(detail());
+    const view = renderPage();
+    await waitFor(() => expect(document.title).toBe("North-2 · Seeds Bank"));
+    view.unmount();
+    expect(document.title).toBe("Before");
   });
 
   it("uses the signed-in user's id, not one from the URL", async () => {

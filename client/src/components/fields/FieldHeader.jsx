@@ -3,6 +3,7 @@ import { Link as RouterLink } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import IconButton from "@mui/material/IconButton";
 import Chip from "@mui/material/Chip";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
@@ -11,6 +12,8 @@ import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import Link from "@mui/material/Link";
 import TextField from "@mui/material/TextField";
+import { useTheme } from "@mui/material/styles";
+import useMediaQuery from "@mui/material/useMediaQuery";
 import Typography from "@mui/material/Typography";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
@@ -124,6 +127,8 @@ function DeleteDialog({ open, field, subFieldCount, onClose, onDeleted }) {
 export default function FieldHeader({ userId, projectId, projectName, field, subFields, onRenamed, onDeleted }) {
   const [renaming, setRenaming] = useState(false);
   const [deleting, setDeleting] = useState(false);
+  const theme = useTheme();
+  const compact = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true });
   const container = isContainerField(field);
   const status = container ? rollupStatus(subFields) : field.status || "planning";
   const meta = [projectName, formatArea(field.area), container ? pluralSubFields(subFields.length) : ""].filter(Boolean).join(" · ");
@@ -153,12 +158,25 @@ export default function FieldHeader({ userId, projectId, projectName, field, sub
           variant={status !== "planning" ? "filled" : "outlined"}
         />
         <Box sx={{ flex: 1 }} />
-        <Button startIcon={<EditOutlinedIcon />} onClick={() => setRenaming(true)} sx={{ minHeight: 44 }} aria-label={`Rename ${field.name}`}>
-          Rename
-        </Button>
-        <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={() => setDeleting(true)} sx={{ minHeight: 44 }} aria-label={`Delete ${field.name}`}>
-          Delete
-        </Button>
+        {compact ? (
+          <>
+            <IconButton onClick={() => setRenaming(true)} aria-label={`Rename ${field.name}`} sx={{ width: 44, height: 44 }}>
+              <EditOutlinedIcon />
+            </IconButton>
+            <IconButton color="error" onClick={() => setDeleting(true)} aria-label={`Delete ${field.name}`} sx={{ width: 44, height: 44 }}>
+              <DeleteOutlineIcon />
+            </IconButton>
+          </>
+        ) : (
+          <>
+            <Button startIcon={<EditOutlinedIcon />} onClick={() => setRenaming(true)} sx={{ minHeight: 44 }} aria-label={`Rename ${field.name}`}>
+              Rename
+            </Button>
+            <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={() => setDeleting(true)} sx={{ minHeight: 44 }} aria-label={`Delete ${field.name}`}>
+              Delete
+            </Button>
+          </>
+        )}
       </Box>
       <Typography color="text.secondary" sx={{ mt: 0.25, wordBreak: "break-word" }}>
         {meta}

@@ -61,12 +61,19 @@ export default function FieldSideCard({ field, subFields, selectedSubId, onSelec
   const container = isContainerField(field);
   const leaves = container ? subFields : [field];
   const next = nextEvent(leaves, today);
+  const hasBoundary = (field.vertices || []).filter((v) => Number.isFinite(v.x) && Number.isFinite(v.y)).length >= 3;
   return (
     <Box sx={{ display: "grid", gap: 1.5, minWidth: 0 }}>
       <Box sx={{ border: 1, borderColor: "divider", borderRadius: 1, bgcolor: "background.paper", overflow: "hidden" }}>
-        <Box sx={{ height: { xs: 150, md: 190 } }}>
-          <FieldOutline field={field} subFields={subFields} />
-        </Box>
+        {hasBoundary ? (
+          <Box sx={{ height: { xs: 150, md: 190 } }}>
+            <FieldOutline field={field} subFields={subFields} />
+          </Box>
+        ) : (
+          <Typography variant="body2" color="text.secondary" sx={{ px: 1.5, pt: 1.5 }}>
+            No boundary drawn
+          </Typography>
+        )}
         <Box sx={{ p: 1.5, display: "flex", alignItems: "center", gap: 1 }}>
           <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
             {[pluralSubFields(subFields.length), formatArea(field.area)].filter(Boolean).join(" · ")}

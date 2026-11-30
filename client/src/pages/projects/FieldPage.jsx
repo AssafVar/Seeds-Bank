@@ -71,7 +71,12 @@ function FieldPage() {
   const selectedSubId = subFields.some((f) => String(f.id) === subParam) ? Number(subParam) : null;
 
   useEffect(() => {
-    if (detail?.field?.name) document.title = `${detail.field.name} · Seeds Bank`;
+    if (!detail?.field?.name) return undefined;
+    const previous = document.title;
+    document.title = `${detail.field.name} · Seeds Bank`;
+    return () => {
+      document.title = previous;
+    };
   }, [detail?.field?.name]);
 
   if (state.status === "loading") return <PageSkeleton />;

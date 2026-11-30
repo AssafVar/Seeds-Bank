@@ -52,6 +52,12 @@ describe("SeasonGantt", () => {
     expect(screen.getByText("Today 14 Jun, marked by the dark line")).toBeInTheDocument();
   });
 
+  it("repeats the dates as text in the row for narrow screens", () => {
+    renderGantt();
+    expect(screen.getByText("10 Mar to 20 Jul")).toBeInTheDocument();
+    expect(screen.getByText("Sown 1 Apr")).toBeInTheDocument();
+  });
+
   it("renders names as text, never as markup", () => {
     const { container } = renderGantt([{ id: "x", label: "<img src=x onerror=alert(1)>", status: "growing" }]);
     expect(screen.getByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
