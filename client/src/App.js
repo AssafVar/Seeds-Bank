@@ -8,6 +8,7 @@ import NewsPage from './pages/news/NewsPage';
 import UserProjectsPage from './pages/projects/UserProjectsPage';
 import ProjectItem from './components/projects/ProjectItem';
 import FieldsPage from './pages/projects/FieldsPage';
+import FieldPage from './pages/projects/FieldPage';
 import AdminPage from './pages/admin/AdminPage';
 import ClimatePage from './pages/climate/ClimatePage';
 import AppHomePage from './pages/app/AppHomePage';
@@ -52,6 +53,8 @@ function App() {
             <Route path='fields' element={<FieldsPage/>}/>
             <Route path='varieties' element={<ProjectItem section='varieties'/>}/>
           </Route>
+          {/* A field notebook has its own header, so it sits beside ProjectLayout, not in it. */}
+          <Route path='projects/:projectId/fields/:fieldId' element={<FieldPage/>}/>
           <Route path='fields' element={<FieldsIndexPage/>}/>
           {/* News and Climate are also public at /news and /climate; inside the app
               they keep the shell so signed-in users don't lose the rail. */}
