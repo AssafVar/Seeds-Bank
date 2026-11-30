@@ -23,11 +23,6 @@ function AppHomePage() {
   const [now] = useState(() => new Date());
   const userName = activeUser?.userName;
 
-  const closeModal = () => {
-    setModalOpen(false);
-    retry();
-  };
-
   let content;
   if (status === "error") {
     content = <HomeError onRetry={retry} />;
@@ -54,7 +49,7 @@ function AppHomePage() {
   return (
     <Box>
       {content}
-      {modalOpen && <ProjectModal isOpenModal={modalOpen} handleModal={closeModal} />}
+      {modalOpen && <ProjectModal isOpenModal={modalOpen} handleModal={() => setModalOpen(false)} onCreated={retry} />}
     </Box>
   );
 }

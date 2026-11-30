@@ -134,14 +134,32 @@ describe("AppHomePage", () => {
     expect(screen.getByRole("button", { name: "New project" })).toBeInTheDocument();
   });
 
-  it("opens the new project dialog and reloads the summary when it closes", async () => {
+  it("opens the new project dialog and does not reload when it is cancelled", async () => {
     api.getHomeSummary.mockResolvedValue(empty());
     renderHome();
     userEvent.click(await screen.findByRole("button", { name: "New project" }));
     expect(await screen.findByRole("heading", { name: "New project" })).toBeInTheDocument();
-    api.getHomeSummary.mockResolvedValue(summary());
+
     userEvent.keyboard("{esc}");
+
+    await waitFor(() => expect(screen.queryByRole("heading", { name: "New project" })).not.toBeInTheDocument());
+    expect(api.getHomeSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it("reloads the summary after a project is created", async () => {
+    api.getHomeSummary.mockResolvedValue(empty());
+    api.createNewProject.mockResolvedValue({ project_id: "p9" });
+    renderHome();
+    userEvent.click(await screen.findByRole("button", { name: "New project" }));
+    const dialog = await screen.findByRole("dialog", { name: "New project" });
+    api.getHomeSummary.mockResolvedValue(summary());
+
+    userEvent.type(within(dialog).getByLabelText(/Project name/), "Pepper Trial");
+    userEvent.type(within(dialog).getByLabelText(/Plant type/), "Pepper");
+    userEvent.click(within(dialog).getByRole("button", { name: "Create project" }));
+
     await waitFor(() => expect(api.getHomeSummary).toHaveBeenCalledTimes(2));
+    expect(api.createNewProject).toHaveBeenCalledWith("u1", "Pepper Trial", "Pepper");
     expect(await screen.findByText("Pepper Trial")).toBeInTheDocument();
   });
 });
