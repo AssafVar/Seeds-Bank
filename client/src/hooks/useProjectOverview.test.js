@@ -36,13 +36,13 @@ describe("useProjectOverview", () => {
 
   it("maps a 500 and a network error to failed", async () => {
     api.getProjectOverview.mockRejectedValueOnce({ response: { status: 500, data: { message: "secret" } } });
-    const first = setup();
-    await waitFor(() => expect(first.result.current.status).toBe("error"));
-    expect(first.result.current.loadError).toEqual({ kind: "failed", status: 500 });
+    const { result: first } = setup();
+    await waitFor(() => expect(first.current.status).toBe("error"));
+    expect(first.current.loadError).toEqual({ kind: "failed", status: 500 });
     api.getProjectOverview.mockRejectedValueOnce(new Error("boom"));
-    const second = setup();
-    await waitFor(() => expect(second.result.current.status).toBe("error"));
-    expect(second.result.current.loadError.kind).toBe("failed");
+    const { result: second } = setup();
+    await waitFor(() => expect(second.current.status).toBe("error"));
+    expect(second.current.loadError.kind).toBe("failed");
   });
 
   it("retry loads again after a failure", async () => {

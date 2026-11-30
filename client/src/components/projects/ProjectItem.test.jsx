@@ -1,10 +1,10 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router-dom";
-import { renderWithProviders, buildAuthValue } from "../../test-utils/renderWithProviders.jsx";
+import { buildAuthValue } from "../../test-utils/renderWithProviders.jsx";
 import { counts, foundersLine, line, page, plant, population } from "../../test-utils/pedigreeFixtures.js";
 import * as api from "../../services/serverCalls.js";
-import ProjectItem from "./ProjectItem.jsx";
+import { renderProjectRoutes } from "../../test-utils/renderProjectRoutes.jsx";
 
 jest.mock("../../services/serverCalls.js", () =>
   require("../../test-utils/serverCallsMock").mockServerCalls([
@@ -14,11 +14,8 @@ jest.mock("../../services/serverCalls.js", () =>
   ])
 );
 
-const mockNavigate = jest.fn();
-jest.mock("react-router-dom", () => ({
-  ...jest.requireActual("react-router-dom"),
-  useNavigate: () => mockNavigate,
-}));
+// The route helper also imports FieldsPage; its map widgets can't load in Jest.
+jest.mock("./FieldsList.jsx", () => () => <div>Fields list</div>);
 
 // VarietiesSection has its own dedicated test coverage - stub it here so
 // this file can focus on the Plants tab and tab-switching/routing wiring.
@@ -27,7 +24,7 @@ jest.mock("./VarietiesSection.jsx", () => ({ userId, projectId }) => (
 ));
 
 const authValue = buildAuthValue({ activeUser: { userId: "u1" } });
-const renderOptions = { authValue, route: "/app/projects/p1/lines", routePath: "/app/projects/:projectId/*" };
+const renderOptions = { authValue, route: "/app/projects/p1/lines" };
 const projectHeaders = { project_name: "Tomatoes", project_id: "p1" };
 
 const founderPreview = {
@@ -54,20 +51,21 @@ describe("ProjectItem", () => {
     jest.resetAllMocks();
   });
 
-  it("shows a spinner while the project is loading, then renders its name", async () => {
+  it("shows a page skeleton while the project is loading", async () => {
     api.getProjectOverview.mockReturnValue(new Promise(() => {}));
 
-    renderWithProviders(<ProjectItem />, renderOptions);
+    renderProjectRoutes(renderOptions);
 
-    expect(screen.queryByText(/project: Tomatoes/)).not.toBeInTheDocument();
+    expect(screen.getByRole("status", { name: "Loading project" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { level: 1 })).not.toBeInTheDocument();
   });
 
   it("renders the project name, the line, its population and one row per plant", async () => {
     load();
 
-    renderWithProviders(<ProjectItem />, renderOptions);
+    renderProjectRoutes(renderOptions);
 
-    expect(await screen.findByText("project: Tomatoes")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Tomatoes" })).toBeInTheDocument();
     expect(api.getProjectOverview).toHaveBeenCalledWith("u1", "p1");
     expect(await screen.findByRole("heading", { level: 3, name: "Roma-A" })).toBeInTheDocument();
     expect(await screen.findByRole("heading", { level: 4, name: "Spring 2026 · North field" })).toBeInTheDocument();
@@ -76,22 +74,20 @@ describe("ProjectItem", () => {
     expect(screen.getByText("2 plants in 1 line")).toBeInTheDocument();
   });
 
-  it("navigates to the project list when 'Return to the Project List' is clicked", async () => {
+  it("links the breadcrumb back to the project list", async () => {
     load();
 
-    renderWithProviders(<ProjectItem />, renderOptions);
-    await screen.findByText("project: Tomatoes");
+    renderProjectRoutes(renderOptions);
+    await screen.findByRole("heading", { level: 1, name: "Tomatoes" });
 
-    userEvent.click(screen.getByRole("button", { name: "Return to the Project List" }));
-
-    expect(mockNavigate).toHaveBeenCalledWith("/app/projects");
+    expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/app/projects");
   });
 
   it("edits a trait inline: sends all four traits plus the version and shows the saved plant", async () => {
     load();
     api.updatePlantTraits.mockResolvedValue(plant({ fruitColor: "Yellow", version: 2 }));
 
-    renderWithProviders(<ProjectItem />, renderOptions);
+    renderProjectRoutes(renderOptions);
     userEvent.click(await screen.findByRole("button", { name: "Edit Fruit color of RA-F3-001" }));
     const input = screen.getByLabelText("Fruit color of RA-F3-001");
     userEvent.clear(input);
@@ -108,7 +104,7 @@ describe("ProjectItem", () => {
   it("keeps the old value when Esc cancels an inline edit", async () => {
     load();
 
-    renderWithProviders(<ProjectItem />, renderOptions);
+    renderProjectRoutes(renderOptions);
     userEvent.click(await screen.findByRole("button", { name: "Edit Seed color of RA-F3-001" }));
     userEvent.type(screen.getByLabelText("Seed color of RA-F3-001"), "zzz{esc}");
 
@@ -120,7 +116,7 @@ describe("ProjectItem", () => {
     load();
     api.createPlants.mockResolvedValue({ plants: [plant({ plantId: "pl-9", tag: "FD-P-001", lineId: 99, populationId: 90 })], line: foundersLine({ plantCount: 1, populations: [population({ id: 90, label: "P", plantCount: 1 })] }) });
 
-    renderWithProviders(<ProjectItem />, renderOptions);
+    renderProjectRoutes(renderOptions);
     userEvent.click(await screen.findByRole("button", { name: "Add plant" }));
 
     const dialog = await screen.findByRole("dialog");
@@ -140,7 +136,7 @@ describe("ProjectItem", () => {
     load();
     api.createPlants.mockRejectedValue({ response: { status: 500, data: { message: "internal detail" } } });
 
-    renderWithProviders(<ProjectItem />, renderOptions);
+    renderProjectRoutes(renderOptions);
     userEvent.click(await screen.findByRole("button", { name: "Add plant" }));
     const dialog = await screen.findByRole("dialog");
     await waitFor(() => expect(within(dialog).getByLabelText(/^Tag/)).toHaveValue("FD-P-001"));
@@ -153,7 +149,7 @@ describe("ProjectItem", () => {
   it("opens Cross plants with Mother and Father fields", async () => {
     load([line({ plantCount: 2 }), foundersLine()]);
 
-    renderWithProviders(<ProjectItem />, renderOptions);
+    renderProjectRoutes(renderOptions);
     userEvent.click(await screen.findByRole("button", { name: "Cross plants" }));
 
     const dialog = await screen.findByRole("dialog");
@@ -166,7 +162,7 @@ describe("ProjectItem", () => {
     load([foundersLine()], []);
     api.getPlantCounts.mockResolvedValue(counts({ total: 0, lines: [], populations: [] }));
 
-    renderWithProviders(<ProjectItem />, renderOptions);
+    renderProjectRoutes(renderOptions);
 
     expect(await screen.findByRole("heading", { name: "No lines yet" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Create first line" })).toBeInTheDocument();
@@ -180,7 +176,7 @@ describe("ProjectItem", () => {
     const spies = ["log", "warn", "error"].map((m) => jest.spyOn(console, m).mockImplementation(() => {}));
     api.getProjectOverview.mockRejectedValue({ response: { status, data: { message: "secret server detail" } } });
 
-    renderWithProviders(<ProjectItem />, renderOptions);
+    renderProjectRoutes(renderOptions);
 
     expect(await screen.findByText("You do not have access to this project.")).toBeInTheDocument();
     expect(screen.queryByText(/secret server detail/)).not.toBeInTheDocument();
@@ -194,23 +190,22 @@ describe("ProjectItem", () => {
     load();
     api.getProjectOverview.mockRejectedValueOnce(new Error("offline"));
 
-    renderWithProviders(<ProjectItem />, renderOptions);
-    expect(await screen.findByText("Could not load plants. Check your connection and try again.")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Plants" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Return to the Project List" })).toBeInTheDocument();
+    renderProjectRoutes(renderOptions);
+    expect(await screen.findByText("Could not load this project. Check your connection and try again.")).toBeInTheDocument();
+    expect(screen.queryByRole("tab")).not.toBeInTheDocument();
 
     userEvent.click(screen.getByRole("button", { name: "Retry" }));
 
-    expect(await screen.findByText("project: Tomatoes")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { level: 1, name: "Tomatoes" })).toBeInTheDocument();
   });
 
-  it("links its section tabs to the section routes, with the Plants tab selected", async () => {
+  it("links its section tabs to the section routes, with the Lines & populations tab selected", async () => {
     load();
 
-    renderWithProviders(<ProjectItem />, renderOptions);
-    await screen.findByText("project: Tomatoes");
+    renderProjectRoutes(renderOptions);
+    await screen.findByRole("heading", { level: 1, name: "Tomatoes" });
 
-    expect(screen.getByRole("tab", { name: "Plants", selected: true })).toHaveAttribute("href", "/app/projects/p1/lines");
+    expect(screen.getByRole("tab", { name: "Lines & populations", selected: true })).toHaveAttribute("href", "/app/projects/p1/lines");
     expect(screen.getByRole("tab", { name: "Fields" })).toHaveAttribute("href", "/app/projects/p1/fields");
     expect(screen.getByRole("tab", { name: "Varieties" })).toHaveAttribute("href", "/app/projects/p1/varieties");
   });
@@ -218,7 +213,7 @@ describe("ProjectItem", () => {
   it("shows the Varieties section, with its tab selected, when the route says so", async () => {
     load();
 
-    renderWithProviders(<ProjectItem section="varieties" />, { ...renderOptions, route: "/app/projects/p1/varieties" });
+    renderProjectRoutes({ ...renderOptions, route: "/app/projects/p1/varieties" });
 
     expect(await screen.findByText("Varieties section for u1/p1")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Varieties", selected: true })).toBeInTheDocument();
@@ -239,7 +234,7 @@ describe("ProjectItem security (client)", () => {
       [plant({ tag: evilTag, fruitColor: evilTrait, mother: null, father: null })]
     );
 
-    const { container } = renderWithProviders(<ProjectItem />, renderOptions);
+    const { container } = renderProjectRoutes(renderOptions);
 
     expect(await screen.findByText(evilTag)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: evilLine })).toBeInTheDocument();
@@ -256,8 +251,8 @@ describe("ProjectItem security (client)", () => {
     async (query) => {
       load();
 
-      renderWithProviders(<ProjectItem />, { ...renderOptions, route: `/app/projects/p1/lines${query}` });
-      await screen.findByText("project: Tomatoes");
+      renderProjectRoutes({ ...renderOptions, route: `/app/projects/p1/lines${query}` });
+      await screen.findByRole("heading", { level: 1, name: "Tomatoes" });
 
       await waitFor(() => expect(api.getPlantCounts).toHaveBeenCalled());
       const params = api.getPlantCounts.mock.calls[0][2];
@@ -270,8 +265,8 @@ describe("ProjectItem security (client)", () => {
   it("passes a valid ?line=1&latest=1 to the server as parameters, not in a path", async () => {
     load();
 
-    renderWithProviders(<ProjectItem />, { ...renderOptions, route: "/app/projects/p1/lines?line=1&latest=1" });
-    await screen.findByText("project: Tomatoes");
+    renderProjectRoutes({ ...renderOptions, route: "/app/projects/p1/lines?line=1&latest=1" });
+    await screen.findByRole("heading", { level: 1, name: "Tomatoes" });
 
     await waitFor(() => expect(api.getPlantCounts).toHaveBeenCalledWith("u1", "p1", expect.objectContaining({ lineId: 1, latestOnly: true })));
   });
@@ -281,7 +276,7 @@ describe("ProjectItem security (client)", () => {
     load();
     api.updatePlantTraits.mockRejectedValue({ response: { status: 409, data: { message: "This plant was changed elsewhere. Reload to see the latest.<b>x</b>" } } });
 
-    const { container } = renderWithProviders(<ProjectItem />, renderOptions);
+    const { container } = renderProjectRoutes(renderOptions);
     userEvent.click(await screen.findByRole("button", { name: "Edit Fruit color of RA-F3-001" }));
     userEvent.type(screen.getByLabelText("Fruit color of RA-F3-001"), "x{enter}");
 
@@ -296,7 +291,7 @@ describe("ProjectItem security (client)", () => {
   describe("?add=1 from the breeder home", () => {
     const Where = () => <div data-testid="where">{useLocation().search}</div>;
     const renderAt = (search) =>
-      renderWithProviders(<><ProjectItem /><Where /></>, { ...renderOptions, route: `/app/projects/p1/lines${search}` });
+      renderProjectRoutes({ ...renderOptions, route: `/app/projects/p1/lines${search}` }, <Where />);
 
     it("opens the Add plant dialog once and removes only the add parameter", async () => {
       load();
@@ -316,7 +311,7 @@ describe("ProjectItem security (client)", () => {
     it("does not open the dialog without the parameter", async () => {
       load();
       renderAt("?line=1");
-      await screen.findByText("project: Tomatoes");
+      await screen.findByRole("heading", { level: 1, name: "Tomatoes" });
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
   });

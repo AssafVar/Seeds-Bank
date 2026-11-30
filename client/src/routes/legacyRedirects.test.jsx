@@ -15,6 +15,10 @@ jest.mock("../shell/PublicLayout", () => {
   const { Outlet } = require("react-router-dom");
   return () => (<div>public<Outlet /></div>);
 });
+jest.mock("./ProjectLayout", () => {
+  const { Outlet } = require("react-router-dom");
+  return () => <Outlet />;
+});
 jest.mock("../components/projects/ProjectItem", () => ({ section }) => <div>project-{section}</div>);
 jest.mock("../pages/projects/FieldsPage", () => () => <div>project-fields</div>);
 jest.mock("../pages/projects/UserProjectsPage", () => () => <div>projects-list</div>);

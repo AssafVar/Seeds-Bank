@@ -107,7 +107,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
 
   // First load: small projects open fully; big ones open only the newest population.
   useEffect(() => {
-    if (initialised.current || p.status !== "ready" || lines.length === 0) return;
+    if (initialised.current || lines.length === 0) return;
     initialised.current = true;
     const ordered = visibleLines(lines, {});
     const populationsWithPlants = ordered.flatMap((l) => l.populations).filter((pop) => pop.plantCount > 0).length;
@@ -218,7 +218,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
   const [searchParams, setSearchParams] = useSearchParams();
   const addHandled = useRef(false);
   useEffect(() => {
-    if (searchParams.get("add") !== "1" || p.status !== "ready" || addHandled.current) return;
+    if (searchParams.get("add") !== "1" || addHandled.current) return;
     addHandled.current = true;
     setDialog({ type: "add", mode: "add", preset: {} });
     setSearchParams(
@@ -229,7 +229,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
       },
       { replace: true }
     );
-  }, [searchParams, setSearchParams, p.status]);
+  }, [searchParams, setSearchParams]);
   // The empty Founders line is not counted as a line.
   const countedLines = lines.filter((l) => !(l.isFounders && l.plantCount === 0)).length;
   const summary = isEmptyProject

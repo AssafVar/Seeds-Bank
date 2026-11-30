@@ -119,7 +119,11 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25, o
   }, [reloadOverview, reloadCounts]);
 
   // Plant-level state belongs to one project: start clean when it changes.
+  const seenProject = useRef(`${userId}/${projectId}`);
   useEffect(() => {
+    // Not on mount: a child may already have expanded lines by now.
+    if (seenProject.current === `${userId}/${projectId}`) return;
+    seenProject.current = `${userId}/${projectId}`;
     setPlantsByPopulation({});
     setExpandedPopulationIds(new Set());
     setExpandedLineIds(new Set());

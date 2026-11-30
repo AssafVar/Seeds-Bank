@@ -21,6 +21,10 @@ jest.mock("./pages/projects/UserProjectsPage", () => () => <div>projects-page</d
 jest.mock("./pages/account/AccountPage", () => () => <div>account-page</div>);
 jest.mock("./pages/admin/AdminPage", () => () => <div>admin-page</div>);
 jest.mock("./pages/projects/FieldsPage", () => () => <div>project-fields-page</div>);
+jest.mock("./routes/ProjectLayout", () => {
+  const { Outlet } = require("react-router-dom");
+  return () => <Outlet />;
+});
 jest.mock("./components/projects/ProjectItem", () => ({ section }) => <div>project-{section}-page</div>);
 
 const user = { userId: "u1", userName: "Casey", token: "t" };
