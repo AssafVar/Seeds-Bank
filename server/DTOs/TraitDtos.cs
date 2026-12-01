@@ -1,0 +1,98 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace SeedsBank.Server.DTOs;
+
+public class TraitOptionDto
+{
+    public int Id { get; set; }
+    public string Label { get; set; } = null!;
+    public int Position { get; set; }
+}
+
+public class TraitDto
+{
+    public int Id { get; set; }
+    public string Name { get; set; } = null!;
+    public string Type { get; set; } = null!;
+    public string? Unit { get; set; }
+    public decimal? Min { get; set; }
+    public decimal? Max { get; set; }
+    public string? Direction { get; set; }
+    public int DisplayOrder { get; set; }
+    public bool Archived { get; set; }
+    public List<TraitOptionDto> Options { get; set; } = new();
+    public int ObservationCount { get; set; }
+}
+
+// Project, id and created-at are not bindable: the route gives the project.
+public class CreateTraitRequest
+{
+    [Required]
+    [StringLength(100)]
+    public string Name { get; set; } = null!;
+
+    // number | scale | category | boolean | text. Never changes afterwards.
+    [Required]
+    [StringLength(20)]
+    public string Type { get; set; } = null!;
+
+    [StringLength(20)]
+    public string? Unit { get; set; }
+
+    public decimal? Min { get; set; }
+    public decimal? Max { get; set; }
+
+    // higher | lower | none; for number, scale and boolean traits.
+    [StringLength(20)]
+    public string? Direction { get; set; }
+
+    // Default: after the last trait.
+    public int? DisplayOrder { get; set; }
+
+    // Scale (at least 2, low to high) and category (at least 1) traits only.
+    [MaxLength(30)]
+    public List<string>? Options { get; set; }
+}
+
+public class TraitOptionRequest
+{
+    // An existing option of this trait (relabel and reposition), or absent for a new one.
+    public int? Id { get; set; }
+
+    [Required]
+    [StringLength(100)]
+    public string Label { get; set; } = null!;
+}
+
+// The type cannot be changed. Options: null leaves them as they are; a list is
+// the new full list in order (an id keeps the option, no id adds one, an
+// existing option left out is removed unless an observation uses it).
+public class UpdateTraitRequest
+{
+    [Required]
+    [StringLength(100)]
+    public string Name { get; set; } = null!;
+
+    [StringLength(20)]
+    public string? Unit { get; set; }
+
+    public decimal? Min { get; set; }
+    public decimal? Max { get; set; }
+
+    [StringLength(20)]
+    public string? Direction { get; set; }
+
+    // Null keeps the current order.
+    public int? DisplayOrder { get; set; }
+
+    // Null keeps the current state.
+    public bool? Archived { get; set; }
+
+    [MaxLength(30)]
+    public List<TraitOptionRequest>? Options { get; set; }
+}
+
+public class DeleteTraitResponse
+{
+    public int ObservationsDeleted { get; set; }
+}

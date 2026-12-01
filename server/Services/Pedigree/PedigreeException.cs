@@ -35,6 +35,17 @@ public static class PedigreeCodes
     public const string PopulationNotEmpty = "population_not_empty";
     public const string PopulationExists = "population_exists";
     public const string ProjectIdTaken = "project_id_taken";
+
+    // Traits and observations (step 2).
+    public const string NameTaken = "name_taken";
+    public const string TraitArchived = "trait_archived";
+    public const string OptionInUse = "option_in_use";
+    public const string HasObservations = "has_observations";
+    public const string OutOfRange = "out_of_range";
+    public const string InvalidOption = "invalid_option";
+    public const string InvalidSource = "invalid_source";
+    public const string FutureDate = "future_date";
+    public const string TooManyTraits = "too_many_traits";
 }
 
 // Which request field an error belongs to (the client puts the message under

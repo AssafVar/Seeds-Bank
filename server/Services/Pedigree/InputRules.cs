@@ -118,7 +118,7 @@ public static class InputRules
         return (p, s, (long)(p - 1) * s);
     }
 
-    private static bool HasInvisibleOrControl(string text)
+    public static bool HasInvisibleOrControl(string text)
     {
         foreach (var rune in text.EnumerateRunes())
         {

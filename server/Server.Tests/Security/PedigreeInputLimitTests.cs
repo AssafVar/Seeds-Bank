@@ -286,7 +286,7 @@ public class PedigreeInputLimitTests
     [Fact]
     public void Every_new_POST_and_PUT_action_has_a_RequestSizeLimit_of_64_KiB()
     {
-        var controllers = new[] { typeof(SeedsBank.Server.Controllers.PlantsController), typeof(SeedsBank.Server.Controllers.LinesController), typeof(SeedsBank.Server.Controllers.PopulationsController) };
+        var controllers = new[] { typeof(SeedsBank.Server.Controllers.PlantsController), typeof(SeedsBank.Server.Controllers.LinesController), typeof(SeedsBank.Server.Controllers.PopulationsController), typeof(SeedsBank.Server.Controllers.TraitsController), typeof(SeedsBank.Server.Controllers.ObservationsController) };
         var checkedActions = 0;
         foreach (var controller in controllers)
         {
@@ -303,6 +303,6 @@ public class PedigreeInputLimitTests
             }
         }
 
-        Assert.Equal(7, checkedActions); // create, update, parents, line create, rename, stable, population create
+        Assert.Equal(11, checkedActions); // create, update, parents, line create, rename, stable, population create, trait create/update, observation create/update
     }
 }

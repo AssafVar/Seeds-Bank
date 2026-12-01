@@ -27,6 +27,8 @@ builder.Services.AddScoped<IHomeService, HomeService>();
 builder.Services.AddScoped<IFieldBoardService, FieldBoardService>();
 builder.Services.AddScoped<ILineService, LineService>();
 builder.Services.AddScoped<IPlantService, PlantService>();
+builder.Services.AddScoped<ITraitService, TraitService>();
+builder.Services.AddScoped<IObservationService, ObservationService>();
 builder.Services.AddScoped<ISiteContentService, SiteContentService>();
 builder.Services.AddScoped<INewsService, NewsService>();
 builder.Services.AddScoped<IFieldService, FieldService>();

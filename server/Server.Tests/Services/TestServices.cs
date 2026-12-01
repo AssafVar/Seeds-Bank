@@ -15,6 +15,8 @@ public sealed class TestServices
         Options = options ?? new PedigreeOptions();
         Lines = new LineService(db, Microsoft.Extensions.Options.Options.Create(Options));
         Plants = new PlantService(db, Lines, Microsoft.Extensions.Options.Options.Create(Options));
+        Traits = new TraitService(db);
+        Observations = new ObservationService(db);
         Projects = new ProjectsService(db, Lines);
         Home = new HomeService(db);
         Fields = new FieldService(db);
@@ -26,6 +28,8 @@ public sealed class TestServices
     public PedigreeOptions Options { get; }
     public LineService Lines { get; }
     public PlantService Plants { get; }
+    public TraitService Traits { get; }
+    public ObservationService Observations { get; }
     public ProjectsService Projects { get; }
     public HomeService Home { get; }
     public FieldService Fields { get; }

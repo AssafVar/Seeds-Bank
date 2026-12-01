@@ -36,6 +36,14 @@ internal static class ServiceWrites
         }
     }
 
+    // A write to a project's content moves its "last update" (the same touch
+    // plant writes make). Saved by the caller's SaveChanges.
+    public static async Task TouchProjectAsync(AppDbContext db, string projectId, DateTime now)
+    {
+        var project = await db.Projects.FirstOrDefaultAsync(p => p.ProjectId == projectId);
+        if (project is not null) project.LastUpdate = now;
+    }
+
     public static PedigreeException WriteConflict() =>
         PedigreeException.Conflict(null, PedigreeCodes.WriteConflict,
             "That could not be saved because of a simultaneous change. Try again.");
