@@ -167,6 +167,121 @@ namespace SeedsBank.Server.Migrations
                 name: "IX_trait_options_trait_id_position",
                 table: "trait_options",
                 columns: new[] { "trait_id", "position" });
+
+            BackfillFromLegacyColumns(migrationBuilder);
+        }
+
+        // Moves the four legacy plant columns (fruit_color, fruit_weight,
+        // seed_color, seed_weight) into trait definitions and observations.
+        // Set-based, in the migration's transaction, one fixed SQL text with no
+        // data spliced into it. The legacy columns are only read, never changed.
+        //
+        // Everything is scoped by project_id: a project's colours become that
+        // project's options and nobody else's. A definition exists only for a
+        // field with at least one non-empty value in that project. Empty means
+        // NULL, blank or "---".
+        private static void BackfillFromLegacyColumns(MigrationBuilder migrationBuilder)
+        {
+            // The four legacy fields and what they become.
+            migrationBuilder.Sql("""
+                CREATE TEMP TABLE _tb_fields (field text PRIMARY KEY, name text NOT NULL, unit text, display_order int NOT NULL, is_colour bool NOT NULL);
+                INSERT INTO _tb_fields VALUES
+                  ('fruit_color',  'Fruit colour', NULL, 10, true),
+                  ('fruit_weight', 'Fruit weight', 'g',  20, false),
+                  ('seed_color',   'Seed colour',  NULL, 30, true),
+                  ('seed_weight',  'Seed weight',  'mg', 40, false);
+                """);
+
+            // One row per non-empty legacy value. v is trimmed. A weight is
+            // numeric only when the regex says it surely casts (a failed cast
+            // would abort the whole migration): comma or dot as the decimal
+            // mark, at most 12 integer and 6 decimal digits, no sign, no exponent.
+            migrationBuilder.Sql("""
+                CREATE TEMP TABLE _tb_vals AS
+                SELECT i.project_id, i.plant_id, i.created_at, f.field, f.v,
+                       (NOT fd.is_colour AND replace(f.v, ',', '.') ~ '^[0-9]{1,12}([.][0-9]{1,6})?$') AS is_num
+                FROM project_items i
+                CROSS JOIN LATERAL (
+                    SELECT x.field, regexp_replace(x.raw, '^\s+|\s+$', '', 'g') AS v
+                    FROM (VALUES
+                        ('fruit_color',  i.fruit_color::text),
+                        ('fruit_weight', i.fruit_weight::text),
+                        ('seed_color',   i.seed_color::text),
+                        ('seed_weight',  i.seed_weight::text)) AS x(field, raw)
+                    WHERE x.raw IS NOT NULL
+                ) f
+                JOIN _tb_fields fd ON fd.field = f.field
+                WHERE f.v <> '' AND f.v <> '---';
+                """);
+
+            // slot 'main' is the trait of the field; 'text' is the companion that
+            // keeps the non-numeric weights verbatim.
+            migrationBuilder.Sql("""
+                ALTER TABLE _tb_vals ADD COLUMN slot text;
+                UPDATE _tb_vals SET slot = CASE WHEN is_num OR field IN ('fruit_color', 'seed_color') THEN 'main' ELSE 'text' END;
+                """);
+
+            // The traits to create: per project and field, only when it has values.
+            migrationBuilder.Sql("""
+                CREATE TEMP TABLE _tb_plan AS
+                SELECT g.project_id, g.field, g.slot,
+                       CASE WHEN g.slot = 'text' THEN fd.name || ' (text)' ELSE fd.name END AS name,
+                       CASE
+                           WHEN g.slot = 'text' THEN 'text'
+                           WHEN NOT fd.is_colour THEN 'number'
+                           WHEN g.distinct_values <= 30 AND g.max_length <= 100 THEN 'category'
+                           ELSE 'text'
+                       END AS type,
+                       CASE WHEN g.slot = 'main' AND NOT fd.is_colour THEN fd.unit END AS unit,
+                       CASE WHEN g.slot = 'text' THEN fd.display_order + 1 ELSE fd.display_order END AS display_order
+                FROM (
+                    SELECT project_id, field, slot, count(DISTINCT v::citext) AS distinct_values, max(length(v)) AS max_length
+                    FROM _tb_vals
+                    GROUP BY project_id, field, slot
+                ) g
+                JOIN _tb_fields fd ON fd.field = g.field;
+                """);
+
+            migrationBuilder.Sql("""
+                INSERT INTO trait_definitions (project_id, name, type, unit, display_order)
+                SELECT project_id, name, type, unit, display_order FROM _tb_plan;
+                """);
+
+            // Colour options: the distinct values (case-insensitive), spelled as
+            // the earliest plant spelled them, in order of first appearance.
+            migrationBuilder.Sql("""
+                INSERT INTO trait_options (trait_id, label, position)
+                SELECT t.id, d.label,
+                       row_number() OVER (PARTITION BY d.project_id, d.field ORDER BY d.first_created, d.first_plant)
+                FROM (
+                    SELECT DISTINCT ON (project_id, field, v::citext)
+                           project_id, field, v AS label, created_at AS first_created, plant_id AS first_plant
+                    FROM _tb_vals
+                    WHERE slot = 'main' AND field IN ('fruit_color', 'seed_color')
+                    ORDER BY project_id, field, v::citext, created_at, plant_id
+                ) d
+                JOIN _tb_plan p ON p.project_id = d.project_id AND p.field = d.field AND p.slot = 'main' AND p.type = 'category'
+                JOIN trait_definitions t ON t.project_id = p.project_id AND t.name = p.name;
+                """);
+
+            // One observation per non-empty value, dated the day the plant was
+            // created, typed and confirmed.
+            migrationBuilder.Sql("""
+                INSERT INTO plant_observations
+                    (project_id, plant_id, trait_id, numeric_value, text_value, bool_value, option_id, observed_on, source, confirmed, note, created_at)
+                SELECT v.project_id, v.plant_id, t.id,
+                       CASE WHEN p.type = 'number' THEN replace(v.v, ',', '.')::numeric END,
+                       CASE WHEN p.type = 'text' THEN left(v.v, 500) END,
+                       NULL,
+                       o.id,
+                       v.created_at::date, 'typed', true, NULL, v.created_at
+                FROM _tb_vals v
+                JOIN _tb_plan p ON p.project_id = v.project_id AND p.field = v.field AND p.slot = v.slot
+                JOIN trait_definitions t ON t.project_id = p.project_id AND t.name = p.name
+                LEFT JOIN trait_options o ON p.type = 'category' AND o.trait_id = t.id AND o.label = v.v::citext;
+                """);
+
+            migrationBuilder.Sql("DROP TABLE _tb_plan; DROP TABLE _tb_vals; DROP TABLE _tb_fields;");
         }
 
         /// <inheritdoc />
