@@ -15,7 +15,7 @@ import RadioGroup from "@mui/material/RadioGroup";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { previewPlacement } from "../../services/serverCalls";
-import { LINE_NAME_PATTERN, TAG_PATTERN, TRAIT_KEYS, currentSeasonAndYear, errorInfo, suggestLineName } from "../../libs/pedigree";
+import { LINE_NAME_PATTERN, TAG_PATTERN, currentSeasonAndYear, errorInfo, suggestLineName } from "../../libs/pedigree";
 import DialogModal from "../dialog/DialogModal.jsx";
 import FieldError from "./FieldError.jsx";
 import FormDialog from "./FormDialog.jsx";
@@ -26,15 +26,6 @@ const TITLES = { add: "Add plant", founder: "Add plant", cross: "Cross plants", 
 const SAVE_FAILED = "Could not save the plant. Nothing was changed.";
 const PREVIEW_DELAY_MS = 250;
 const FIELD_KEYS = { mother: "mother", father: "father", tag: "tag", lineName: "lineName", line: "line", fieldId: "fieldId" };
-
-const traitLabels = {
-  fruitColor: "Fruit color",
-  fruitWeight: "Fruit weight (g)",
-  seedColor: "Seed color",
-  seedWeight: "Seed weight (mg)",
-};
-
-const emptyTraits = () => Object.fromEntries(TRAIT_KEYS.map((k) => [k, ""]));
 
 // One dialog for Add plant, Cross plants, Self this plant and Add founder plants.
 // `onCreate(body)` performs the request (the page's hook) and returns the response.
@@ -62,7 +53,6 @@ export default function AddPlantDialog({ mode = "add", preset = {}, userId, proj
     year: preset.year ?? initial.year,
     fieldId: preset.fieldId ?? null,
   });
-  const [traits, setTraits] = useState(emptyTraits);
   const [preview, setPreview] = useState(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [errors, setErrors] = useState({});
@@ -77,7 +67,6 @@ export default function AddPlantDialog({ mode = "add", preset = {}, userId, proj
 
   const dirty =
     tagTouched ||
-    TRAIT_KEYS.some((k) => traits[k]) ||
     (mother?.plantId ?? null) !== (preset.mother?.plantId ?? null) ||
     (father?.plantId ?? null) !== (preset.father?.plantId ?? null);
 
@@ -201,9 +190,6 @@ export default function AddPlantDialog({ mode = "add", preset = {}, userId, proj
       populationId: preset.populationId,
       count: 1,
     };
-    TRAIT_KEYS.forEach((k) => {
-      if (traits[k].trim()) body[k] = traits[k].trim();
-    });
     setSubmitting(true);
     try {
       await onCreate(body);
@@ -211,7 +197,6 @@ export default function AddPlantDialog({ mode = "add", preset = {}, userId, proj
         setNotice(`Added ${body.tag}.`);
         setTag("");
         setTagTouched(false);
-        setTraits(emptyTraits());
         setRefreshKey((k) => k + 1);
       } else {
         onClose();
@@ -356,18 +341,6 @@ export default function AddPlantDialog({ mode = "add", preset = {}, userId, proj
               </Box>
             </Box>
           )}
-
-          <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}>
-            {TRAIT_KEYS.map((k) => (
-              <TextField
-                key={k}
-                label={traitLabels[k]}
-                value={traits[k]}
-                onChange={(e) => setTraits((t) => ({ ...t, [k]: e.target.value }))}
-                inputProps={{ maxLength: 200 }}
-              />
-            ))}
-          </Box>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2, gap: 1, flexWrap: "wrap" }}>
           <Button onClick={requestClose} disabled={submitting} sx={{ minHeight: 44 }}>
