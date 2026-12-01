@@ -44,8 +44,8 @@ export default function TraitRemoveDialog({ trait, onClose, onArchive, onDelete,
     <Dialog
       open
       onClose={busy ? undefined : onClose}
-      role="alertdialog"
       aria-labelledby="trait-remove-title"
+      PaperProps={{ role: "alertdialog" }}
       fullWidth
       maxWidth="xs"
       sx={isPhone ? { "& .MuiDialog-container": { alignItems: "flex-end" }, "& .MuiDialog-paper": { m: 0, width: "100%", maxWidth: "100%", borderBottomLeftRadius: 0, borderBottomRightRadius: 0 } } : undefined}
