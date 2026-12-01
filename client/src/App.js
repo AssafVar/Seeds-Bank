@@ -20,6 +20,7 @@ import PublicLayout from './shell/PublicLayout';
 import { RequireAdmin, RequireAuth, SignedOutOnly } from './routes/guards';
 import LegacyProjectRedirect from './routes/LegacyProjectRedirect';
 import ProjectLayout from './routes/ProjectLayout';
+import TraitsSection from './components/traits/TraitsSection';
 
 function App() {
   return (
@@ -55,6 +56,7 @@ function App() {
             <Route path='lines' element={<ProjectItem section='lines'/>}/>
             <Route path='fields' element={<FieldsPage/>}/>
             <Route path='varieties' element={<ProjectItem section='varieties'/>}/>
+            <Route path='traits' element={<TraitsSection/>}/>
           </Route>
           {/* A field notebook has its own header, so it sits beside ProjectLayout, not in it. */}
           <Route path='projects/:projectId/fields/:fieldId' element={<FieldPage/>}/>

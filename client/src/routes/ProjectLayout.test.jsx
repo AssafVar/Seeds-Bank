@@ -24,6 +24,7 @@ const tree = (
       <Route path="lines" element={<Section name="lines" />} />
       <Route path="fields" element={<Section name="fields" />} />
       <Route path="varieties" element={<Section name="varieties" />} />
+      <Route path="traits" element={<Section name="traits" />} />
     </Route>
     <Route path="/app/projects" element={<div>projects list</div>} />
   </Routes>
@@ -77,6 +78,7 @@ describe("ProjectLayout", () => {
     ["lines", "Lines & populations"],
     ["fields", "Fields"],
     ["varieties", "Varieties"],
+    ["traits", "Traits"],
   ])("selects the %s tab for its path", async (path, label) => {
     render(`/app/projects/p1/${path}`);
     expect(await screen.findByRole("tab", { name: label, selected: true })).toBeInTheDocument();

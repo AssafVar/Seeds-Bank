@@ -47,7 +47,7 @@ function LayoutError({ loadError, onRetry }) {
   );
 }
 
-// Parent of a project's sections (lines | fields | varieties). Loads the project
+// Parent of a project's sections (lines | fields | varieties | traits). Loads the project
 // overview once, shows the header and tabs, and hands the data to the section
 // through the outlet context. It stays mounted while the tabs switch.
 function ProjectLayout() {

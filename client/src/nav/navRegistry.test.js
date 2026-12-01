@@ -45,9 +45,9 @@ describe("navRegistry", () => {
   });
 
   it("exposes the project sections and filters unbuilt ones", () => {
-    expect(getProjectSections().map((s) => s.path)).toEqual(["lines", "fields", "varieties"]);
-    expect(getProjectSections().map((s) => s.label)).toEqual(["Lines & populations", "Fields", "Varieties"]);
-    expect(getProjectSections([...projectSections, { id: "x", label: "X", path: "x", built: false }])).toHaveLength(3);
+    expect(getProjectSections().map((s) => s.path)).toEqual(["lines", "fields", "varieties", "traits"]);
+    expect(getProjectSections().map((s) => s.label)).toEqual(["Lines & populations", "Fields", "Varieties", "Traits"]);
+    expect(getProjectSections([...projectSections, { id: "x", label: "X", path: "x", built: false }])).toHaveLength(4);
   });
 
   it("matches active entries by path", () => {

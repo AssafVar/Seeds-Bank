@@ -10,7 +10,7 @@ import { alpha } from "@mui/material/styles";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import GrassIcon from "@mui/icons-material/Grass";
 import LinkOffIcon from "@mui/icons-material/LinkOff";
-import { traitColumns } from "../../libs/plantColumns";
+import { formatLatest, latestFor } from "../../libs/traits";
 import { KebabMenu, LineHeader, PopulationHeader, menuItem } from "./GroupHeaders.jsx";
 import { GenerationChip, ParentRemovedChip } from "./PedigreeChips.jsx";
 
@@ -55,9 +55,35 @@ function PlantCard({ plant, columns, onAction }) {
           <Typography variant="body2" color="text.secondary">No parents</Typography>
         )}
       </Box>
-      <Typography variant="body2" color="text.secondary">
-        {columns.map((c) => c.summary(plant[c.key]) || "—").join(" · ")}
-      </Typography>
+      {columns.length > 0 && (() => {
+        const shown = columns
+          .map((t) => ({ t, value: formatLatest(t, latestFor(plant, t.id)) }))
+          .filter(({ value }) => value);
+        if (shown.length === 0) {
+          return (
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+              No trait values yet
+            </Typography>
+          );
+        }
+        return (
+          <Box
+            component="dl"
+            sx={{ m: 0, mt: 0.5, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))", gap: 1 }}
+          >
+            {shown.map(({ t, value }) => (
+              <Box key={t.id} sx={{ minWidth: 0 }}>
+                <Typography component="dt" variant="caption" color="text.secondary" noWrap sx={{ display: "block" }}>
+                  {t.name}
+                </Typography>
+                <Typography component="dd" variant="body2" sx={{ m: 0, fontWeight: 600, overflowWrap: "anywhere" }}>
+                  {value}
+                </Typography>
+              </Box>
+            ))}
+          </Box>
+        );
+      })()}
     </Paper>
   );
 }
@@ -75,9 +101,8 @@ export default function PlantsGroupedList({
   onGoToPage,
   onLoadMore,
   onAction,
-  traitKeys,
+  traits: columns = [],
 }) {
-  const columns = traitColumns(traitKeys);
   const [showAll, setShowAll] = useState(() => new Set());
 
   return (

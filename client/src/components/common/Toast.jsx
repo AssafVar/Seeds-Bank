@@ -1,15 +1,16 @@
 import React, { useCallback, useState } from "react";
 import Alert from "@mui/material/Alert";
+import Button from "@mui/material/Button";
 import Snackbar from "@mui/material/Snackbar";
 import { BOTTOM_NAV_HEIGHT } from "../../shell/constants";
 
 // A short confirmation after something is saved or deleted, for when the panel
 // that did it has already closed. Errors use severity "error", stay longer and
-// are announced assertively.
+// are announced assertively. `toast.action` ({ label, onClick }) adds a button such as Undo.
 export function useToast() {
   const [toast, setToast] = useState(null);
-  const showToast = useCallback((message, severity = "success") => {
-    setToast({ message, severity, key: Date.now() });
+  const showToast = useCallback((message, severity = "success", action = null) => {
+    setToast({ message, severity, action, key: Date.now() });
   }, []);
   const closeToast = useCallback(() => setToast(null), []);
   return { toast, showToast, closeToast };
@@ -21,7 +22,7 @@ export default function Toast({ toast, onClose }) {
     <Snackbar
       key={toast?.key ?? "none"}
       open={Boolean(toast)}
-      autoHideDuration={isError ? 8000 : 4000}
+      autoHideDuration={isError || toast?.action ? 8000 : 4000}
       onClose={(e, reason) => {
         if (reason !== "clickaway") onClose();
       }}
@@ -33,7 +34,22 @@ export default function Toast({ toast, onClose }) {
         <Alert
           severity={toast.severity}
           variant="filled"
-          onClose={onClose}
+          onClose={toast.action ? undefined : onClose}
+          action={
+            toast.action ? (
+              <Button
+                color="inherit"
+                size="small"
+                onClick={() => {
+                  onClose();
+                  toast.action.onClick();
+                }}
+                sx={{ minHeight: 44, fontWeight: 700 }}
+              >
+                {toast.action.label}
+              </Button>
+            ) : undefined
+          }
           role={isError ? "alert" : "status"}
           sx={{ width: "100%", alignItems: "center", "& .MuiAlert-action": { pt: 0 } }}
         >

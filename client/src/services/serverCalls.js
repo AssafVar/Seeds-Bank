@@ -538,3 +538,30 @@ export const getCoords = async(location) => {
     }
   }
 }
+// ---- Breeding: traits ----
+// Rethrow so callers can read response.data.{message,field,code}.
+export const getProjectTraits = async (userId, projectId, { includeArchived = false } = {}) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/traits`, {
+    params: { includeArchived },
+  });
+  return response.data;
+};
+
+export const createTrait = async (userId, projectId, body) => {
+  const response = await api.post(`${projectPath(userId, projectId)}/traits`, body);
+  return response.data;
+};
+
+// A full replace: send every field you want to keep. See the trait API notes.
+export const updateTrait = async (userId, projectId, traitId, body) => {
+  const response = await api.put(`${projectPath(userId, projectId)}/traits/${encodeURIComponent(traitId)}`, body);
+  return response.data;
+};
+
+// Without confirm, a trait that has observations answers 409 has_observations.
+export const deleteTrait = async (userId, projectId, traitId, { confirm = false } = {}) => {
+  const response = await api.delete(`${projectPath(userId, projectId)}/traits/${encodeURIComponent(traitId)}`, {
+    params: confirm ? { confirm: true } : undefined,
+  });
+  return response.data;
+};

@@ -13,15 +13,14 @@ import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TablePagination from "@mui/material/TablePagination";
 import TableRow from "@mui/material/TableRow";
-import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { alpha } from "@mui/material/styles";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditIcon from "@mui/icons-material/Edit";
 import GrassIcon from "@mui/icons-material/Grass";
 import LinkOffIcon from "@mui/icons-material/LinkOff";
-import { errorInfo } from "../../libs/pedigree";
-import { ACTIONS_WIDTH, FIXED_COLUMNS, PARENT_WIDTH, TAG_WIDTH, traitColumns } from "../../libs/plantColumns";
+import { ACTIONS_WIDTH, FIXED_COLUMNS, PARENT_WIDTH, TAG_WIDTH, TRAIT_WIDTH } from "../../libs/plantColumns";
+import { formatLatest, latestFor } from "../../libs/traits";
 import { KebabMenu, LineHeader, PopulationHeader, menuItem } from "./GroupHeaders.jsx";
 import { GenerationChip, ParentRemovedChip } from "./PedigreeChips.jsx";
 
@@ -48,65 +47,18 @@ function ParentCell({ parent, role, onOpen, onEditParents }) {
   );
 }
 
-// Click to edit: Enter saves, Esc puts the old value back. A rejected value keeps the cell open.
-function TraitCell({ plant, field, label, onSave }) {
-  const current = plant[field] ?? "";
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(current);
-  const [error, setError] = useState("");
-
-  const cancel = () => {
-    setEditing(false);
-    setError("");
-  };
-  const commit = async () => {
-    if (value === current) return cancel();
-    try {
-      await onSave(plant, field, value);
-      cancel();
-    } catch (err) {
-      setError(errorInfo(err, "Could not save the plant. Nothing was changed.").message);
-    }
-  };
-
-  if (!editing) {
-    return (
-      <Button
-        color="inherit"
-        onClick={() => {
-          setValue(current);
-          setEditing(true);
-        }}
-        aria-label={`Edit ${label} of ${plant.tag}`}
-        sx={{ minHeight: 44, minWidth: 0, justifyContent: "flex-start", textTransform: "none", fontWeight: 400 }}
-      >
-        {current || "—"}
-      </Button>
-    );
-  }
-  return (
-    <TextField
-      size="small"
-      autoFocus
-      value={value}
-      onChange={(e) => setValue(e.target.value)}
-      onBlur={commit}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") commit();
-        if (e.key === "Escape") {
-          e.stopPropagation();
-          cancel();
-        }
-      }}
-      error={Boolean(error)}
-      helperText={error || undefined}
-      inputProps={{ "aria-label": `${label} of ${plant.tag}`, maxLength: 200 }}
-      FormHelperTextProps={{ "aria-live": "polite" }}
-    />
+// The newest recorded value of a trait on this plant, read-only here.
+function TraitValueCell({ plant, trait }) {
+  const latest = latestFor(plant, trait.id);
+  const text = formatLatest(trait, latest);
+  return text ? (
+    <Typography variant="body2" noWrap title={trait.type === "text" ? String(latest.value) : text}>{text}</Typography>
+  ) : (
+    <Typography variant="body2" color="text.secondary" aria-label="No value">—</Typography>
   );
 }
 
-function PlantRow({ plant, columns, onAction, onSaveTrait }) {
+function PlantRow({ plant, columns, onAction }) {
   const hasParents = Boolean(plant.mother || plant.father);
   return (
     <TableRow hover>
@@ -142,9 +94,9 @@ function PlantRow({ plant, columns, onAction, onSaveTrait }) {
           hasParents && <Typography variant="body2" color="text.secondary">—</Typography>
         )}
       </TableCell>
-      {columns.map((c) => (
-        <TableCell key={c.key}>
-          <TraitCell plant={plant} field={c.key} label={c.label} onSave={onSaveTrait} />
+      {columns.map((trait) => (
+        <TableCell key={trait.id}>
+          <TraitValueCell plant={plant} trait={trait} />
         </TableCell>
       ))}
       <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
@@ -177,11 +129,10 @@ export default function PlantsGroupedTable({
   onGoToPage,
   onPageSize,
   onAction,
-  onSaveTrait,
-  traitKeys,
+  traits = [],
 }) {
   const [showAll, setShowAll] = useState(() => new Set());
-  const columns = traitColumns(traitKeys);
+  const columns = traits;
   const colSpan = FIXED_COLUMNS + columns.length;
   const fullRow = (key, children, sx) => (
     <TableRow key={key}>
@@ -190,7 +141,7 @@ export default function PlantsGroupedTable({
       </TableCell>
     </TableRow>
   );
-  const widths = [TAG_WIDTH, PARENT_WIDTH, PARENT_WIDTH, ...columns.map((c) => c.width), ACTIONS_WIDTH];
+  const widths = [TAG_WIDTH, PARENT_WIDTH, PARENT_WIDTH, ...columns.map(() => TRAIT_WIDTH), ACTIONS_WIDTH];
   const minWidth = widths.reduce((n, w) => n + w, 0);
 
   return (
@@ -209,8 +160,8 @@ export default function PlantsGroupedTable({
           </colgroup>
           <TableHead>
             <TableRow>
-              {["Tag", "Mother", "Father", ...columns.map((c) => c.label)].map((h, i) => (
-                <TableCell key={h} sx={i === 0 ? { pl: 6, left: 0, zIndex: 3, bgcolor: "background.paper" } : undefined}>
+              {["Tag", "Mother", "Father", ...columns.map((c) => c.name)].map((h, i) => (
+                <TableCell key={`${i}-${h}`} sx={i === 0 ? { pl: 6, left: 0, zIndex: 3, bgcolor: "background.paper" } : undefined}>
                   {h}
                 </TableCell>
               ))}
@@ -263,7 +214,7 @@ export default function PlantsGroupedTable({
                                 Could not load plants. Check your connection and try again.
                               </Alert>
                             )}
-                          {popOpen && (state?.items ?? []).map((plant) => <PlantRow key={plant.plantId} plant={plant} columns={columns} onAction={onAction} onSaveTrait={onSaveTrait} />)}
+                          {popOpen && (state?.items ?? []).map((plant) => <PlantRow key={plant.plantId} plant={plant} columns={columns} onAction={onAction} />)}
                           {popOpen &&
                             state &&
                             state.totalCount > PAGE_SIZE_OPTIONS[0] &&

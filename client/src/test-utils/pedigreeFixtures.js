@@ -61,6 +61,7 @@ export const plant = (over = {}) => ({
   seedColor: "Tan",
   seedWeight: "3.1",
   childCount: 0,
+  traits: [],
   version: 1,
   ...over,
 });
@@ -71,5 +72,33 @@ export const counts = (over = {}) => ({
   total: 2,
   lines: [{ lineId: 1, count: 2 }],
   populations: [{ populationId: 10, count: 2 }],
+  ...over,
+});
+
+// A trait definition as GET traits returns it, and a plant's latest value for one.
+export const trait = (over = {}) => ({
+  id: 1,
+  name: "Fruit weight",
+  type: "number",
+  unit: "g",
+  min: null,
+  max: null,
+  direction: "higher",
+  displayOrder: 10,
+  archived: false,
+  options: [],
+  observationCount: 0,
+  ...over,
+});
+
+export const latestValue = (over = {}) => ({
+  traitId: 1,
+  observationId: 1,
+  value: 88,
+  optionId: null,
+  optionLabel: null,
+  observedOn: "2026-09-01",
+  source: "typed",
+  confirmed: true,
   ...over,
 });
