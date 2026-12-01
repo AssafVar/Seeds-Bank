@@ -565,3 +565,33 @@ export const deleteTrait = async (userId, projectId, traitId, { confirm = false 
   });
   return response.data;
 };
+
+// ---- Breeding: observations ----
+// Rethrow so callers can read response.data.{message,field,code}. A body-less
+// 404 means the plant, trait or observation no longer exists.
+const observationsPath = (userId, projectId, plantId) =>
+  `${projectPath(userId, projectId)}/plants/${encodeURIComponent(plantId)}/observations`;
+
+// Newest first. Returns { items, page, pageSize, totalCount }.
+export const getObservations = async (userId, projectId, plantId, { traitId, page = 1, pageSize = 10 } = {}) => {
+  const response = await api.get(observationsPath(userId, projectId, plantId), {
+    params: cleanParams({ traitId, page, pageSize }),
+  });
+  return response.data;
+};
+
+// `items`: [{ traitId, value | optionId, observedOn?, note?, source? }], all or none.
+export const createObservations = async (userId, projectId, plantId, { items }) => {
+  const response = await api.post(observationsPath(userId, projectId, plantId), { items });
+  return response.data;
+};
+
+// Replaces value, date and note; the trait stays. A null note clears it.
+export const updateObservation = async (userId, projectId, plantId, observationId, body) => {
+  const response = await api.put(`${observationsPath(userId, projectId, plantId)}/${encodeURIComponent(observationId)}`, body);
+  return response.data;
+};
+
+export const deleteObservation = async (userId, projectId, plantId, observationId) => {
+  await api.delete(`${observationsPath(userId, projectId, plantId)}/${encodeURIComponent(observationId)}`);
+};
