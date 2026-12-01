@@ -38,7 +38,7 @@ import { latestFor, plural, sessionCounts } from "../../libs/scoring";
 const STRIP_MAX = 30;
 const EMPTY_DRAFT = { value: "", note: "", showNote: false, error: "", noteError: "", general: "", retry: false, busy: false };
 
-const hiddenSx = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
+const hiddenSx = { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
 // The one-tap value buttons for scale, category and yes/no: big targets for the field.
 function ValueChoices({ trait, plantTag, value, disabled, onPick }) {
@@ -63,7 +63,7 @@ function ValueChoices({ trait, plantTag, value, disabled, onPick }) {
             onClick={() => onPick(String(o.id))}
             sx={{
               minHeight: scale ? 72 : 64,
-              px: 1,
+              px: scale ? 0.25 : 1,
               borderRadius: 2,
               border: 2,
               borderColor: selected ? "primary.main" : "divider",
@@ -145,6 +145,8 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   const busyRef = useRef(false);
   const headingRef = useRef(null);
   const inputRef = useRef(null);
+  const doneRef = useRef(null);
+  const listRef = useRef(null);
 
   const plant = order[idx];
   const typed = trait.type === "number" || trait.type === "text";
@@ -169,9 +171,26 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
 
   // After moving to another plant, put focus where the next entry starts.
   useEffect(() => {
-    if (phase !== "run" || focusTick === 0) return;
+    if (phase !== "run") return;
     (typed ? inputRef.current : headingRef.current)?.focus();
   }, [focusTick, phase, typed]);
+
+  // The setup screen may have been scrolled down: start the session at the top.
+  useEffect(() => {
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, []);
+
+  // Keep the current plant in view in the desktop side list.
+  useEffect(() => {
+    const el = listRef.current?.querySelector("[aria-current]");
+    if (el && typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
+  }, [idx, phase]);
+
+  // The finished screen takes focus so it is announced and keyboard users are not left on a removed button.
+  useEffect(() => {
+    if (phase === "done") doneRef.current?.focus();
+  }, [phase]);
 
   const goTo = useCallback((i) => {
     setDraft(EMPTY_DRAFT);
@@ -304,7 +323,7 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   const header = (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
-        <Typography variant="h6" component="h1" noWrap>{phase === "run" ? `Scoring ${trait.name}` : "Session finished"}</Typography>
+        <Typography variant="h6" component="h1" noWrap ref={phase === "done" ? doneRef : undefined} tabIndex={phase === "done" ? -1 : undefined} sx={{ outline: "none" }}>{phase === "run" ? `Scoring ${trait.name}` : "Session finished"}</Typography>
       </Box>
       <IconButton aria-label="Close scoring session" onClick={requestClose} sx={{ width: 44, height: 44 }}>
         <CloseIcon />
@@ -355,7 +374,7 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
               <Typography variant="body2">Plants keep their earlier history.</Typography>
               {undo.error && <Typography variant="body2" color="error">{undo.error}</Typography>}
               <Box sx={{ display: "flex", gap: 1, mt: 1 }}>
-                <Button disabled={undo.busy} onClick={() => setUndo((u) => ({ ...u, confirm: false, error: "" }))} sx={{ minHeight: 44 }}>Keep them</Button>
+                <Button autoFocus disabled={undo.busy} onClick={() => setUndo((u) => ({ ...u, confirm: false, error: "" }))} sx={{ minHeight: 44 }}>Keep them</Button>
                 <Button color="error" variant="contained" disabled={undo.busy} onClick={undoSession} sx={{ minHeight: 44 }}>Remove</Button>
               </Box>
             </Alert>
@@ -410,7 +429,7 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
           {plant.tag}
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          {last ? `Last ${formatObservationValue(trait, last)} on ${formatObservedOn(last.observedOn)}` : "No earlier value"}
+          {last ? `Last ${formatObservationValue(trait, last)} · ${formatObservedOn(last.observedOn)}` : "No earlier value"}
         </Typography>
       </Box>
 
@@ -517,7 +536,7 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   );
 
   const list = (
-    <Box component="ul" aria-label="Plants" sx={{ display: { xs: "none", md: "block" }, listStyle: "none", m: 0, p: 0, maxHeight: "70vh", overflowY: "auto", border: 1, borderColor: "divider", borderRadius: 2 }}>
+    <Box component="ul" ref={listRef} aria-label="Plants" sx={{ display: { xs: "none", md: "block" }, listStyle: "none", m: 0, p: 0, maxHeight: "70vh", overflowY: "auto", border: 1, borderColor: "divider", borderRadius: 2 }}>
       {order.map((p, i) => {
         const text = created.filter((c) => c.plantId === p.plantId).map((c) => c.text).join(", ") || (skipped.includes(p.plantId) ? "Skipped" : "");
         return (
