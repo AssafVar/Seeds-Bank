@@ -197,6 +197,25 @@ describe("ProjectItem", () => {
     expect(screen.getByRole("columnheader", { name: "Fruit weight" })).toBeInTheDocument();
   });
 
+  it("shows a trait created after the columns were saved, without touching the Columns menu", async () => {
+    load();
+    // the user hid "Fruit colour" earlier; only hidden ids are stored
+    localStorage.setItem("sb.plantColumns.p1", JSON.stringify([2]));
+    const first = renderProjectRoutes(renderOptions);
+    expect(await screen.findByRole("columnheader", { name: "Fruit weight" })).toBeInTheDocument();
+    first.unmount();
+
+    // back on the plants tab after creating "Plant vigour": the traits are fetched again
+    const vigour = trait({ id: 3, name: "Plant vigour", type: "scale", unit: null, displayOrder: 30, options: [{ id: 31, label: "Weak", position: 1 }] });
+    load([line(), foundersLine()], [plantWithValues()], [...traitDefs, vigour]);
+    renderProjectRoutes(renderOptions);
+
+    expect(await screen.findByRole("columnheader", { name: "Plant vigour" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Fruit colour" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Columns 2 of 3" })).toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("sb.plantColumns.p1"))).toEqual([2]);
+  });
+
   it("shows no trait columns and points to the Traits tab when the project has none", async () => {
     load([line(), foundersLine()], [plant()], []);
 

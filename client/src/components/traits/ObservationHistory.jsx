@@ -20,7 +20,10 @@ function Row({ trait, obs, firstOfDay, confirming, onEdit, onAskDelete, onKeep, 
   if (confirming) {
     return (
       <Box role="group" aria-label={`Delete ${trait.name} of ${date}?`} sx={{ display: "flex", gap: 1, alignItems: "center", py: 1, flexWrap: "wrap" }}>
-        <Box sx={{ flex: 1, minWidth: 160 }}>
+        <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600, width: 64, flex: "none" }}>
+          {firstOfDay ? date : null}
+        </Typography>
+        <Box sx={{ flex: 1, minWidth: 120 }}>
           <Typography sx={{ fontWeight: 700 }}>Delete this observation?</Typography>
           <Typography variant="body2" color="text.secondary">
             {value} on {date}. You can undo for a few seconds.
@@ -75,7 +78,7 @@ function Row({ trait, obs, firstOfDay, confirming, onEdit, onAskDelete, onKeep, 
 // `version` changes whenever something was saved, edited or deleted, so the
 // list starts again from page 1. `hidden` suppresses the empty line while a
 // form is open.
-export default function ObservationHistory({ userId, projectId, plantId, trait, version, hidden, onEdit, onDelete, onGone }) {
+export default function ObservationHistory({ userId, projectId, plantId, trait, version, hidden, editingId = null, onEdit, onDelete, onGone }) {
   const [state, setState] = useState({ items: [], page: 0, totalCount: 0, status: "loading" });
   const [confirmId, setConfirmId] = useState(null);
   const [deleting, setDeleting] = useState(false);
@@ -127,15 +130,15 @@ export default function ObservationHistory({ userId, projectId, plantId, trait, 
   if (items.length === 0) {
     return hidden ? null : <Typography variant="body2" color="text.secondary">Nothing recorded for this plant yet.</Typography>;
   }
-  let prevDate = "";
+  // The row being edited sits in the form above, so it is left out here.
+  const shownItems = editingId === null ? items : items.filter((o) => o.id !== editingId);
   // Keep focus inside the card when the row it was on turns into the confirm, or goes away.
   const focusSoon = (find) => setTimeout(() => find()?.focus(), 0);
   return (
-    <Box ref={rootRef}>
+    <Box ref={rootRef} aria-busy={status === "refreshing" || status === "more"}>
       <Box component="ul" aria-label={`History of ${trait.name}, newest first`} sx={{ listStyle: "none", m: 0, p: 0 }}>
-        {items.map((obs) => {
-          const first = obs.observedOn !== prevDate;
-          prevDate = obs.observedOn;
+        {shownItems.map((obs, i) => {
+          const first = i === 0 || shownItems[i - 1].observedOn !== obs.observedOn;
           const confirming = confirmId === obs.id;
           return (
             <Box component="li" key={obs.id} sx={{ borderBottom: 1, borderColor: "divider", "&:last-child": { borderBottom: 0 } }}>

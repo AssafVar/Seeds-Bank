@@ -128,12 +128,10 @@ export default function PlantTraitsSection({
       return;
     }
     setDraft(trait.id, { busy: true, errors: {}, general: "", retry: false });
-    let message;
     try {
       if (d.editId !== null) {
         const previous = d.original;
         await updateObservation(userId, projectId, plant.plantId, d.editId, updateBody(trait, d));
-        message = `${trait.name} observation updated.`;
         showToast?.("Observation updated", "success", {
           label: "Undo",
           onClick: async () => {
@@ -150,7 +148,6 @@ export default function PlantTraitsSection({
       } else {
         const created = await createObservations(userId, projectId, plant.plantId, { items: [createItem(trait, d)] });
         const obs = Array.isArray(created) ? created[0] : null;
-        message = `${trait.name} saved for ${plant.tag}.`;
         showToast?.(`${trait.name} saved for ${plant.tag}`, "success", obs
           ? {
               label: "Undo",
@@ -177,7 +174,6 @@ export default function PlantTraitsSection({
       setDraft(trait.id, { busy: false, errors: failure.fields, general: failure.general, retry: failure.retry });
       return;
     }
-    announce?.(message);
     bump(trait.id);
     refresh();
     dropDraft(trait.id, andNext ? false : undefined);
@@ -195,7 +191,6 @@ export default function PlantTraitsSection({
     }
     bump(trait.id);
     refresh();
-    announce?.(`${trait.name} observation deleted.`);
     showToast?.("Observation deleted", "success", {
       label: "Undo",
       onClick: async () => {
@@ -300,6 +295,7 @@ export default function PlantTraitsSection({
                   trait={trait}
                   version={versions[trait.id] ?? 0}
                   hidden={Boolean(draft)}
+                  editingId={draft?.editId ?? null}
                   onEdit={(obs) => openEdit(trait, obs)}
                   onDelete={(obs) => remove(trait, obs)}
                   onGone={() => handleGone({ general: "This plant or trait no longer exists. The list has been refreshed." })}

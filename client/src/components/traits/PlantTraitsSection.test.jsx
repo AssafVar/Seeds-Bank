@@ -108,6 +108,7 @@ describe("PlantTraitsSection", () => {
 
   describe("number trait", () => {
     it("has a decimal keypad, the unit and a range hint, and sends a real JSON number dated today as typed", async () => {
+      api.getObservations.mockResolvedValue(page([observation({ id: 3, value: 80 })]));
       const { props } = setup();
       const form = await startNew("Fruit weight");
 
@@ -119,16 +120,22 @@ describe("PlantTraitsSection", () => {
       userEvent.type(input, "192,5");
       userEvent.click(within(form).getByRole("button", { name: "Save" }));
 
-      await waitFor(() => expect(api.createObservations).toHaveBeenCalledTimes(1));
+      // One wait for the whole outcome: the history reloads after a save, and
+      // its update must land while we are still waiting.
+      await waitFor(() => {
+        expect(api.createObservations).toHaveBeenCalledTimes(1);
+        expect(props.onRefresh).toHaveBeenCalled();
+        expect(screen.queryByRole("form")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Add observation" })).toHaveFocus();
+        expect(api.getObservations).toHaveBeenCalledTimes(2);
+        expect(screen.getByRole("list", { name: /History of Fruit weight/ }).closest("[aria-busy]")).toHaveAttribute("aria-busy", "false");
+      });
       expect(api.createObservations).toHaveBeenCalledWith("u1", "p1", "pl-1", {
         items: [{ traitId: 1, value: 192.5, observedOn: localToday(), source: "typed" }],
       });
       expect(typeof api.createObservations.mock.calls[0][3].items[0].value).toBe("number");
-      await waitFor(() => expect(props.onRefresh).toHaveBeenCalled());
-      expect(props.announce).toHaveBeenCalledWith("Fruit weight saved for RA-F3-001.");
+      expect(props.announce).not.toHaveBeenCalled();
       expect(props.showToast).toHaveBeenCalledWith("Fruit weight saved for RA-F3-001", "success", expect.objectContaining({ label: "Undo" }));
-      await waitFor(() => expect(screen.queryByRole("form")).not.toBeInTheDocument());
-      await waitFor(() => expect(screen.getByRole("button", { name: "Add observation" })).toHaveFocus());
     });
 
     it("refuses an empty value, a non-number and a value outside the range without calling the server", async () => {
@@ -317,7 +324,7 @@ describe("PlantTraitsSection", () => {
       userEvent.click(within(form).getByRole("button", { name: "Retry" }));
       await waitFor(() => expect(api.createObservations).toHaveBeenCalledTimes(2));
       await waitFor(() => expect(screen.queryByRole("form")).not.toBeInTheDocument());
-      expect(props.announce).toHaveBeenCalledWith("Fruit weight saved for RA-F3-001.");
+      expect(props.showToast).toHaveBeenCalledWith("Fruit weight saved for RA-F3-001", "success", expect.objectContaining({ label: "Undo" }));
     });
   });
 
@@ -443,7 +450,7 @@ describe("PlantTraitsSection", () => {
 
       await waitFor(() => expect(api.deleteObservation).toHaveBeenCalledWith("u1", "p1", "pl-1", 9));
       await waitFor(() => expect(props.onRefresh).toHaveBeenCalled());
-      expect(props.announce).toHaveBeenCalledWith("Fruit weight observation deleted.");
+      expect(props.announce).not.toHaveBeenCalled();
       const undo = props.showToast.mock.calls.at(-1)[2];
       expect(props.showToast).toHaveBeenLastCalledWith("Observation deleted", "success", expect.objectContaining({ label: "Undo" }));
       await act(async () => {
@@ -477,6 +484,36 @@ describe("PlantTraitsSection", () => {
         await props.showToast.mock.calls[0][2].onClick();
       });
       expect(api.deleteObservation).toHaveBeenCalledWith("u1", "p1", "pl-1", 100);
+      // no toast is showing after an Undo, so this one is announced
+      expect(props.announce).toHaveBeenCalledWith("Removed the Fruit weight value for RA-F3-001.");
+    });
+
+    it("hides the row being edited from the list under the form", async () => {
+      api.getObservations.mockResolvedValue(page([observation({ id: 1, value: 10 }), observation({ id: 2, value: 20 })]));
+      setup();
+      await openTrait("Fruit weight");
+      const list = await screen.findByRole("list", { name: /History of Fruit weight/ });
+      expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+
+      userEvent.click(within(list).getAllByRole("button", { name: /^Edit Fruit weight of/ })[0]);
+
+      await screen.findByRole("form", { name: "Edit Fruit weight observation" });
+      expect(within(screen.getByRole("list")).getAllByRole("listitem")).toHaveLength(1);
+      expect(within(screen.getByRole("list")).getByText("20 g")).toBeInTheDocument();
+    });
+
+    it("keeps the day label for the rows of a day while one of them asks to be deleted", async () => {
+      api.getObservations.mockResolvedValue(
+        page([observation({ id: 1, value: 10, observedOn: "2026-09-01" }), observation({ id: 2, value: 20, observedOn: "2026-09-01" })])
+      );
+      setup();
+      await openTrait("Fruit weight");
+      const list = await screen.findByRole("list", { name: /History of Fruit weight/ });
+
+      userEvent.click(within(list).getAllByRole("button", { name: /^Delete Fruit weight of/ })[0]);
+
+      const items = within(list).getAllByRole("listitem");
+      expect(within(items[0]).getByText("1 Sep")).toBeInTheDocument();
     });
   });
 
