@@ -339,7 +339,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
         {!isEmptyProject && (
           <TextField
             size="small"
-            label="Search tag or trait"
+            label="Search by tag"
             value={filters.q}
             onChange={(e) => p.setSearchText(e.target.value)}
             sx={{ width: { xs: "100%", md: 220, xl: 280 }, order: { md: 1 }, "& .MuiInputBase-root": { minHeight: 44 } }}

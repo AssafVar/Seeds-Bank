@@ -168,14 +168,6 @@ export const createPlants = async (userId, projectId, body) => {
   return response.data;
 };
 
-export const updatePlantTraits = async (userId, projectId, plantId, body) => {
-  const response = await api.put(
-    `${projectPath(userId, projectId)}/plants/${encodeURIComponent(plantId)}`,
-    body
-  );
-  return response.data;
-};
-
 export const updatePlantParents = async (userId, projectId, plantId, body) => {
   const response = await api.put(
     `${projectPath(userId, projectId)}/plants/${encodeURIComponent(plantId)}/parents`,

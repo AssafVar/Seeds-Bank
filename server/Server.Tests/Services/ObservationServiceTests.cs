@@ -597,7 +597,7 @@ public class ObservationServiceTests
 
         var cross = await w.S.CrossAsync(w.P, w.Plant, other, "Roma", count: 2);
         Assert.All(cross.Plants, c => Assert.Empty(c.Traits));
-        var self = await w.S.Plants.UpdateTraitsAsync(w.P, w.Plant.PlantId, new UpdatePlantRequest { Version = mine.Version, FruitColor = "red" });
+        var self = await w.S.Plants.GetPlantAsync(w.P, w.Plant.PlantId);
         Assert.Equal(new[] { w.Weight.Id }, self!.Traits.Select(t => t.TraitId));
 
         // Un-archiving brings it back.
@@ -619,19 +619,5 @@ public class ObservationServiceTests
 
         Assert.DoesNotContain(mine.Items.SelectMany(p => p.Traits), t => t.TraitId == theirTrait.Id);
         Assert.Single((await w.S.Plants.GetPlantAsync("p2", theirPlant.PlantId))!.Traits);
-    }
-
-    [Fact]
-    public async Task Legacy_plant_writes_still_use_only_the_old_columns()
-    {
-        var w = await NewWorldAsync();
-        var created = await w.S.Plants.CreateAsync(w.P, new CreatePlantsRequest { FruitColor = "red", SeedWeight = "3" });
-        var plant = created.Plants[0];
-        await w.S.Plants.UpdateTraitsAsync(w.P, plant.PlantId, new UpdatePlantRequest { Version = plant.Version, FruitWeight = "12" });
-
-        var row = await w.S.Db.ProjectItems.AsNoTracking().SingleAsync(i => i.PlantId == plant.PlantId);
-        Assert.Equal(("red", "12", "3"), (row.FruitColor, row.FruitWeight, row.SeedWeight));
-        Assert.Empty(await w.S.Db.PlantObservations.ToListAsync());
-        Assert.Equal(5, await w.S.Db.TraitDefinitions.CountAsync());
     }
 }

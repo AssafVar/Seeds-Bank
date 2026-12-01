@@ -5,7 +5,6 @@ export const SEASONS = ["Spring", "Summer", "Autumn", "Winter"];
 export const MAX_LINE_CHIPS = 12;
 export const TAG_PATTERN = /^[A-Za-z0-9._-]{1,24}$/;
 export const LINE_NAME_PATTERN = /^[\p{L}\p{N} -]{1,40}$/u;
-export const TRAIT_KEYS = ["fruitColor", "fruitWeight", "seedColor", "seedWeight"];
 
 export const currentSeasonAndYear = (now = new Date()) => {
   const month = now.getMonth(); // 0 = January
@@ -82,14 +81,6 @@ export const lineChips = (lines, counts, selectedLineId = null) => {
 };
 
 export const lineNameMap = (lines) => Object.fromEntries(lines.map((l) => [l.id, l.name]));
-
-export const traitSummary = (plant) =>
-  [
-    plant.fruitColor,
-    plant.fruitWeight ? `${plant.fruitWeight} g` : null,
-    plant.seedColor,
-    plant.seedWeight ? `${plant.seedWeight} mg` : null,
-  ].map((v) => v || "—");
 
 // The server answers {message, field, code}. The message is shown as text only.
 export const errorInfo = (err, fallback) => {

@@ -7,7 +7,7 @@ import * as api from "../services/serverCalls";
 jest.mock("../services/serverCalls", () => {
   const names = [
     "createLine", "createPlants", "createPopulation", "deleteLine", "deletePopulation", "deleteProjectPlant",
-    "getPlantCounts", "getPlants", "getProjectOverview", "renameLine", "setLineStable", "updatePlantParents", "updatePlantTraits",
+    "getPlantCounts", "getPlants", "getProjectOverview", "renameLine", "setLineStable", "updatePlantParents",
   ];
   return Object.fromEntries(names.map((n) => [n, jest.fn()]));
 });
@@ -211,32 +211,6 @@ describe("useProjectPedigree", () => {
     await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
     await act(() => result.current.updateParents(before, { version: 1 }));
     expect(result.current.undo).toBeNull();
-  });
-
-  it("on a 409 for traits reloads the population page and rethrows", async () => {
-    const err = { response: { status: 409, data: { message: "changed elsewhere" } } };
-    api.updatePlantTraits.mockRejectedValue(err);
-    const { result } = setup();
-    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
-    api.getPlants.mockClear();
-    await expect(act(() => result.current.updateTraits("p1", 10, { version: 1 }))).rejects.toBe(err);
-    await waitFor(() => expect(api.getPlants).toHaveBeenCalledWith("u1", "pr1", expect.objectContaining({ populationId: 10 })));
-  });
-
-  it("replaces the plant after a trait edit and refetches the overview", async () => {
-    const updated = plant({ fruitColor: "red", version: 2 });
-    api.updatePlantTraits.mockResolvedValue(updated);
-    const { result } = setup();
-    await waitFor(() => expect(result.current.overviewStatus).toBe("ready"));
-    act(() => result.current.togglePopulation(10));
-    await waitFor(() => expect(result.current.plantsByPopulation[10]?.status).toBe("ready"));
-    act(() => result.current.setDraft("p1", { fruitColor: "red" }));
-    expect(result.current.drafts.p1).toEqual({ fruitColor: "red" });
-    api.getProjectOverview.mockClear();
-    await act(() => result.current.updateTraits("p1", 10, { fruitColor: "red", version: 1 }));
-    expect(result.current.plantsByPopulation[10].items[0].fruitColor).toBe("red");
-    expect(result.current.drafts.p1).toBeUndefined();
-    expect(api.getProjectOverview).toHaveBeenCalledTimes(1);
   });
 
   it("delete reloads every expanded population", async () => {

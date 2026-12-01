@@ -59,9 +59,9 @@ public class CreatePathTests
         var a = await s.FounderAsync(p);
         var b = await s.FounderAsync(p);
         var roma = await s.Plants.CreateAsync(p, new CreatePlantsRequest
-            { MotherPlantId = a.PlantId, FatherPlantId = b.PlantId, NewLineName = "Roma A", Count = 3, FruitColor = "red", FruitWeight = "1g", SeedColor = "x", SeedWeight = "1g" });
+            { MotherPlantId = a.PlantId, FatherPlantId = b.PlantId, NewLineName = "Roma A", Count = 3 });
         await s.Plants.CreateAsync(p, new CreatePlantsRequest
-            { MotherPlantId = roma.Plants[0].PlantId, FatherPlantId = roma.Plants[1].PlantId, Count = 3, FruitColor = "red", FruitWeight = "1g", SeedColor = "x", SeedWeight = "1g" });
+            { MotherPlantId = roma.Plants[0].PlantId, FatherPlantId = roma.Plants[1].PlantId, Count = 3 });
         await s.Lines.RenameLineAsync(p, roma.Line.Id, new RenameLineRequest { NewName = "Roma Classic" });
         await s.Lines.CreateLineAsync(p, new CreateLineRequest { Name = "Empty" });
 

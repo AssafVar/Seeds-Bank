@@ -101,7 +101,7 @@ public sealed class TwoUsers
         System.Text.Json.JsonSerializer.Serialize(new
         {
             Plants = await S.Db.ProjectItems.AsNoTracking().Where(i => i.ProjectId == ProjectA).OrderBy(i => i.Tag)
-                .Select(i => new { i.PlantId, i.Tag, i.PopulationId, i.MotherPlantId, i.FatherPlantId, i.FruitColor, i.RowVersion }).ToListAsync(),
+                .Select(i => new { i.PlantId, i.Tag, i.PopulationId, i.MotherPlantId, i.FatherPlantId, i.RowVersion }).ToListAsync(),
             Lines = await S.Db.Lines.AsNoTracking().Where(l => l.ProjectId == ProjectA).OrderBy(l => l.Id)
                 .Select(l => new { l.Id, l.Name, l.Code, l.IsStable, l.SuccessorLineId, l.NextSeq }).ToListAsync(),
             Populations = await S.Db.Populations.AsNoTracking().Where(p => p.ProjectId == ProjectA).OrderBy(p => p.Id)

@@ -53,18 +53,17 @@ public class ForeignAndMissingIdsTests
         Assert.DoesNotContain("something answered", result.Foreign);
     }
 
-    // Get, update, update parents and delete of a plant id all end the same way.
+    // Get, update parents and delete of a plant id all end the same way.
     private static async Task PlantProbeAsync(TwoUsers t, string plantId)
     {
         var b = TwoUsers.ProjectB;
         var get = await t.S.Plants.GetPlantAsync(b, plantId);
-        var update = await t.S.Plants.UpdateTraitsAsync(b, plantId, new UpdatePlantRequest { Version = 1 });
         var parents = await t.S.Plants.UpdateParentsAsync(b, plantId, new UpdateParentsRequest { MotherPlantId = t.B1.PlantId, FatherPlantId = t.B2.PlantId, Version = 1 });
         var delete = await t.S.Plants.DeleteAsync(b, plantId, true);
-        if (get is not null || update is not null || parents is not null || delete.Status != SeedsBank.Server.Services.DeletePlantStatus.NotFound)
+        if (get is not null || parents is not null || delete.Status != SeedsBank.Server.Services.DeletePlantStatus.NotFound)
         {
             throw new PedigreeException(null, "found", "something answered");
         }
-        throw new PedigreeException("plantId", "not_found", "null for all four");
+        throw new PedigreeException("plantId", "not_found", "null for all three");
     }
 }

@@ -163,10 +163,6 @@ public class AppDbContext : DbContext
             e.Property(i => i.CreatedAt).HasDefaultValueSql("now() at time zone 'utc'");
             e.Property(i => i.Tag).HasColumnType("citext");
             e.ToTable(t => t.HasCheckConstraint("CK_project_items_tag_length", "char_length(tag) <= 40"));
-            e.Property(i => i.FruitColor).HasColumnType("citext");
-            e.Property(i => i.FruitWeight).HasColumnType("citext");
-            e.Property(i => i.SeedColor).HasColumnType("citext");
-            e.Property(i => i.SeedWeight).HasColumnType("citext");
         });
     }
 

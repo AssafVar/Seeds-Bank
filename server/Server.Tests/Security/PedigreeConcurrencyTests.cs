@@ -162,43 +162,51 @@ public class PedigreeConcurrencyTests
         Assert.Equal(first.Line.Id, (await s.Db.Lines.SingleAsync(l => l.Name == "Roma A")).Id);
     }
 
-    [Fact]
-    public async Task UpdateTraits_StaleVersion_409_NothingChanged()
+    // The plant's own version guards edits of its parents.
+    private static UpdateParentsRequest Move(PlantDto mother, PlantDto father, int version, string newLine) =>
+        new() { MotherPlantId = mother.PlantId, FatherPlantId = father.PlantId, NewLineName = newLine, Version = version };
+
+    private static async Task<(TestServices S, string P, PlantDto A, PlantDto B, PlantDto C, PlantDto D, PlantDto Plant)> FourParentsAsync(TestServices s)
     {
-        var s = TestServices.Create();
         var p = await s.ProjectAsync();
-        var plant = await s.FounderAsync(p, fruitColor: "red");
+        var a = await s.FounderAsync(p);
+        var b = await s.FounderAsync(p);
+        var c = await s.FounderAsync(p);
+        var d = await s.FounderAsync(p);
+        var plant = (await s.CrossAsync(p, a, b, "Line AB", count: 2)).Plants[0];
+        return (s, p, a, b, c, d, plant);
+    }
+
+    [Fact]
+    public async Task UpdateParents_StaleVersion_409_NothingChanged()
+    {
+        var (s, p, a, b, c, d, plant) = await FourParentsAsync(TestServices.Create());
 
         // A forged "version + 1" (the old undo trick) is stale too.
-        await TestServices.Rejects(() => s.Plants.UpdateTraitsAsync(p, plant.PlantId,
-            new UpdatePlantRequest { FruitColor = "forged", Version = plant.Version + 1 }), "version_conflict", 409);
-        await TestServices.Rejects(() => s.Plants.UpdateTraitsAsync(p, plant.PlantId,
-            new UpdatePlantRequest { FruitColor = "forged", Version = int.MaxValue }), "version_conflict", 409);
+        await TestServices.Rejects(() => s.Plants.UpdateParentsAsync(p, plant.PlantId, Move(c, d, plant.Version + 1, "Forged")), "version_conflict", 409);
+        await TestServices.Rejects(() => s.Plants.UpdateParentsAsync(p, plant.PlantId, Move(c, d, int.MaxValue, "Forged")), "version_conflict", 409);
 
-        var stored = await s.Db.ProjectItems.AsNoTracking().SingleAsync();
-        Assert.Equal("red", stored.FruitColor);
+        var stored = await s.Db.ProjectItems.AsNoTracking().SingleAsync(i => i.PlantId == plant.PlantId);
+        Assert.Equal(a.PlantId, stored.MotherPlantId);
         Assert.Equal(1, stored.RowVersion);
     }
 
     [Fact]
-    public async Task UpdateTraits_StaleVersionAtTheDatabase_409_NothingChanged()
+    public async Task UpdateParents_StaleVersionAtTheDatabase_409_NothingChanged()
     {
         // Two requests both read version 1; the second one to save loses.
         var options = SharedOptions();
         await using var other = new AppDbContext(options);
         await using var racing = new RowRacingContext(options);
-        var otherServices = ServicesOn(other);
+        var (otherServices, p, _, _, c, d, plant) = await FourParentsAsync(ServicesOn(other));
         var racingServices = ServicesOn(racing);
-        var p = await otherServices.ProjectAsync();
-        var plant = await otherServices.FounderAsync(p, fruitColor: "red");
 
-        racing.Before = async () => await otherServices.Plants.UpdateTraitsAsync(p, plant.PlantId, new UpdatePlantRequest { FruitColor = "winner", Version = 1 });
-        await TestServices.Rejects(() => racingServices.Plants.UpdateTraitsAsync(p, plant.PlantId,
-            new UpdatePlantRequest { FruitColor = "loser", Version = 1 }), "version_conflict", 409);
+        racing.Before = async () => await otherServices.Plants.UpdateParentsAsync(p, plant.PlantId, Move(c, d, 1, "Winner"));
+        await TestServices.Rejects(() => racingServices.Plants.UpdateParentsAsync(p, plant.PlantId, Move(d, c, 1, "Loser")), "version_conflict", 409);
 
         await using var check = new AppDbContext(options);
-        var stored = await check.ProjectItems.SingleAsync();
-        Assert.Equal("winner", stored.FruitColor);
+        var stored = await check.ProjectItems.SingleAsync(i => i.PlantId == plant.PlantId);
+        Assert.Equal(c.PlantId, stored.MotherPlantId);
         Assert.Equal(2, stored.RowVersion);
     }
 
@@ -207,7 +215,8 @@ public class PedigreeConcurrencyTests
     {
         var t = await TwoUsers.CreateAsync();
         var plant = t.AF1.Plants[0];
-        await t.S.Plants.UpdateTraitsAsync(TwoUsers.ProjectA, plant.PlantId, new UpdatePlantRequest { FruitColor = "x", Version = plant.Version });
+        await t.S.Plants.UpdateParentsAsync(TwoUsers.ProjectA, plant.PlantId,
+            new UpdateParentsRequest { MotherPlantId = t.AMother.PlantId, FatherPlantId = t.AFather.PlantId, NewLineName = "Bumped", Version = plant.Version });
 
         await TestServices.Rejects(() => t.S.Plants.UpdateParentsAsync(TwoUsers.ProjectA, plant.PlantId,
             new UpdateParentsRequest { MotherPlantId = t.AMother.PlantId, FatherPlantId = t.AFather.PlantId, LineId = t.AF1.Line.Id, Version = plant.Version }),
@@ -215,21 +224,18 @@ public class PedigreeConcurrencyTests
     }
 
     [Fact]
-    public async Task UpdateTraits_VersionOfOtherPlantIrrelevant()
+    public async Task UpdateParents_VersionOfOtherPlantIrrelevant()
     {
-        var s = TestServices.Create();
-        var p = await s.ProjectAsync();
-        var one = await s.FounderAsync(p);
-        var two = await s.FounderAsync(p);
-        await s.Plants.UpdateTraitsAsync(p, one.PlantId, new UpdatePlantRequest { FruitColor = "a", Version = 1 });
-        await s.Plants.UpdateTraitsAsync(p, one.PlantId, new UpdatePlantRequest { FruitColor = "b", Version = 2 });
+        var (s, p, a, b, c, d, one) = await FourParentsAsync(TestServices.Create());
+        var two = (await s.Db.ProjectItems.AsNoTracking().Where(i => i.MotherPlantId == a.PlantId && i.PlantId != one.PlantId).ToListAsync()).Single();
+        await s.Plants.UpdateParentsAsync(p, one.PlantId, Move(c, d, 1, "First move"));
+        await s.Plants.UpdateParentsAsync(p, one.PlantId, Move(a, b, 2, "Second move"));
 
         // `one` is at version 3, `two` still at 1: versions belong to their rows.
-        await TestServices.Rejects(() => s.Plants.UpdateTraitsAsync(p, two.PlantId,
-            new UpdatePlantRequest { FruitColor = "c", Version = 3 }), "version_conflict", 409);
-        var ok = await s.Plants.UpdateTraitsAsync(p, two.PlantId, new UpdatePlantRequest { FruitColor = "c", Version = 1 });
+        await TestServices.Rejects(() => s.Plants.UpdateParentsAsync(p, two.PlantId, Move(c, d, 3, "Third move")), "version_conflict", 409);
+        var ok = await s.Plants.UpdateParentsAsync(p, two.PlantId, Move(c, d, 1, "Third move"));
 
-        Assert.Equal(2, ok!.Version);
+        Assert.Equal(2, ok!.Plant.Version);
         Assert.Equal(3, (await s.Plants.GetPlantAsync(p, one.PlantId))!.Version);
     }
 

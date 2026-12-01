@@ -75,8 +75,6 @@ describe("breeding serverCalls", () => {
   it("writes use the right verb, route and body", async () => {
     await calls.createPlants("u", "p", { count: 1 });
     expect(mockApi.post).toHaveBeenLastCalledWith("/projects/u/p/plants", { count: 1 });
-    await calls.updatePlantTraits("u", "p", "x y", { version: 1 });
-    expect(mockApi.put).toHaveBeenLastCalledWith("/projects/u/p/plants/x%20y", { version: 1 });
     await calls.updatePlantParents("u", "p", "x", { version: 1 });
     expect(mockApi.put).toHaveBeenLastCalledWith("/projects/u/p/plants/x/parents", { version: 1 });
     await calls.createLine("u", "p", { name: "A" });

@@ -568,14 +568,6 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("father_removed_tag");
 
-                    b.Property<string>("FruitColor")
-                        .HasColumnType("citext")
-                        .HasColumnName("fruit_color");
-
-                    b.Property<string>("FruitWeight")
-                        .HasColumnType("citext")
-                        .HasColumnName("fruit_weight");
-
                     b.Property<string>("MotherPlantId")
                         .HasMaxLength(255)
                         .HasColumnType("character varying(255)")
@@ -602,14 +594,6 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnType("integer")
                         .HasDefaultValue(1)
                         .HasColumnName("row_version");
-
-                    b.Property<string>("SeedColor")
-                        .HasColumnType("citext")
-                        .HasColumnName("seed_color");
-
-                    b.Property<string>("SeedWeight")
-                        .HasColumnType("citext")
-                        .HasColumnName("seed_weight");
 
                     b.Property<string>("Tag")
                         .IsRequired()

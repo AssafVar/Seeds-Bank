@@ -9,7 +9,6 @@ public static class InputRules
 {
     public const int MaxLineNameLength = 40;
     public const int MaxOriginNoteLength = 200;
-    public const int MaxTraitLength = 200;
     public const int MaxSearchLength = 100;
     public const int MaxPageSize = 100;
     public const int DefaultPageSize = 25;
@@ -55,20 +54,6 @@ public static class InputRules
         {
             throw new PedigreeException("originNote", PedigreeCodes.InvalidInput,
                 "The origin note is plain text of up to 200 characters.");
-        }
-        return trimmed;
-    }
-
-    // Trait text: trimmed, empty becomes null (the legacy "---" is not special
-    // for new writes), no control characters, at most 200 characters.
-    public static string? NormalizeTrait(string field, string? value)
-    {
-        var trimmed = value?.Trim();
-        if (string.IsNullOrEmpty(trimmed)) return null;
-        if (trimmed.Length > MaxTraitLength || HasInvisibleOrControl(trimmed))
-        {
-            throw new PedigreeException(field, PedigreeCodes.InvalidInput,
-                "This value can be up to 200 characters of plain text.");
         }
         return trimmed;
     }

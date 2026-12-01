@@ -34,38 +34,6 @@ public class CreatePlantsRequest
 
     [Range(1, 500)]
     public int Count { get; set; } = 1;
-
-    [StringLength(400)]
-    public string? FruitColor { get; set; }
-
-    [StringLength(400)]
-    public string? FruitWeight { get; set; }
-
-    [StringLength(400)]
-    public string? SeedColor { get; set; }
-
-    [StringLength(400)]
-    public string? SeedWeight { get; set; }
-}
-
-// Traits only. A null field is left as it is; an empty or blank string clears
-// the trait. Tag, line, generation and parents are not bindable.
-public class UpdatePlantRequest
-{
-    [StringLength(400)]
-    public string? FruitColor { get; set; }
-
-    [StringLength(400)]
-    public string? FruitWeight { get; set; }
-
-    [StringLength(400)]
-    public string? SeedColor { get; set; }
-
-    [StringLength(400)]
-    public string? SeedWeight { get; set; }
-
-    [Range(1, int.MaxValue)]
-    public int Version { get; set; }
 }
 
 public class UpdateParentsRequest

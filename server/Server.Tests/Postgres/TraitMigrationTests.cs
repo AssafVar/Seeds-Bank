@@ -2,16 +2,20 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using SeedsBank.Server.Data;
+using SeedsBank.Server.Models;
 using SeedsBank.Server.Tests.Services;
 
 namespace SeedsBank.Server.Tests.Postgres;
 
 // The data half of the AddTraitsAndObservations migration: the four legacy
-// plant columns become trait definitions and observations. Needs Postgres.
+// plant columns become trait definitions and observations. The tests stop at
+// that migration on purpose (the legacy columns are dropped by the next one),
+// and one test walks the whole chain through the drop. Needs Postgres.
 public class TraitMigrationTests
 {
     private const string Before = "20261130200745_AddUserSecurityStamp";
     private const string Migration = "20261201152958_AddTraitsAndObservations";
+    private const string Drop = "20261201173934_DropLegacyTraitColumns";
 
     private sealed record Seed(string Plant, string? FruitColor, string? FruitWeight, string? SeedColor, string? SeedWeight, DateTime CreatedAt);
 
@@ -19,11 +23,16 @@ public class TraitMigrationTests
         await db.Database.ExecuteSqlAsync($@"INSERT INTO project_items (plant_id, project_id, tag, population_id, fruit_color, fruit_weight, seed_color, seed_weight, created_at)
             VALUES ({s.Plant}, {project}, {s.Plant}, {population}, {s.FruitColor}, {s.FruitWeight}, {s.SeedColor}, {s.SeedWeight}, {s.CreatedAt.ToString("yyyy-MM-dd HH:mm:ss")}::timestamp)");
 
+    // The pre-migration schema has no trait tables, so the plant service (which
+    // reads them for the line's stability) cannot run here: rows go in directly.
     private static async Task<int> PopulationOfAsync(AppDbContext db, TestServices s, string project)
     {
         await s.ProjectAsync("u1", project);
-        var plant = await s.FounderAsync(project, tag: "base-" + project);
-        return (await db.ProjectItems.AsNoTracking().SingleAsync(i => i.PlantId == plant.PlantId)).PopulationId;
+        var founders = await db.Lines.SingleAsync(l => l.ProjectId == project && l.IsFounders);
+        var population = new Population { ProjectId = project, LineId = founders.Id, Kind = 'P', Generation = 0 };
+        db.ProjectItems.Add(new ProjectItem { PlantId = "base-" + project, ProjectId = project, Tag = "base-" + project, Population = population });
+        await db.SaveChangesAsync();
+        return population.Id;
     }
 
     private static readonly DateTime Day1 = new(2026, 3, 1, 10, 0, 0);
@@ -83,7 +92,7 @@ public class TraitMigrationTests
         await migrator.MigrateAsync(Before);
         var legacyBefore = await SeedAsync(db);
 
-        await migrator.MigrateAsync();
+        await migrator.MigrateAsync(Migration);
         await AssertMigratedAsync(db, legacyBefore);
 
         // Down then up again lands in the same place; the legacy columns are never touched.
@@ -157,6 +166,49 @@ public class TraitMigrationTests
         var eTraitId = traits.Single(t => t.ProjectId == "E").Id;
         Assert.Equal(2, await db.TraitOptions.CountAsync(o => o.TraitId == eTraitId));
         Assert.Equal(1L, (await Query<long>(db, "SELECT count(*) AS \"Value\" FROM information_schema.tables WHERE table_name = 'users'")).Single());   // the hostile string did not run
+    }
+
+    private static async Task<bool> HasLegacyColumnsAsync(AppDbContext db) =>
+        (await Query<long>(db, "SELECT count(*) AS \"Value\" FROM information_schema.columns WHERE table_name = 'project_items' AND column_name IN ('fruit_color','fruit_weight','seed_color','seed_weight')")).Single() == 4;
+
+    private static async Task<string> ObservationSnapshotAsync(AppDbContext db) =>
+        string.Join("\n", await Query<string>(db,
+            "SELECT concat_ws('|', o.id, o.project_id, o.plant_id, t.name, t.type, coalesce(o.numeric_value::text,'-'), coalesce(o.text_value,'-'), coalesce(opt.label,'-'), o.observed_on::text) AS \"Value\" " +
+            "FROM plant_observations o JOIN trait_definitions t ON t.id = o.trait_id LEFT JOIN trait_options opt ON opt.id = o.option_id ORDER BY o.id"));
+
+    [PostgresFact]
+    public async Task The_full_chain_through_DropLegacyTraitColumns_keeps_the_migrated_observations()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(Before);
+        var legacyBefore = await SeedAsync(db);
+        await migrator.MigrateAsync(Migration);
+        await AssertMigratedAsync(db, legacyBefore);
+        var observations = await ObservationSnapshotAsync(db);
+        var plants = await Query<string>(db, "SELECT concat_ws('|', plant_id, project_id, tag, population_id::text) AS \"Value\" FROM project_items ORDER BY plant_id");
+        Assert.NotEmpty(observations);
+        Assert.True(await HasLegacyColumnsAsync(db));
+
+        await migrator.MigrateAsync();
+
+        Assert.Contains(Drop, await db.Database.GetAppliedMigrationsAsync());
+        Assert.Empty(await db.Database.GetPendingMigrationsAsync());
+        Assert.Equal(0L, (await Query<long>(db, "SELECT count(*) AS \"Value\" FROM information_schema.columns WHERE table_name = 'project_items' AND column_name IN ('fruit_color','fruit_weight','seed_color','seed_weight')")).Single());
+        Assert.Equal(observations, await ObservationSnapshotAsync(db));
+        Assert.Equal(plants, await Query<string>(db, "SELECT concat_ws('|', plant_id, project_id, tag, population_id::text) AS \"Value\" FROM project_items ORDER BY plant_id"));
+        Assert.False(db.Database.HasPendingModelChanges());
+
+        // Down re-adds the four columns, nullable and empty; the data stays in observations.
+        await migrator.MigrateAsync(Migration);
+        Assert.True(await HasLegacyColumnsAsync(db));
+        Assert.Equal(0L, (await Query<long>(db, "SELECT count(*) AS \"Value\" FROM project_items WHERE fruit_color IS NOT NULL OR fruit_weight IS NOT NULL OR seed_color IS NOT NULL OR seed_weight IS NOT NULL")).Single());
+        Assert.Equal(4L, (await Query<long>(db, "SELECT count(*) AS \"Value\" FROM information_schema.columns WHERE table_name = 'project_items' AND column_name IN ('fruit_color','fruit_weight','seed_color','seed_weight') AND is_nullable = 'YES'")).Single());
+        Assert.Equal(observations, await ObservationSnapshotAsync(db));
+
+        await migrator.MigrateAsync();
+        Assert.Equal(observations, await ObservationSnapshotAsync(db));
     }
 
     private sealed class FieldCount

@@ -10,7 +10,7 @@ jest.mock("../../services/serverCalls.js", () =>
   require("../../test-utils/serverCallsMock").mockServerCalls([
     "createLine", "createPlants", "createPopulation", "deleteLine", "deletePopulation", "deleteProjectPlant",
     "getFields", "getPlant", "getPlantCounts", "getPlants", "getProjectOverview", "getProjectTraits", "previewPlacement",
-    "renameLine", "setLineStable", "updatePlantParents", "updatePlantTraits",
+    "renameLine", "setLineStable", "updatePlantParents",
     "getObservations", "createObservations", "updateObservation", "deleteObservation",
   ])
 );
@@ -290,7 +290,7 @@ describe("ProjectItem", () => {
     expect(screen.getByRole("button", { name: "Create first line" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add founder plants" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cross plants" })).toBeDisabled();
-    expect(screen.queryByLabelText("Search tag or trait")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Search by tag")).not.toBeInTheDocument();
     expect(screen.getByText("No plants yet")).toBeInTheDocument();
   });
 

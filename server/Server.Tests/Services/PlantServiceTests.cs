@@ -16,7 +16,7 @@ public class PlantServiceTests
         var s = TestServices.Create();
         var p = await s.ProjectAsync();
 
-        var plant = await s.FounderAsync(p, fruitColor: "red");
+        var plant = await s.FounderAsync(p);
 
         Assert.Equal("P-001", plant.Tag);
         Assert.Equal("P", plant.Label);
@@ -26,7 +26,6 @@ public class PlantServiceTests
         Assert.Equal(0, plant.ChildCount);
         Assert.Null(plant.Mother);
         Assert.Null(plant.Father);
-        Assert.Equal("red", plant.FruitColor);
         Assert.Equal(p, plant.ProjectId);
         Assert.Equal(32, plant.PlantId.Length);
         var founders = await s.Db.Lines.SingleAsync(l => l.IsFounders);
@@ -222,18 +221,23 @@ public class PlantServiceTests
     }
 
     [Fact]
-    public async Task CreatePlant_with_two_populations_keeps_traits_trimmed_and_blank_as_null()
+    public async Task CreatePlant_ignores_the_dropped_legacy_trait_fields_an_old_client_still_sends()
     {
         var s = TestServices.Create();
         var p = await s.ProjectAsync();
+        var json = """{"count":2,"fruitColor":"red","fruitWeight":"10g","seedColor":"black","seedWeight":"1g"}""";
 
-        var result = await s.Plants.CreateAsync(p, new CreatePlantsRequest { FruitColor = "  red ", FruitWeight = "   ", SeedColor = "", SeedWeight = null });
+        // Deserialised the way ASP.NET Core binds the body: unknown members are skipped, not rejected.
+        var request = System.Text.Json.JsonSerializer.Deserialize<CreatePlantsRequest>(json,
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)
+            { NumberHandling = System.Text.Json.Serialization.JsonNumberHandling.AllowReadingFromString })!;
+        var result = await s.Plants.CreateAsync(p, request);
 
-        var plant = result.Plants[0];
-        Assert.Equal("red", plant.FruitColor);
-        Assert.Null(plant.FruitWeight);
-        Assert.Null(plant.SeedColor);
-        Assert.Null(plant.SeedWeight);
+        Assert.Equal(2, result.Plants.Count);
+        Assert.Empty(await s.Db.PlantObservations.ToListAsync());
+        var body = System.Text.Json.JsonSerializer.Serialize(result.Plants[0], new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+        Assert.DoesNotContain("fruitColor", body);
+        Assert.DoesNotContain("seedWeight", body);
     }
 
     [Fact]
@@ -311,80 +315,6 @@ public class PlantServiceTests
         Assert.StartsWith(renamed.NewLine.Code + "-F2-", toNew.Plants[0].Tag);
         Assert.Equal(first.Line.Id, toOld.Plants[0].LineId);
         Assert.Equal("F2", toOld.Plants[0].Label);
-    }
-
-    // ---- traits ----
-
-    [Fact]
-    public async Task UpdateTraits_overwrites_traits_and_bumps_version()
-    {
-        var s = TestServices.Create();
-        var p = await s.ProjectAsync();
-        var plant = await s.FounderAsync(p, fruitColor: "red");
-
-        var updated = await s.Plants.UpdateTraitsAsync(p, plant.PlantId, new UpdatePlantRequest { FruitColor = "green", SeedWeight = " 2g ", Version = 1 });
-
-        Assert.Equal("green", updated!.FruitColor);
-        Assert.Equal("2g", updated.SeedWeight);
-        Assert.Equal(2, updated.Version);
-        Assert.Equal(plant.Tag, updated.Tag);
-    }
-
-    [Fact]
-    public async Task UpdateTraits_null_leaves_a_trait_and_blank_clears_it()
-    {
-        var s = TestServices.Create();
-        var p = await s.ProjectAsync();
-        var plant = (await s.Plants.CreateAsync(p, new CreatePlantsRequest { FruitColor = "red", SeedColor = "black" })).Plants[0];
-
-        var updated = await s.Plants.UpdateTraitsAsync(p, plant.PlantId, new UpdatePlantRequest { SeedColor = "  ", Version = 1 });
-
-        Assert.Equal("red", updated!.FruitColor);
-        Assert.Null(updated.SeedColor);
-    }
-
-    [Fact]
-    public async Task UpdateTraits_stale_version_409_nothing_changed()
-    {
-        var s = TestServices.Create();
-        var p = await s.ProjectAsync();
-        var plant = await s.FounderAsync(p, fruitColor: "red");
-        await s.Plants.UpdateTraitsAsync(p, plant.PlantId, new UpdatePlantRequest { FruitColor = "green", Version = 1 });
-
-        var ex = await TestServices.Rejects(
-            () => s.Plants.UpdateTraitsAsync(p, plant.PlantId, new UpdatePlantRequest { FruitColor = "blue", Version = 1 }),
-            "version_conflict", 409);
-
-        Assert.Equal("This plant was changed elsewhere. Reload to see the latest.", ex.Message);
-        var stored = await s.Db.ProjectItems.AsNoTracking().SingleAsync();
-        Assert.Equal("green", stored.FruitColor);
-        Assert.Equal(2, stored.RowVersion);
-    }
-
-    [Fact]
-    public async Task UpdateTraits_missing_plant_returns_null()
-    {
-        var s = TestServices.Create();
-        var p = await s.ProjectAsync();
-
-        Assert.Null(await s.Plants.UpdateTraitsAsync(p, "missing", new UpdatePlantRequest { Version = 1 }));
-    }
-
-    [Fact]
-    public async Task UpdateTraits_too_long_or_control_characters_are_400_invalid_input_with_the_field()
-    {
-        var s = TestServices.Create();
-        var p = await s.ProjectAsync();
-        var plant = await s.FounderAsync(p);
-
-        var tooLong = await TestServices.Rejects(
-            () => s.Plants.UpdateTraitsAsync(p, plant.PlantId, new UpdatePlantRequest { FruitColor = new string('x', 201), Version = 1 }),
-            "invalid_input", 400);
-        Assert.Equal("fruitColor", tooLong.Field);
-        await TestServices.Rejects(
-            () => s.Plants.UpdateTraitsAsync(p, plant.PlantId, new UpdatePlantRequest { SeedColor = "a\u0000b", Version = 1 }),
-            "invalid_input", 400);
-        Assert.Equal(1, (await s.Db.ProjectItems.AsNoTracking().SingleAsync()).RowVersion);
     }
 
     // ---- edit parents ----
@@ -701,22 +631,19 @@ public class PlantServiceTests
     }
 
     [Fact]
-    public async Task GetPlants_q_matches_tag_and_the_four_traits_ignoring_case()
+    public async Task GetPlants_q_matches_the_tag_ignoring_case()
     {
         var s = TestServices.Create();
         var p = await s.ProjectAsync();
-        await s.Plants.CreateAsync(p, new CreatePlantsRequest { Tag = "ALPHA", SeedWeight = "Heavy" });
-        await s.Plants.CreateAsync(p, new CreatePlantsRequest { Tag = "BETA", FruitColor = "Dark RED" });
-        await s.Plants.CreateAsync(p, new CreatePlantsRequest { Tag = "GAMMA", SeedColor = "red-ish" });
-        await s.Plants.CreateAsync(p, new CreatePlantsRequest { Tag = "DELTA", FruitWeight = "10g" });
+        foreach (var tag in new[] { "ALPHA", "BETA", "GAMMA", "DELTA-RED" })
+            await s.Plants.CreateAsync(p, new CreatePlantsRequest { Tag = tag });
 
         async Task<string[]> Find(string q) =>
             (await s.Plants.GetPlantsAsync(p, new PlantListQuery { Q = q })).Items.Select(i => i.Tag).ToArray();
 
-        Assert.Equal(new[] { "BETA", "GAMMA" }, await Find("red"));
+        Assert.Equal(new[] { "DELTA-RED" }, await Find("red"));
         Assert.Equal(new[] { "ALPHA" }, await Find("alp"));
-        Assert.Equal(new[] { "ALPHA" }, await Find("heavy"));
-        Assert.Equal(new[] { "DELTA" }, await Find("10g"));
+        Assert.Equal(new[] { "BETA", "GAMMA", "ALPHA", "DELTA-RED" }.OrderBy(x => x), (await Find("a")).OrderBy(x => x));
     }
 
     [Fact]
@@ -724,19 +651,15 @@ public class PlantServiceTests
     {
         var s = TestServices.Create();
         var p = await s.ProjectAsync();
-        await s.Plants.CreateAsync(p, new CreatePlantsRequest { Tag = "T1", FruitColor = "50% red" });
-        await s.Plants.CreateAsync(p, new CreatePlantsRequest { Tag = "T2", FruitColor = "500 red" });
-        await s.Plants.CreateAsync(p, new CreatePlantsRequest { Tag = "T3", FruitColor = "a_b" });
-        await s.Plants.CreateAsync(p, new CreatePlantsRequest { Tag = "T4", FruitColor = "axb" });
+        foreach (var tag in new[] { "T1", "T2", "A_B", "AXB" })
+            await s.Plants.CreateAsync(p, new CreatePlantsRequest { Tag = tag });
 
         async Task<string[]> Find(string q) =>
             (await s.Plants.GetPlantsAsync(p, new PlantListQuery { Q = q })).Items.Select(i => i.Tag).ToArray();
 
-        Assert.Equal(new[] { "T1" }, await Find("50%"));
-        Assert.Equal(new[] { "T3" }, await Find("a_b"));
-        // A literal backslash is escaped too (InputRulesTests covers the pattern);
-        // the in-memory provider cannot match it, so it is only checked on Postgres.
-        Assert.Equal(new[] { "T1" }, await Find("%")); // only the one value that contains a percent sign
+        Assert.Equal(new[] { "A_B" }, await Find("a_b"));
+        // A tag cannot contain a percent sign, so it matches nothing (not everything).
+        Assert.Empty(await Find("%"));
     }
 
     [Fact]

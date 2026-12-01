@@ -124,22 +124,6 @@ public class PedigreeControllersTests
     }
 
     [Fact]
-    public async Task UpdateTraits_returns_200_404_and_409()
-    {
-        var (c, s) = Plants();
-        s.Setup(x => x.UpdateTraitsAsync("p1", "a", It.IsAny<UpdatePlantRequest>())).ReturnsAsync(new PlantDto { PlantId = "a" });
-        s.Setup(x => x.UpdateTraitsAsync("p1", "gone", It.IsAny<UpdatePlantRequest>())).ReturnsAsync((PlantDto?)null);
-        s.Setup(x => x.UpdateTraitsAsync("p1", "stale", It.IsAny<UpdatePlantRequest>()))
-            .ThrowsAsync(PedigreeException.Conflict(null, PedigreeCodes.VersionConflict, "This plant was changed elsewhere. Reload to see the latest."));
-
-        Assert.IsType<OkObjectResult>(await c.UpdateTraits("u1", "p1", "a", new UpdatePlantRequest()));
-        Assert.IsType<NotFoundResult>(await c.UpdateTraits("u1", "p1", "gone", new UpdatePlantRequest()));
-        var conflict = Assert.IsType<ObjectResult>(await c.UpdateTraits("u1", "p1", "stale", new UpdatePlantRequest()));
-        Assert.Equal(409, conflict.StatusCode);
-        Assert.Equal("This plant was changed elsewhere. Reload to see the latest.", Prop(conflict.Value, "message"));
-    }
-
-    [Fact]
     public async Task UpdateParents_returns_200_with_the_previous_values_or_404()
     {
         var (c, s) = Plants();

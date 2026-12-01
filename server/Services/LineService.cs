@@ -65,16 +65,10 @@ public class LineService : ILineService
             .Select(g => new { PopulationId = g.Key, Count = g.Count() })
             .ToDictionaryAsync(g => g.PopulationId, g => g.Count);
 
-        var traitQuery = _db.ProjectItems.AsNoTracking().Where(i => i.ProjectId == projectId && !i.Population.Line.IsFounders);
-        if (neededLines is not null) traitQuery = traitQuery.Where(i => populationIds.Contains(i.PopulationId));
-        var traitRows = await traitQuery
-            .Select(i => new { i.PopulationId, i.FruitColor, i.FruitWeight, i.SeedColor, i.SeedWeight })
-            .ToListAsync();
-        var traitsByPopulation = traitRows
-            .GroupBy(r => r.PopulationId)
-            .ToDictionary(
-                g => g.Key,
-                g => (IReadOnlyList<PlantTraits>)g.Select(r => PlantTraits.FromText(r.FruitColor, r.FruitWeight, r.SeedColor, r.SeedWeight)).ToList());
+        // Latest typed value per plant and trait, for the plants of the needed
+        // populations (founders excluded): one query, not one per plant.
+        var traitsByPopulation = (await LatestValues.LoadForStabilityAsync(_db, projectId, neededLines is null ? null : populationIds))
+            .ToDictionary(kv => kv.Key, kv => (IReadOnlyList<PlantTraits>)kv.Value);
 
         var originsByLine = origins.ToLookup(o => o.LineId);
         var populationsByLine = populations.ToLookup(p => p.LineId);

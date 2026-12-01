@@ -59,8 +59,7 @@ export default function ParentPicker({
 
   const shown = options.filter((o) => o.plantId !== excludePlantId);
   const describe = (plant) => {
-    const traits = [plant.fruitColor, plant.fruitWeight ? `${plant.fruitWeight} g` : null].filter(Boolean).join(", ");
-    return `${lineNames[plant.lineId] ?? ""} ${plant.label ?? ""}${traits ? ` · ${traits}` : ""}`.trim();
+    return `${lineNames[plant.lineId] ?? ""} ${plant.label ?? ""}`.trim();
   };
 
   return (

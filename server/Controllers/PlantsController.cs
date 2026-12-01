@@ -56,18 +56,6 @@ public class PlantsController : OwnedResourceControllerBase
             StatusCode(StatusCodes.Status201Created, await _plantService.CreateAsync(projectId, request)));
     }
 
-    [HttpPut("{plantId}")]
-    [RequestSizeLimit(65536)]
-    public async Task<IActionResult> UpdateTraits(string userId, string projectId, string plantId, UpdatePlantRequest request)
-    {
-        if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
-        return await GuardedAsync(async () =>
-        {
-            var plant = await _plantService.UpdateTraitsAsync(projectId, plantId, request);
-            return plant is null ? NotFound() : Ok(plant);
-        });
-    }
-
     [HttpPut("{plantId}/parents")]
     [RequestSizeLimit(65536)]
     public async Task<IActionResult> UpdateParents(string userId, string projectId, string plantId, UpdateParentsRequest request)

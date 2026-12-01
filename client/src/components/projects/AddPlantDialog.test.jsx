@@ -196,7 +196,7 @@ describe("AddPlantDialog", () => {
 
   it("asks 'Discard this plant?' when there is input, and Keep editing stays", async () => {
     const { onClose } = setup();
-    userEvent.type(screen.getByLabelText("Seed color"), "Tan");
+    userEvent.type(screen.getByLabelText(/^Tag/), "X");
 
     userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     const confirm = await screen.findByRole("dialog", { name: "Discard this plant?" });
@@ -210,11 +210,10 @@ describe("AddPlantDialog", () => {
     expect(onClose).toHaveBeenCalled();
   });
 
-  it("Save and add another keeps season, place and line and clears the tag and traits", async () => {
+  it("Save and add another keeps season, place and line and clears the tag", async () => {
     const { onCreate, onClose } = setup({ mode: "founder" });
     api.previewPlacement.mockResolvedValue({ ...basePreview, allowedLineChoices: [], line: { id: 99, name: "Founders" }, label: "P", suggestedTag: "FD-P-001" });
     await waitFor(() => expect(screen.getByLabelText(/^Tag/)).toHaveValue("FD-P-001"));
-    userEvent.type(screen.getByLabelText("Fruit color"), "Red");
     userEvent.click(screen.getByLabelText("Season"));
     userEvent.click(await screen.findByRole("option", { name: "Autumn" }));
 
@@ -222,9 +221,8 @@ describe("AddPlantDialog", () => {
     userEvent.click(screen.getByRole("button", { name: "Save and add another" }));
 
     expect(await screen.findByText("Added FD-P-001.")).toBeInTheDocument();
-    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ tag: "FD-P-001", fruitColor: "Red", season: "Autumn" }));
+    expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ tag: "FD-P-001", season: "Autumn" }));
     await waitFor(() => expect(screen.getByLabelText(/^Tag/)).toHaveValue("FD-P-002"));
-    expect(screen.getByLabelText("Fruit color")).toHaveValue("");
     expect(screen.getByLabelText("Season")).toHaveTextContent("Autumn");
     expect(onClose).not.toHaveBeenCalled();
   });
