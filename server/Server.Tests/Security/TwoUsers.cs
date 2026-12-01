@@ -28,6 +28,16 @@ public sealed class TwoUsers
     public int AEmptyLineId { get; private set; }
     public int APlaceholderId { get; private set; }
 
+    // A's traits: a number trait and a category trait with observations on AMother.
+    public TraitDto ATrait { get; private set; } = null!;
+    public TraitDto AColour { get; private set; } = null!;
+    public long AObservationId { get; private set; }
+    public long AColourObservationId { get; private set; }
+
+    // B's trait and an observation on B1.
+    public TraitDto BTrait { get; private set; } = null!;
+    public long BObservationId { get; private set; }
+
     public PlantDto B1 { get; private set; } = null!;
     public PlantDto B2 { get; private set; } = null!;
     public int BFieldId { get; private set; }
@@ -56,6 +66,25 @@ public sealed class TwoUsers
         t.B1 = await s.FounderAsync(ProjectB);
         t.B2 = await s.FounderAsync(ProjectB);
         t.B2Founder = await s.FounderAsync(ProjectB2);
+
+        t.ATrait = await s.Traits.CreateAsync(ProjectA, new CreateTraitRequest { Name = "A weight", Type = "number", Unit = "g" });
+        t.AColour = await s.Traits.CreateAsync(ProjectA, new CreateTraitRequest { Name = "A colour", Type = "category", Options = new() { "Red", "Green" } });
+        var aObs = await s.Observations.CreateAsync(ProjectA, t.AMother.PlantId, new CreateObservationsRequest
+        {
+            Items = new()
+            {
+                new ObservationInput { TraitId = t.ATrait.Id, Value = System.Text.Json.JsonDocument.Parse("12.5").RootElement.Clone() },
+                new ObservationInput { TraitId = t.AColour.Id, OptionId = t.AColour.Options[0].Id },
+            },
+        });
+        (t.AObservationId, t.AColourObservationId) = (aObs![0].Id, aObs[1].Id);
+
+        t.BTrait = await s.Traits.CreateAsync(ProjectB, new CreateTraitRequest { Name = "B weight", Type = "number" });
+        var bObs = await s.Observations.CreateAsync(ProjectB, t.B1.PlantId, new CreateObservationsRequest
+        {
+            Items = new() { new ObservationInput { TraitId = t.BTrait.Id, Value = System.Text.Json.JsonDocument.Parse("3").RootElement.Clone() } },
+        });
+        t.BObservationId = bObs![0].Id;
         return t;
     }
 
@@ -77,6 +106,12 @@ public sealed class TwoUsers
                 .Select(l => new { l.Id, l.Name, l.Code, l.IsStable, l.SuccessorLineId, l.NextSeq }).ToListAsync(),
             Populations = await S.Db.Populations.AsNoTracking().Where(p => p.ProjectId == ProjectA).OrderBy(p => p.Id)
                 .Select(p => new { p.Id, p.LineId, p.Kind, p.Generation, p.Season, p.Year, p.FieldId }).ToListAsync(),
+            Traits = await S.Db.TraitDefinitions.AsNoTracking().Where(x => x.ProjectId == ProjectA).OrderBy(x => x.Id)
+                .Select(x => new { x.Id, x.Name, x.Type, x.Unit, x.MinValue, x.MaxValue, x.Direction, x.DisplayOrder, x.IsArchived }).ToListAsync(),
+            Options = await S.Db.TraitOptions.AsNoTracking().Where(o => o.TraitId == ATrait.Id || o.TraitId == AColour.Id).OrderBy(o => o.Id)
+                .Select(o => new { o.Id, o.TraitId, o.Label, o.Position }).ToListAsync(),
+            Observations = await S.Db.PlantObservations.AsNoTracking().Where(o => o.ProjectId == ProjectA).OrderBy(o => o.Id)
+                .Select(o => new { o.Id, o.PlantId, o.TraitId, o.NumericValue, o.TextValue, o.BoolValue, o.OptionId, o.ObservedOn, o.Source, o.Confirmed, o.Note, o.CreatedAt }).ToListAsync(),
             Origins = await S.Db.LineOrigins.AsNoTracking().Where(o => o.Line.ProjectId == ProjectA).OrderBy(o => o.Id).CountAsync(),
         });
 }
