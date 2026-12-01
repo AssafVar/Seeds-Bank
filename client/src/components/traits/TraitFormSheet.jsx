@@ -314,7 +314,7 @@ export default function TraitFormSheet({ mode, trait, preset, onClose, onSubmit 
                       inputProps={{ "aria-label": "New option", maxLength: 30, "aria-invalid": err("options") }}
                       error={err("options")}
                       fullWidth
-                      sx={{ "& .MuiInputBase-root": { minHeight: 44 } }}
+                      sx={{ "& .MuiInputBase-root": { minHeight: 44 }, "& .MuiInputBase-input": { boxSizing: "border-box", height: 44 } }}
                     />
                     <Button variant="outlined" onClick={addOption} sx={{ minHeight: 44 }}>Add</Button>
                   </Box>

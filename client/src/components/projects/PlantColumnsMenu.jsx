@@ -30,14 +30,14 @@ export default function PlantColumnsMenu({ traits, hiddenIds, projectId, onChang
       </Button>
       <Menu id="plant-columns-menu" anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)} MenuListProps={{ "aria-label": "Trait columns" }}>
         {traits.length === 0 && (
-          <MenuItem component={RouterLink} to={`/app/projects/${encodeURIComponent(projectId)}/traits`} sx={{ minHeight: 44 }}>
+          <MenuItem component={RouterLink} to={`/app/projects/${encodeURIComponent(projectId)}/traits`} sx={{ minHeight: 44, "@media (pointer: coarse)": { minHeight: 44 } }}>
             No traits yet. Add one in the Traits tab.
           </MenuItem>
         )}
         {traits.map((t) => {
           const on = !hiddenIds.includes(t.id);
           return (
-            <MenuItem key={t.id} role="menuitemcheckbox" aria-checked={on} onClick={() => toggle(t.id)} sx={{ minHeight: 44 }}>
+            <MenuItem key={t.id} role="menuitemcheckbox" aria-checked={on} onClick={() => toggle(t.id)} sx={{ minHeight: 44, "@media (pointer: coarse)": { minHeight: 44 } }}>
               <ListItemIcon>
                 <Checkbox edge="start" checked={on} tabIndex={-1} disableRipple inputProps={{ "aria-hidden": true }} sx={{ p: 0 }} />
               </ListItemIcon>

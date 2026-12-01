@@ -61,7 +61,7 @@ function PlantCard({ plant, columns, onAction }) {
           .filter(({ value }) => value);
         if (shown.length === 0) {
           return (
-            <Typography variant="body2" color="text.secondary">
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
               No trait values yet
             </Typography>
           );
@@ -69,7 +69,7 @@ function PlantCard({ plant, columns, onAction }) {
         return (
           <Box
             component="dl"
-            sx={{ m: 0, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))", gap: 1 }}
+            sx={{ m: 0, mt: 0.5, display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(120px, 1fr))", gap: 1 }}
           >
             {shown.map(({ t, value }) => (
               <Box key={t.id} sx={{ minWidth: 0 }}>

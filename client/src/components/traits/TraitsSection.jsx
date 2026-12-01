@@ -86,6 +86,7 @@ export default function TraitsSection() {
   const [removeError, setRemoveError] = useState("");
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [reordering, setReordering] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
 
   const active = traits.filter((t) => !t.archived);
   const archived = traits.filter((t) => t.archived);
@@ -174,6 +175,8 @@ export default function TraitsSection() {
         replace(await updateTrait(userId, projectId, t.id, traitToUpdateBody(t, { displayOrder })));
       }
       setTraits((list) => [...list].sort((a, b) => a.displayOrder - b.displayOrder || a.id - b.id));
+      const position = active.findIndex((x) => x.id === trait.id) + dir + 1;
+      setAnnouncement(`${trait.name} moved to position ${position}`);
     } catch (err) {
       fail(err, "Could not change the order. Nothing was changed.");
       reload();
@@ -337,6 +340,9 @@ export default function TraitsSection() {
             Add trait
           </Button>
         )}
+      </Box>
+      <Box role="status" aria-live="polite" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>
+        {announcement}
       </Box>
       {content}
 

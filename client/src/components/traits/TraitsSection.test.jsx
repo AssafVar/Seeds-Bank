@@ -394,6 +394,54 @@ describe("Traits tab: edit", () => {
   });
 });
 
+describe("Traits tab: focus", () => {
+  it("returns focus to Add trait after Cancel, Esc and a save", async () => {
+    loaded([weight]);
+    api.createTrait.mockResolvedValue(note);
+    renderTraits();
+
+    const add = await screen.findByRole("button", { name: "Add trait" });
+    userEvent.click(add);
+    let sheet = await screen.findByRole("dialog", { name: "New trait" });
+    userEvent.click(within(sheet).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New trait" })).not.toBeInTheDocument());
+    await waitFor(() => expect(add).toHaveFocus());
+
+    userEvent.click(add);
+    await screen.findByRole("dialog", { name: "New trait" });
+    userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New trait" })).not.toBeInTheDocument());
+    await waitFor(() => expect(add).toHaveFocus());
+
+    userEvent.click(add);
+    sheet = await screen.findByRole("dialog", { name: "New trait" });
+    pick(sheet, "Short text");
+    userEvent.type(within(sheet).getByLabelText("Name"), "Remark");
+    userEvent.click(within(sheet).getByRole("button", { name: "Add trait" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "New trait" })).not.toBeInTheDocument());
+    await waitFor(() => expect(add).toHaveFocus());
+  });
+
+  it("returns focus to the row's Edit button after closing or saving", async () => {
+    loaded([weight, vigour]);
+    api.updateTrait.mockResolvedValue(weight);
+    renderTraits();
+
+    const edit = await screen.findByRole("button", { name: "Edit Fruit weight" });
+    userEvent.click(edit);
+    await screen.findByRole("dialog", { name: "Edit trait" });
+    userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit trait" })).not.toBeInTheDocument());
+    await waitFor(() => expect(edit).toHaveFocus());
+
+    userEvent.click(edit);
+    const sheet = await screen.findByRole("dialog", { name: "Edit trait" });
+    userEvent.click(within(sheet).getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Edit trait" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("button", { name: "Edit Fruit weight" })).toHaveFocus());
+  });
+});
+
 describe("Traits tab: reorder", () => {
   it("swaps the display order of two neighbours", async () => {
     loaded([weight, vigour, colour]);
@@ -407,6 +455,8 @@ describe("Traits tab: reorder", () => {
     await waitFor(() => expect(api.updateTrait).toHaveBeenCalledTimes(2));
     expect(api.updateTrait).toHaveBeenCalledWith("u1", "p1", 2, expect.objectContaining({ displayOrder: 10, name: "Vigour" }));
     expect(api.updateTrait).toHaveBeenCalledWith("u1", "p1", 1, expect.objectContaining({ displayOrder: 20, name: "Fruit weight" }));
+    expect(await screen.findByText("Vigour moved to position 1")).toBeInTheDocument();
+    expect(screen.getByText("Vigour moved to position 1").closest("[role=status]")).toHaveAttribute("aria-live", "polite");
     await waitFor(() => {
       const rows = within(screen.getByRole("table", { name: "Traits" })).getAllByRole("row");
       expect(rows[1]).toHaveTextContent("Vigour");
