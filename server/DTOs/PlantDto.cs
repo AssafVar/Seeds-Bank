@@ -20,6 +20,8 @@ public class PlantDto
     public string? SeedColor { get; set; }
     public string? SeedWeight { get; set; }
     public int ChildCount { get; set; }
+    // The newest value of each non-archived trait that has an observation.
+    public List<LatestValueDto> Traits { get; set; } = new();
     public int Version { get; set; }
     [JsonConverter(typeof(UtcDateTimeConverter))]
     public DateTime CreatedAt { get; set; }

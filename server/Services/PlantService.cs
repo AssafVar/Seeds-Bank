@@ -817,6 +817,8 @@ public class PlantService : IPlantService
             }
         }
 
+        var latest = await LatestValues.LoadAsync(db: _db, projectId, ids);
+
         ParentRefDto? Ref(string? id, string? removedTag) =>
             id is not null
                 ? new ParentRefDto { PlantId = id, Tag = parentTags.GetValueOrDefault(id) ?? "(unknown)", Removed = false }
@@ -842,6 +844,7 @@ public class PlantService : IPlantService
             SeedColor = i.SeedColor,
             SeedWeight = i.SeedWeight,
             ChildCount = childCounts.GetValueOrDefault(i.PlantId),
+            Traits = latest.GetValueOrDefault(i.PlantId) ?? new List<LatestValueDto>(),
             Version = i.RowVersion,
             CreatedAt = i.CreatedAt,
         }).ToList();
