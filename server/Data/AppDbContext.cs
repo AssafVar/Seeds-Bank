@@ -230,8 +230,6 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.NoAction);
             e.HasIndex(o => new { o.PlantId, o.TraitId, o.ObservedOn, o.CreatedAt, o.Id })
                 .IsDescending(false, false, true, true, true);
-            e.HasIndex(o => o.TraitId);
-            e.HasIndex(o => o.OptionId).HasFilter("option_id IS NOT NULL");
             e.Property(o => o.NumericValue).HasPrecision(18, 6);
             e.Property(o => o.Confirmed).HasDefaultValue(true);
             e.Property(o => o.CreatedAt).HasDefaultValueSql("now() at time zone 'utc'");

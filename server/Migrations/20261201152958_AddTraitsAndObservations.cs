@@ -120,12 +120,6 @@ namespace SeedsBank.Server.Migrations
                 });
 
             migrationBuilder.CreateIndex(
-                name: "IX_plant_observations_option_id",
-                table: "plant_observations",
-                column: "option_id",
-                filter: "option_id IS NOT NULL");
-
-            migrationBuilder.CreateIndex(
                 name: "IX_plant_observations_plant_id_trait_id_observed_on_created_at~",
                 table: "plant_observations",
                 columns: new[] { "plant_id", "trait_id", "observed_on", "created_at", "id" },
@@ -140,11 +134,6 @@ namespace SeedsBank.Server.Migrations
                 name: "IX_plant_observations_project_id_trait_id",
                 table: "plant_observations",
                 columns: new[] { "project_id", "trait_id" });
-
-            migrationBuilder.CreateIndex(
-                name: "IX_plant_observations_trait_id",
-                table: "plant_observations",
-                column: "trait_id");
 
             migrationBuilder.CreateIndex(
                 name: "IX_plant_observations_trait_id_option_id",

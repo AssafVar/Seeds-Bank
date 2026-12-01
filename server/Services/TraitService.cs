@@ -88,6 +88,11 @@ public class TraitService : ITraitService
 
     public async Task<TraitDto?> UpdateAsync(string projectId, int traitId, UpdateTraitRequest request)
     {
+        if (request.Options is { } listed && listed.Any(o => o is null))
+        {
+            throw new PedigreeException("options", PedigreeCodes.InvalidInput, "Every option needs a label.");
+        }
+
         var trait = await _db.TraitDefinitions
             .Include(t => t.Options)
             .FirstOrDefaultAsync(t => t.ProjectId == projectId && t.Id == traitId);

@@ -295,6 +295,28 @@ public class ObservationServiceTests
         Assert.Empty(await w.S.Db.PlantObservations.ToListAsync());
     }
 
+    [Fact]
+    public async Task Create_with_a_null_item_is_a_400_not_a_crash()
+    {
+        var w = await NewWorldAsync();
+
+        var ex = await TestServices.Rejects(() => w.Obs.CreateAsync(w.P, w.Plant.PlantId,
+            new CreateObservationsRequest { Items = new() { Obs.Number(w.Weight.Id, 1), null! } }), PedigreeCodes.InvalidInput, 400);
+
+        Assert.Equal("items", ex.Field);
+        Assert.Empty(await w.S.Db.PlantObservations.ToListAsync());
+    }
+
+    [Fact]
+    public async Task The_injected_clock_sets_both_the_default_date_and_created_at()
+    {
+        var w = await NewWorldAsync(new DateTimeOffset(2030, 3, 4, 5, 6, 7, TimeSpan.Zero));
+
+        var result = await w.Obs.CreateAsync(w.P, w.Plant.PlantId, Req(Obs.Number(w.Weight.Id, 1)));
+
+        Assert.Equal((new DateOnly(2030, 3, 4), new DateTime(2030, 3, 4, 5, 6, 7)), (result![0].ObservedOn, result[0].CreatedAt));
+    }
+
     // ---- dates, sources, notes ----
 
     [Fact]

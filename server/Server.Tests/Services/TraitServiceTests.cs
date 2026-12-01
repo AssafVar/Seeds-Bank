@@ -350,6 +350,30 @@ public class TraitServiceTests
     }
 
     [Fact]
+    public async Task Update_with_a_null_option_element_is_a_400_not_a_crash()
+    {
+        var s = TestServices.Create();
+        var p = await s.ProjectAsync();
+        var trait = await s.Traits.CreateAsync(p, Category("Colour", "Red", "Green"));
+
+        var ex = await TestServices.Rejects(() => s.Traits.UpdateAsync(p, trait.Id,
+            new UpdateTraitRequest { Name = "Colour", Options = new() { new() { Id = trait.Options[0].Id, Label = "Red" }, null! } }), PedigreeCodes.InvalidInput, 400);
+
+        Assert.Equal("options", ex.Field);
+        Assert.Equal(new[] { "Red", "Green" }, (await s.Traits.GetTraitAsync(p, trait.Id))!.Options.Select(o => o.Label));
+    }
+
+    [Fact]
+    public async Task Create_with_a_null_option_element_is_a_400()
+    {
+        var s = TestServices.Create();
+        var p = await s.ProjectAsync();
+
+        await TestServices.Rejects(() => s.Traits.CreateAsync(p,
+            new CreateTraitRequest { Name = "C", Type = "category", Options = new() { "a", null! } }), PedigreeCodes.InvalidInput, 400);
+    }
+
+    [Fact]
     public async Task Update_options_null_leaves_them_and_a_removed_unused_option_goes()
     {
         var s = TestServices.Create();

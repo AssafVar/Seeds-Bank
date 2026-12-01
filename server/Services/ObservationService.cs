@@ -64,6 +64,11 @@ public class ObservationService : IObservationService
             throw new PedigreeException("items", PedigreeCodes.InvalidInput, "Send 1 to 50 observations at a time.");
         }
 
+        if (items.Any(i => i is null))
+        {
+            throw new PedigreeException("items", PedigreeCodes.InvalidInput, "Every item needs a trait and a value.");
+        }
+
         var scope = new ProjectScope(_db, projectId);
         if (await scope.FindPlantAsync(plantId) is null) return null;
 
@@ -78,7 +83,7 @@ public class ObservationService : IObservationService
         if (traits.Count != traitIds.Count) return null;
 
         var today = UtcToday;
-        var now = DateTime.UtcNow;
+        var now = _time.GetUtcNow().UtcDateTime;
         var rows = new List<PlantObservation>(items.Count);
         for (var i = 0; i < items.Count; i++)
         {
@@ -153,7 +158,7 @@ public class ObservationService : IObservationService
             observation.ObservedOn = date;
             observation.Source = source;
             observation.Note = note;
-            await ServiceWrites.TouchProjectAsync(_db, projectId, DateTime.UtcNow);
+            await ServiceWrites.TouchProjectAsync(_db, projectId, _time.GetUtcNow().UtcDateTime);
             await _db.SaveChangesAsync();
             return true;
         });
@@ -172,7 +177,7 @@ public class ObservationService : IObservationService
         await ServiceWrites.RunAsync(_db, 1, ServiceWrites.WriteConflict, async () =>
         {
             _db.PlantObservations.Remove(observation);
-            await ServiceWrites.TouchProjectAsync(_db, projectId, DateTime.UtcNow);
+            await ServiceWrites.TouchProjectAsync(_db, projectId, _time.GetUtcNow().UtcDateTime);
             await _db.SaveChangesAsync();
             return true;
         });

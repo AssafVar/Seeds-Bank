@@ -436,11 +436,6 @@ namespace SeedsBank.Server.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OptionId")
-                        .HasFilter("option_id IS NOT NULL");
-
-                    b.HasIndex("TraitId");
-
                     b.HasIndex("ProjectId", "PlantId");
 
                     b.HasIndex("ProjectId", "TraitId");

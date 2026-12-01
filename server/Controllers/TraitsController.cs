@@ -68,7 +68,7 @@ public class TraitsController : OwnedResourceControllerBase
             {
                 message = "This trait has observations. Archive it to keep them, or confirm to delete them too.",
                 field = (string?)null,
-                code = "has_observations",
+                code = Services.Pedigree.PedigreeCodes.HasObservations,
                 observationCount = result.ObservationCount,
             }),
             _ => NotFound(),
