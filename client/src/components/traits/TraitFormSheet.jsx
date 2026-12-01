@@ -282,7 +282,7 @@ export default function TraitFormSheet({ mode, trait, preset, onClose, onSubmit 
                   >
                     Add level
                   </Button>
-                  <FormHelperText>2 to {LEVEL_MAX} levels. The server rejects removing a level that observations use.</FormHelperText>
+                  <FormHelperText>2 to {LEVEL_MAX} levels.{mode === "edit" ? " A level that has observations cannot be removed." : ""}</FormHelperText>
                 </FormControl>
               )}
 

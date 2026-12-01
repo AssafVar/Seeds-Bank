@@ -53,7 +53,8 @@ describe("PlantsGroupedList (phone)", () => {
     expect(p.onAction).toHaveBeenCalledWith({ type: "open-parent", parentId: "pl-m" });
     expect(p.onAction).not.toHaveBeenCalledWith(expect.objectContaining({ type: "open-plant" }));
 
-    userEvent.click(screen.getByText("Fruit weight 88 g · Fruit colour Red"));
+    expect(screen.getByText("Fruit weight")).toBeInTheDocument();
+    userEvent.click(screen.getByText("88 g"));
     expect(p.onAction).toHaveBeenCalledWith(expect.objectContaining({ type: "open-plant" }));
   });
 

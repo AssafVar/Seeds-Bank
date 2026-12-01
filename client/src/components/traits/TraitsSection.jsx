@@ -228,11 +228,11 @@ export default function TraitsSection() {
             <TableRow key={t.id} hover>
               <TableCell sx={{ whiteSpace: "nowrap", pr: 0 }}>{orderButtons(t, i)}</TableCell>
               <TableCell sx={{ fontWeight: 600 }}>{t.name}</TableCell>
-              <TableCell>{typeName(t.type)}</TableCell>
+              <TableCell sx={{ whiteSpace: "nowrap" }}>{typeName(t.type)}</TableCell>
               <TableCell sx={{ maxWidth: 300 }} title={traitDetails(t)}>
                 <Typography variant="body2" noWrap>{traitDetails(t)}</Typography>
               </TableCell>
-              <TableCell>{directionText(t) || "—"}</TableCell>
+              <TableCell sx={{ whiteSpace: "nowrap" }}>{directionText(t) || "—"}</TableCell>
               <TableCell>{t.observationCount}</TableCell>
               <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{rowActions(t)}</TableCell>
             </TableRow>
