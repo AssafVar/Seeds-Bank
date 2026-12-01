@@ -307,6 +307,15 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25, o
     [clearDraft, loadPlants, reloadOverview]
   );
 
+  // Puts a freshly fetched plant (e.g. with new latest trait values) into the loaded page.
+  const replacePlant = useCallback((plant) => {
+    setPlantsByPopulation((prev) => {
+      const page = prev[plant.populationId];
+      if (!page || !page.items.some((i) => i.plantId === plant.plantId)) return prev;
+      return { ...prev, [plant.populationId]: { ...page, items: page.items.map((i) => (i.plantId === plant.plantId ? plant : i)) } };
+    });
+  }, []);
+
   const updateParents = useCallback(
     async (current, body) => {
       const { userId: u, projectId: p } = live.current;
@@ -458,6 +467,7 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25, o
     runUndo,
     createPlants,
     updateTraits,
+    replacePlant,
     updateParents,
     deletePlant,
     createLine,

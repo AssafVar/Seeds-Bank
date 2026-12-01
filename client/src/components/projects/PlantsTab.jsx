@@ -19,6 +19,7 @@ import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import { getPlant } from "../../services/serverCalls";
 import { errorInfo, lineChips, lineNameMap, pluralPlants, visibleLines } from "../../libs/pedigree";
+import Toast, { useToast } from "../common/Toast.jsx";
 import { readHiddenTraitIds, saveHiddenTraitIds, visibleTraits } from "../../libs/traits";
 import useProjectTraits from "../../hooks/useProjectTraits";
 import AddPlantDialog from "./AddPlantDialog.jsx";
@@ -94,7 +95,8 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
   const [announcement, setAnnouncement] = useState("");
   const [moreAnchor, setMoreAnchor] = useState(null);
   const [lineLimit, setLineLimit] = useState(LINE_LIMIT);
-  const { traits } = useProjectTraits({ userId, projectId });
+  const { traits, status: traitsStatus, reload: reloadTraits, retry: retryTraits } = useProjectTraits({ userId, projectId });
+  const { toast, showToast, closeToast } = useToast();
   const [hiddenState, setHiddenState] = useState(() => ({ projectId, ids: readHiddenTraitIds(projectId) }));
   // The choice belongs to the project: reading again when the project changes.
   const hiddenTraitIds = hiddenState.projectId === projectId ? hiddenState.ids : readHiddenTraitIds(projectId);
@@ -192,7 +194,36 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
     }
   };
 
-  const saveTraits = (plant, body) => p.updateTraits(plant.plantId, plant.populationId, body);
+  // The plants in the order the table shows them: what "next plant" means.
+  const plantOrder = useMemo(
+    () =>
+      shown
+        .filter((l) => expandedLineIds.has(l.id))
+        .flatMap((l) => l.populations ?? [])
+        .filter((pop) => p.expandedPopulationIds.has(pop.id))
+        .flatMap((pop) => p.plantsByPopulation[pop.id]?.items ?? []),
+    [shown, expandedLineIds, p.expandedPopulationIds, p.plantsByPopulation]
+  );
+  const openIndex = dialog?.type === "detail" ? plantOrder.findIndex((pl) => pl.plantId === dialog.plant.plantId) : -1;
+  const prevPlant = openIndex > 0 ? plantOrder[openIndex - 1] : null;
+  const nextPlant = openIndex >= 0 ? plantOrder[openIndex + 1] ?? null : null;
+
+  // Observation writes do not change a plant's version: refetch it so the
+  // sheet and the table show the new latest values.
+  const refreshPlant = async (plantId) => {
+    try {
+      const fresh = await getPlant(userId, projectId, plantId);
+      p.replacePlant(fresh);
+      setDialog((d) => (d?.type === "detail" && d.plant.plantId === fresh.plantId ? { ...d, plant: fresh } : d));
+    } catch (err) {
+      if (err?.response?.status === 404) {
+        setDialog((d) => (d?.type === "detail" && d.plant.plantId === plantId ? null : d));
+        setNotice("That plant no longer exists.");
+        p.reload().catch(() => null);
+      }
+    }
+  };
+  const goToPlant = (plant, resume = null) => setDialog({ type: "detail", plant, resume });
 
   const deletePlant = async (plant, confirm) => {
     const result = await p.deletePlant(plant.plantId, confirm);
@@ -389,12 +420,31 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
       )}
       {dialog?.type === "detail" && (
         <PlantDetailDialog
-          key={dialog.plant.plantId}
           plant={dialog.plant}
           lineName={lineOf(dialog.plant)}
           populationName={populationNameOf(dialog.plant)}
+          userId={userId}
+          projectId={projectId}
+          traits={traits}
+          traitsStatus={traitsStatus}
+          onRetryTraits={retryTraits}
+          traitsPath={`/app/projects/${encodeURIComponent(projectId)}/traits`}
+          resume={dialog.resume}
+          hasPrev={Boolean(prevPlant)}
+          hasNext={Boolean(nextPlant)}
+          onNavigate={(dir) => {
+            const target = dir < 0 ? prevPlant : nextPlant;
+            if (target) goToPlant(target);
+          }}
+          onSaveAndNext={nextPlant ? (traitId, date) => goToPlant(nextPlant, { traitId, date }) : undefined}
+          onRefresh={() => refreshPlant(dialog.plant.plantId)}
+          onStale={() => {
+            reloadTraits();
+            refreshPlant(dialog.plant.plantId);
+          }}
+          announce={setAnnouncement}
+          showToast={showToast}
           onClose={close}
-          onSaveTraits={saveTraits}
           onEditParents={(plant) => setDialog({ type: "edit-parents", plant })}
           onDelete={(plant) => setDialog({ type: "delete", plant })}
         />
@@ -424,6 +474,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
         <CreateLineDialog existingNames={lines.map((l) => l.name)} onClose={close} onSubmit={p.createLine} />
       )}
 
+      <Toast toast={toast} onClose={closeToast} />
       <UndoSnackbar undo={p.undo} notice={notice} onUndo={handleUndo} onDismissUndo={p.dismissUndo} onDismissNotice={() => setNotice("")} />
     </Box>
   );

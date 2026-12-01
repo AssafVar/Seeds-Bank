@@ -102,3 +102,18 @@ export const latestValue = (over = {}) => ({
   confirmed: true,
   ...over,
 });
+
+export const observation = (over = {}) => ({
+  id: 1,
+  plantId: "pl-1",
+  traitId: 1,
+  value: 88,
+  optionId: null,
+  optionLabel: null,
+  observedOn: "2026-09-01",
+  source: "typed",
+  confirmed: true,
+  note: null,
+  createdAt: "2026-09-01T08:00:00Z",
+  ...over,
+});
