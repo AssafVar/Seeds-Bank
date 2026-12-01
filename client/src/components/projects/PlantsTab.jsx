@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useLocation, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -16,6 +16,7 @@ import AddIcon from "@mui/icons-material/Add";
 import CallMergeIcon from "@mui/icons-material/CallMerge";
 import CheckIcon from "@mui/icons-material/Check";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
+import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import { getPlant } from "../../services/serverCalls";
 import { errorInfo, lineChips, lineNameMap, pluralPlants, visibleLines } from "../../libs/pedigree";
@@ -96,6 +97,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
   const [moreAnchor, setMoreAnchor] = useState(null);
   const [lineLimit, setLineLimit] = useState(LINE_LIMIT);
   const { traits, status: traitsStatus, reload: reloadTraits, retry: retryTraits } = useProjectTraits({ userId, projectId });
+  const location = useLocation();
   const { toast, showToast, closeToast } = useToast();
   const [hiddenState, setHiddenState] = useState(() => ({ projectId, ids: readHiddenTraitIds(projectId) }));
   // The choice belongs to the project: reading again when the project changes.
@@ -296,6 +298,18 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
       </span>
     </Tooltip>
   );
+  const scoreButton = (
+    <Button
+      variant="outlined"
+      component={RouterLink}
+      to={{ pathname: `/app/projects/${projectId}/score`, search: filters.lineId !== null ? `?line=${filters.lineId}` : "" }}
+      state={{ from: `${location.pathname}${location.search}` }}
+      startIcon={<FactCheckOutlinedIcon />}
+      sx={{ minHeight: 44, width: { xs: "100%", md: "auto" }, order: { md: 2 } }}
+    >
+      Score plants
+    </Button>
+  );
   const rankButton = (
     <Tooltip title="Coming in a later step">
       <span>
@@ -317,6 +331,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => openAdd("add")} sx={{ minHeight: 48, width: { xs: "100%", md: "auto" }, order: { xs: -1, md: 3 } }}>
           Add plant
         </Button>
+        {totalPlants > 0 && scoreButton}
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr 1fr", md: "auto auto" }, gap: 1, width: { xs: "100%", md: "auto" }, order: { md: 2 } }}>
           {crossButton}
           {rankButton}
