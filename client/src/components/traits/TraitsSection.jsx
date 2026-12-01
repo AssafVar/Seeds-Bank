@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { Link as RouterLink, useLocation, useOutletContext } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -23,6 +23,7 @@ import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
+import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
 import ScienceOutlinedIcon from "@mui/icons-material/ScienceOutlined";
 import UnarchiveOutlinedIcon from "@mui/icons-material/UnarchiveOutlined";
 import Toast, { useToast } from "../common/Toast.jsx";
@@ -77,6 +78,7 @@ function EmptyTraits({ onStarter, onNew }) {
 // history; delete removes it. The server enforces every rule.
 export default function TraitsSection() {
   const { userId, projectId } = useOutletContext();
+  const location = useLocation();
   const theme = useTheme();
   const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
   const { traits, setTraits, status, reload, retry } = useProjectTraits({ userId, projectId, includeArchived: true });
@@ -333,6 +335,18 @@ export default function TraitsSection() {
         {isPhone && active.length > 1 && (
           <Button variant="outlined" aria-pressed={reordering} onClick={() => setReordering((r) => !r)} sx={{ minHeight: 44 }}>
             {reordering ? "Done reordering" : "Reorder"}
+          </Button>
+        )}
+        {status === "ready" && active.length > 0 && (
+          <Button
+            variant="outlined"
+            component={RouterLink}
+            to={`/app/projects/${projectId}/score`}
+            state={{ from: `${location.pathname}${location.search}` }}
+            startIcon={<FactCheckOutlinedIcon />}
+            sx={{ minHeight: 44 }}
+          >
+            Score plants
           </Button>
         )}
         {status === "ready" && (

@@ -1,5 +1,5 @@
 import React from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { Outlet, matchPath, useLocation } from "react-router-dom";
 import Box from "@mui/material/Box";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
@@ -15,6 +15,8 @@ function AppShell() {
   const theme = useTheme();
   const isPhone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true });
   const { pathname } = useLocation();
+  // A scoring session is a focused full-screen task: no bottom bar on phones.
+  const showBottomNav = isPhone && !matchPath("/app/projects/:projectId/score", pathname);
 
   return (
     <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default", color: "text.primary" }}>
@@ -31,9 +33,11 @@ function AppShell() {
           pt: { xs: 2, sm: 3 },
           // Responsive (not a plain value): MUI emits responsive keys as media-query
           // rules, which would override a plain pb and let the bottom bar cover content.
-          pb: isPhone
+          pb: showBottomNav
             ? { xs: `calc(${BOTTOM_NAV_HEIGHT}px + env(safe-area-inset-bottom) + 16px)` }
-            : { xs: 2, sm: 3 },
+            : isPhone
+              ? { xs: "calc(16px + env(safe-area-inset-bottom))" }
+              : { xs: 2, sm: 3 },
           outline: "none",
         }}
       >
@@ -41,7 +45,7 @@ function AppShell() {
           <Outlet />
         </PageErrorBoundary>
       </Box>
-      {isPhone && <BottomNav />}
+      {showBottomNav && <BottomNav />}
     </Box>
   );
 }

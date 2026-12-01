@@ -260,6 +260,14 @@ describe("ProjectItem", () => {
     expect(within(dialog).getByLabelText(/^Tag/)).toHaveValue("FD-P-001");
   });
 
+  it("links to the Score plants session when the project has plants", async () => {
+    load([line({ plantCount: 2 }), foundersLine()]);
+
+    renderProjectRoutes(renderOptions);
+
+    expect(await screen.findByRole("link", { name: "Score plants" })).toHaveAttribute("href", "/app/projects/p1/score");
+  });
+
   it("opens Cross plants with Mother and Father fields", async () => {
     load([line({ plantCount: 2 }), foundersLine()]);
 
