@@ -60,6 +60,7 @@ export const projectSections = [
   { id: "lines", label: "Lines & populations", path: "lines", built: true },
   { id: "fields", label: "Fields", path: "fields", built: true },
   { id: "varieties", label: "Varieties", path: "varieties", built: true },
+  { id: "traits", label: "Traits", path: "traits", built: true },
 ];
 
 const select = (surface) => (user, entries = navEntries) =>

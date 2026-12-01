@@ -27,6 +27,7 @@ jest.mock("./routes/ProjectLayout", () => {
   const { Outlet } = require("react-router-dom");
   return () => <Outlet />;
 });
+jest.mock("./components/traits/TraitsSection", () => () => <div>project-traits-page</div>);
 jest.mock("./components/projects/ProjectItem", () => ({ section }) => <div>project-{section}-page</div>);
 
 const user = { userId: "u1", userName: "Casey", token: "t" };
@@ -149,6 +150,11 @@ describe("App routes", () => {
     it("serves the varieties section", () => {
       renderApp("/app/projects/5/varieties", user);
       expect(screen.getByText("project-varieties-page")).toBeInTheDocument();
+    });
+
+    it("serves the traits section", () => {
+      renderApp("/app/projects/5/traits", user);
+      expect(screen.getByText("project-traits-page")).toBeInTheDocument();
     });
 
     it("serves projects, all fields and the account page", () => {
