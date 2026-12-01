@@ -2,14 +2,14 @@ import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useLocation } from "react-router-dom";
 import { buildAuthValue } from "../../test-utils/renderWithProviders.jsx";
-import { counts, foundersLine, line, page, plant, population } from "../../test-utils/pedigreeFixtures.js";
+import { counts, foundersLine, latestValue, line, page, plant, population, trait } from "../../test-utils/pedigreeFixtures.js";
 import * as api from "../../services/serverCalls.js";
 import { renderProjectRoutes } from "../../test-utils/renderProjectRoutes.jsx";
 
 jest.mock("../../services/serverCalls.js", () =>
   require("../../test-utils/serverCallsMock").mockServerCalls([
     "createLine", "createPlants", "createPopulation", "deleteLine", "deletePopulation", "deleteProjectPlant",
-    "getFields", "getPlant", "getPlantCounts", "getPlants", "getProjectOverview", "previewPlacement",
+    "getFields", "getPlant", "getPlantCounts", "getPlants", "getProjectOverview", "getProjectTraits", "previewPlacement",
     "renameLine", "setLineStable", "updatePlantParents", "updatePlantTraits",
   ])
 );
@@ -38,7 +38,12 @@ const founderPreview = {
   population: { action: "creates", name: "Spring 2026", plantCount: 0 },
 };
 
-const load = (lines = [line(), foundersLine()], plants = [plant()]) => {
+const traitDefs = [trait(), trait({ id: 2, name: "Fruit colour", type: "category", unit: null, displayOrder: 20 })];
+const plantWithValues = (over = {}) =>
+  plant({ traits: [latestValue(), latestValue({ traitId: 2, value: null, optionId: 5, optionLabel: "Red" })], ...over });
+
+const load = (lines = [line(), foundersLine()], plants = [plantWithValues()], traits = traitDefs) => {
+  api.getProjectTraits.mockResolvedValue(traits);
   api.getProjectOverview.mockResolvedValue({ projectHeaders, lines });
   api.getPlantCounts.mockResolvedValue(counts());
   api.getPlants.mockResolvedValue(page(plants));
@@ -88,22 +93,18 @@ describe("ProjectItem", () => {
     expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/app/projects");
   });
 
-  it("edits a trait inline: sends all four traits plus the version and shows the saved plant", async () => {
+  it("shows the project's traits as columns with each plant's latest values", async () => {
     load();
-    api.updatePlantTraits.mockResolvedValue(plant({ fruitColor: "Yellow", version: 2 }));
 
     renderProjectRoutes(renderOptions);
-    userEvent.click(await screen.findByRole("button", { name: "Edit Fruit color of RA-F3-001" }));
-    const input = screen.getByLabelText("Fruit color of RA-F3-001");
-    userEvent.clear(input);
-    userEvent.type(input, "Yellow{enter}");
 
-    await waitFor(() =>
-      expect(api.updatePlantTraits).toHaveBeenCalledWith("u1", "p1", "pl-1", {
-        fruitColor: "Yellow", fruitWeight: "88", seedColor: "Tan", seedWeight: "3.1", version: 1,
-      })
-    );
-    expect(await screen.findByRole("button", { name: "Edit Fruit color of RA-F3-001" })).toHaveTextContent("Yellow");
+    expect(await screen.findByRole("columnheader", { name: "Fruit weight" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Fruit colour" })).toBeInTheDocument();
+    const row = screen.getByRole("row", { name: /RA-F3-001/ });
+    expect(within(row).getByText("88 g")).toBeInTheDocument();
+    expect(within(row).getByText("Red")).toBeInTheDocument();
+    expect(api.getProjectTraits).toHaveBeenCalledWith("u1", "p1", { includeArchived: false });
+    expect(screen.queryByRole("button", { name: /^Edit Fruit/ })).not.toBeInTheDocument();
   });
 
   it("opens the plant sheet from the tag", async () => {
@@ -117,32 +118,42 @@ describe("ProjectItem", () => {
     expect(within(sheet).getByText("Roma-A")).toBeInTheDocument();
   });
 
-  it("hides a trait column from the Columns menu and remembers it on the next visit", async () => {
+  it("hides a trait column from the Columns menu and remembers it for this project on the next visit", async () => {
     load();
     const first = renderProjectRoutes(renderOptions);
-    userEvent.click(await screen.findByRole("button", { name: "Columns 4 of 4" }));
-    userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Seed color" }));
+    userEvent.click(await screen.findByRole("button", { name: "Columns 2 of 2" }));
+    userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Fruit colour" }));
     userEvent.keyboard("{Escape}");
 
-    expect(screen.queryByRole("columnheader", { name: "Seed color" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Edit Seed color of RA-F3-001" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Fruit colour" })).not.toBeInTheDocument();
+    expect(JSON.parse(localStorage.getItem("sb.plantColumns.p1"))).toEqual([2]);
     first.unmount();
 
     renderProjectRoutes(renderOptions);
-    expect(await screen.findByRole("button", { name: "Columns 3 of 4" })).toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Edit Fruit color of RA-F3-001" })).toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Seed color" })).not.toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Columns 1 of 2" })).toBeInTheDocument();
+    expect(await screen.findByRole("columnheader", { name: "Fruit weight" })).toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Fruit colour" })).not.toBeInTheDocument();
   });
 
-  it("keeps the old value when Esc cancels an inline edit", async () => {
+  it("keeps another project's column choice apart and ignores ids of traits that no longer exist", async () => {
     load();
+    localStorage.setItem("sb.plantColumns.other", "[1]");
+    localStorage.setItem("sb.plantColumns.p1", '["junk", 77]');
 
     renderProjectRoutes(renderOptions);
-    userEvent.click(await screen.findByRole("button", { name: "Edit Seed color of RA-F3-001" }));
-    userEvent.type(screen.getByLabelText("Seed color of RA-F3-001"), "zzz{esc}");
 
-    expect(api.updatePlantTraits).not.toHaveBeenCalled();
-    expect(screen.getByRole("button", { name: "Edit Seed color of RA-F3-001" })).toHaveTextContent("Tan");
+    expect(await screen.findByRole("button", { name: "Columns 2 of 2" })).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Fruit weight" })).toBeInTheDocument();
+  });
+
+  it("shows no trait columns and points to the Traits tab when the project has none", async () => {
+    load([line(), foundersLine()], [plant()], []);
+
+    renderProjectRoutes(renderOptions);
+    userEvent.click(await screen.findByRole("button", { name: "Columns 0 of 0" }));
+
+    expect(screen.queryByRole("columnheader", { name: "Fruit weight" })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /No traits yet/ })).toHaveAttribute("href", "/app/projects/p1/traits");
   });
 
   it("opens the Add plant dialog, asks the server for the placement and adds a founder", async () => {
@@ -265,7 +276,8 @@ describe("ProjectItem security (client)", () => {
     const evilTrait = "<b onmouseover=alert(3)>Red</b>";
     load(
       [line({ name: evilLine, originNote: "<i>origin</i>", origin: { kind: "manual", parents: [] } }), foundersLine()],
-      [plant({ tag: evilTag, fruitColor: evilTrait, mother: null, father: null })]
+      [plant({ tag: evilTag, mother: null, father: null, traits: [latestValue({ traitId: 3, value: evilTrait })] })],
+      [trait({ id: 3, name: "Note", type: "text", unit: null })]
     );
 
     const { container } = renderProjectRoutes(renderOptions);
@@ -273,7 +285,7 @@ describe("ProjectItem security (client)", () => {
     expect(await screen.findByText(evilTag)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: evilLine })).toBeInTheDocument();
     expect(screen.getByText("<i>origin</i>")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: `Edit Fruit color of ${evilTag}` })).toHaveTextContent(evilTrait);
+    expect(screen.getByTitle(evilTrait)).toHaveTextContent("<b onmouseover=alert(3)>Red</b".slice(0, 29));
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("script")).toBeNull();
     expect(container.querySelector("b")).toBeNull();
@@ -311,8 +323,10 @@ describe("ProjectItem security (client)", () => {
     api.updatePlantTraits.mockRejectedValue({ response: { status: 409, data: { message: "This plant was changed elsewhere. Reload to see the latest.<b>x</b>" } } });
 
     const { container } = renderProjectRoutes(renderOptions);
-    userEvent.click(await screen.findByRole("button", { name: "Edit Fruit color of RA-F3-001" }));
-    userEvent.type(screen.getByLabelText("Fruit color of RA-F3-001"), "x{enter}");
+    userEvent.click(await screen.findByRole("button", { name: "RA-F3-001" }));
+    const sheet = await screen.findByRole("dialog", { name: "RA-F3-001" });
+    userEvent.type(within(sheet).getByLabelText("Fruit color"), "x");
+    userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
 
     expect(await screen.findByText(/This plant was changed elsewhere/)).toBeInTheDocument();
     expect(container.querySelector("b")).toBeNull();

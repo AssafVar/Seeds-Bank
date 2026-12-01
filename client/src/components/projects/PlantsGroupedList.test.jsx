@@ -1,7 +1,7 @@
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../test-utils/renderWithProviders.jsx";
-import { line, plant, population } from "../../test-utils/pedigreeFixtures.js";
+import { latestValue, line, plant, population, trait } from "../../test-utils/pedigreeFixtures.js";
 import PlantsGroupedList from "./PlantsGroupedList.jsx";
 
 jest.mock("../../services/serverCalls.js", () => require("../../test-utils/serverCallsMock").mockServerCalls([]));
@@ -21,6 +21,10 @@ const props = (items, totalCount, over = {}) => ({
   onAction: jest.fn(),
   ...over,
 });
+
+const weight = trait();
+const colour = trait({ id: 2, name: "Fruit colour", type: "category", unit: null, displayOrder: 20 });
+const withValues = plant({ traits: [latestValue(), latestValue({ traitId: 2, value: null, optionId: 5, optionLabel: "Red" })] });
 
 const many = (n) => Array.from({ length: n }, (_, i) => plant({ plantId: `p${i}`, tag: `RA-${i}` }));
 
@@ -42,24 +46,24 @@ describe("PlantsGroupedList (phone)", () => {
   });
 
   it("opens the plant when the card is tapped, and the parent without opening the plant", () => {
-    const p = props([plant()], 1);
+    const p = props([withValues], 1, { traits: [weight, colour] });
     renderWithProviders(<PlantsGroupedList {...p} />);
 
     userEvent.click(screen.getByRole("button", { name: "Mother RA-F2-004, opens plant" }));
     expect(p.onAction).toHaveBeenCalledWith({ type: "open-parent", parentId: "pl-m" });
     expect(p.onAction).not.toHaveBeenCalledWith(expect.objectContaining({ type: "open-plant" }));
 
-    userEvent.click(screen.getByText("Red · 88 g · Tan · 3.1 mg"));
+    userEvent.click(screen.getByText("Fruit weight 88 g · Fruit colour Red"));
     expect(p.onAction).toHaveBeenCalledWith(expect.objectContaining({ type: "open-plant" }));
   });
 
   it("shows 'No parents' for a founder and a Parent removed chip for an orphan", () => {
-    const founder = plant({ plantId: "f", tag: "FD-1", mother: null, father: null, fruitColor: null, fruitWeight: null, seedColor: null, seedWeight: null });
+    const founder = plant({ plantId: "f", tag: "FD-1", mother: null, father: null });
     const orphan = plant({ plantId: "o", tag: "RA-9", mother: { plantId: null, tag: "X", removed: true } });
-    renderWithProviders(<PlantsGroupedList {...props([founder, orphan], 2)} />);
+    renderWithProviders(<PlantsGroupedList {...props([founder, orphan], 2, { traits: [weight, colour] })} />);
 
     expect(screen.getByText("No parents")).toBeInTheDocument();
-    expect(screen.getByText("— · — · — · —")).toBeInTheDocument();
+    expect(screen.getAllByText("No trait values yet")).toHaveLength(2);
     expect(screen.getByRole("button", { name: "Parent removed, edit parents" })).toBeInTheDocument();
   });
 

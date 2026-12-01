@@ -10,7 +10,7 @@ import { alpha } from "@mui/material/styles";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import GrassIcon from "@mui/icons-material/Grass";
 import LinkOffIcon from "@mui/icons-material/LinkOff";
-import { traitColumns } from "../../libs/plantColumns";
+import { formatLatest, latestFor } from "../../libs/traits";
 import { KebabMenu, LineHeader, PopulationHeader, menuItem } from "./GroupHeaders.jsx";
 import { GenerationChip, ParentRemovedChip } from "./PedigreeChips.jsx";
 
@@ -55,9 +55,15 @@ function PlantCard({ plant, columns, onAction }) {
           <Typography variant="body2" color="text.secondary">No parents</Typography>
         )}
       </Box>
-      <Typography variant="body2" color="text.secondary">
-        {columns.map((c) => c.summary(plant[c.key]) || "—").join(" · ")}
-      </Typography>
+      {columns.length > 0 && (
+        <Typography variant="body2" color="text.secondary">
+          {columns
+            .map((t) => [t.name, formatLatest(t, latestFor(plant, t.id))])
+            .filter(([, value]) => value)
+            .map(([name, value]) => `${name} ${value}`)
+            .join(" · ") || "No trait values yet"}
+        </Typography>
+      )}
     </Paper>
   );
 }
@@ -75,9 +81,8 @@ export default function PlantsGroupedList({
   onGoToPage,
   onLoadMore,
   onAction,
-  traitKeys,
+  traits: columns = [],
 }) {
-  const columns = traitColumns(traitKeys);
   const [showAll, setShowAll] = useState(() => new Set());
 
   return (

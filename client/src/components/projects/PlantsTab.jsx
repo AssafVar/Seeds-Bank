@@ -19,7 +19,8 @@ import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import { getPlant } from "../../services/serverCalls";
 import { errorInfo, lineChips, lineNameMap, pluralPlants, visibleLines } from "../../libs/pedigree";
-import { readTraitKeys, saveTraitKeys } from "../../libs/plantColumns";
+import { readHiddenTraitIds, saveHiddenTraitIds, visibleTraits } from "../../libs/traits";
+import useProjectTraits from "../../hooks/useProjectTraits";
 import AddPlantDialog from "./AddPlantDialog.jsx";
 import ContinueLineDialog from "./ContinueLineDialog.jsx";
 import CreateLineDialog from "./CreateLineDialog.jsx";
@@ -34,7 +35,6 @@ import UndoSnackbar from "./UndoSnackbar.jsx";
 
 const LINE_LIMIT = 20;
 const BIG_PROJECT = 100;
-const TRAITS = ["fruitColor", "fruitWeight", "seedColor", "seedWeight"];
 const srOnly = { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
 const FilterChip = ({ selected, label, onClick }) => (
@@ -94,7 +94,11 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
   const [announcement, setAnnouncement] = useState("");
   const [moreAnchor, setMoreAnchor] = useState(null);
   const [lineLimit, setLineLimit] = useState(LINE_LIMIT);
-  const [traitKeys, setTraitKeys] = useState(readTraitKeys);
+  const { traits } = useProjectTraits({ userId, projectId });
+  const [hiddenState, setHiddenState] = useState(() => ({ projectId, ids: readHiddenTraitIds(projectId) }));
+  // The choice belongs to the project: reading again when the project changes.
+  const hiddenTraitIds = hiddenState.projectId === projectId ? hiddenState.ids : readHiddenTraitIds(projectId);
+  const shownTraits = useMemo(() => visibleTraits(traits, hiddenTraitIds), [traits, hiddenTraitIds]);
   const initialised = useRef(false);
 
   const { lines, counts, filters, expandedLineIds } = p;
@@ -188,10 +192,6 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
     }
   };
 
-  const saveTrait = (plant, field, value) => {
-    const body = Object.fromEntries(TRAITS.map((k) => [k, plant[k] ?? ""]));
-    return p.updateTraits(plant.plantId, plant.populationId, { ...body, [field]: value, version: plant.version });
-  };
   const saveTraits = (plant, body) => p.updateTraits(plant.plantId, plant.populationId, body);
 
   const deletePlant = async (plant, confirm) => {
@@ -249,7 +249,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
     expandedPopulationIds: p.expandedPopulationIds,
     plantsByPopulation: p.plantsByPopulation,
     pageSize,
-    traitKeys,
+    traits: shownTraits,
     onToggleLine: p.toggleLine,
     onTogglePopulation: p.togglePopulation,
     onGoToPage: p.goToPage,
@@ -334,7 +334,12 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", mb: 2 }}>
             <FilterChip selected={filters.latestOnly} label="Latest generation only" onClick={() => p.setLatestOnly(!filters.latestOnly)} />
             <Box sx={{ flex: 1 }} />
-            <PlantColumnsMenu traitKeys={traitKeys} onChange={(keys) => { setTraitKeys(keys); saveTraitKeys(keys); }} />
+            <PlantColumnsMenu
+              traits={traits.filter((t) => !t.archived)}
+              hiddenIds={hiddenTraitIds}
+              projectId={projectId}
+              onChange={(ids) => { setHiddenState({ projectId, ids }); saveHiddenTraitIds(projectId, ids); }}
+            />
             {isMobile ? (
               <Button onClick={() => (allExpanded ? p.collapseAll() : p.expandAll(shown))} sx={{ minHeight: 44 }}>
                 {allExpanded ? "Collapse all" : "Expand all"}
@@ -361,7 +366,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
           ) : isMobile ? (
             <PlantsGroupedList {...groupProps} onLoadMore={p.loadMore} />
           ) : (
-            <PlantsGroupedTable {...groupProps} onPageSize={onPageSize} onSaveTrait={saveTrait} />
+            <PlantsGroupedTable {...groupProps} onPageSize={onPageSize} />
           )}
           {visible.length > lineLimit && (
             <Button onClick={() => setLineLimit((n) => n + LINE_LIMIT)} sx={{ minHeight: 44, mt: 1 }}>

@@ -1,7 +1,7 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../../test-utils/renderWithProviders.jsx";
-import { foundersLine, line, plant, population } from "../../test-utils/pedigreeFixtures.js";
+import { foundersLine, latestValue, line, plant, population, trait } from "../../test-utils/pedigreeFixtures.js";
 import PlantsGroupedTable from "./PlantsGroupedTable.jsx";
 
 jest.mock("../../services/serverCalls.js", () => require("../../test-utils/serverCallsMock").mockServerCalls([]));
@@ -19,7 +19,6 @@ const baseProps = (over = {}) => ({
   onGoToPage: jest.fn(),
   onPageSize: jest.fn(),
   onAction: jest.fn(),
-  onSaveTrait: jest.fn(),
   ...over,
 });
 
@@ -168,15 +167,42 @@ describe("PlantsGroupedTable", () => {
     });
   });
 
-  it("shows only the chosen trait columns and sizes the group rows to match", () => {
-    const props = open([line()], { 10: { items: [plant()], page: 1, totalCount: 1, status: "ready" } });
-    renderWithProviders(<PlantsGroupedTable {...props} traitKeys={["fruitColor", "seedWeight"]} />);
+  it("shows one column per trait with the latest value, and a dash where there is none", () => {
+    const traits = [
+      trait(),
+      trait({ id: 2, name: "Fruit colour", type: "category", unit: null, displayOrder: 20 }),
+      trait({ id: 3, name: "Cracking", type: "boolean", unit: null, displayOrder: 30 }),
+      trait({ id: 4, name: "Note", type: "text", unit: null, displayOrder: 40 }),
+    ];
+    const long = "A very long remark that should be cut off in the cell";
+    const p = plant({
+      traits: [
+        latestValue({ value: 88 }),
+        latestValue({ traitId: 2, value: null, optionId: 9, optionLabel: "Red" }),
+        latestValue({ traitId: 3, value: false }),
+      ],
+    });
+    const other = plant({ plantId: "pl-2", tag: "RA-F3-002", traits: [latestValue({ traitId: 4, value: long })] });
+    const props = open([line()], { 10: { items: [p, other], page: 1, totalCount: 2, status: "ready" } });
+    renderWithProviders(<PlantsGroupedTable {...props} traits={traits} />);
 
-    expect(screen.getByRole("columnheader", { name: "Fruit color" })).toBeInTheDocument();
-    expect(screen.getByRole("columnheader", { name: "Seed wt (mg)" })).toBeInTheDocument();
-    expect(screen.queryByRole("columnheader", { name: "Fruit wt (g)" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Edit Seed color of RA-F3-001" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Edit Fruit color of RA-F3-001" })).toBeInTheDocument();
-    expect(document.querySelector("td[colspan]")).toHaveAttribute("colspan", "6");
+    ["Fruit weight", "Fruit colour", "Cracking", "Note"].forEach((name) => expect(screen.getByRole("columnheader", { name })).toBeInTheDocument());
+    const row = screen.getByRole("row", { name: /RA-F3-001/ });
+    expect(within(row).getByText("88 g")).toBeInTheDocument();
+    expect(within(row).getByText("Red")).toBeInTheDocument();
+    expect(within(row).getByText("No")).toBeInTheDocument();
+    expect(within(row).getAllByLabelText("No value")).toHaveLength(1);
+    const otherRow = screen.getByRole("row", { name: /RA-F3-002/ });
+    expect(within(otherRow).getByText(/^A very long remark/)).toHaveTextContent(/…$/);
+    expect(within(otherRow).getByText(/^A very long remark/)).toHaveAttribute("title", expect.stringMatching(/^A very long remark/));
+    expect(document.querySelector("td[colspan]")).toHaveAttribute("colspan", "8");
+  });
+
+  it("shows no trait columns when the project has no traits", () => {
+    const props = open([line()], { 10: { items: [plant()], page: 1, totalCount: 1, status: "ready" } });
+    renderWithProviders(<PlantsGroupedTable {...props} traits={[]} />);
+
+    expect(screen.queryByRole("columnheader", { name: "Fruit weight" })).not.toBeInTheDocument();
+    expect(document.querySelector("td[colspan]")).toHaveAttribute("colspan", "4");
   });
 });
