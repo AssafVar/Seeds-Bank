@@ -261,4 +261,40 @@ internal static class LatestValues
         }
         return result;
     }
+
+    // The newest observation of every non-archived number, scale, category
+    // and boolean trait for the plants of the given populations (text traits
+    // never count toward stability), grouped by population: one query for the
+    // project, whatever the number of plants.
+    public static async Task<Dictionary<int, List<PlantTraits>>> LoadForStabilityAsync(
+        AppDbContext db, string projectId, IReadOnlyCollection<int>? populationIds)
+    {
+        var plants = db.ProjectItems.AsNoTracking().Where(i => i.ProjectId == projectId && !i.Population.Line.IsFounders);
+        if (populationIds is not null) plants = plants.Where(i => populationIds.Contains(i.PopulationId));
+
+        var rows = await (
+            from o in db.PlantObservations.AsNoTracking()
+            where o.ProjectId == projectId
+                && !db.PlantObservations.Any(n => n.ProjectId == o.ProjectId && n.PlantId == o.PlantId && n.TraitId == o.TraitId
+                    && (n.ObservedOn > o.ObservedOn
+                        || (n.ObservedOn == o.ObservedOn && (n.CreatedAt > o.CreatedAt
+                            || (n.CreatedAt == o.CreatedAt && n.Id > o.Id)))))
+            join t in db.TraitDefinitions.AsNoTracking() on new { o.ProjectId, o.TraitId } equals new { t.ProjectId, TraitId = t.Id }
+            where !t.IsArchived && t.Type != TraitTypes.Text
+            join i in plants on new { o.ProjectId, o.PlantId } equals new { i.ProjectId, PlantId = i.PlantId }
+            select new { i.PopulationId, o.PlantId, o.TraitId, o.NumericValue, o.BoolValue, o.OptionId }).ToListAsync();
+
+        // Every plant counts toward its generation, valued or not.
+        var plantRows = await plants.Select(i => new { i.PopulationId, i.PlantId }).ToListAsync();
+        var valuesByPlant = rows.ToLookup(r => r.PlantId);
+
+        return plantRows
+            .GroupBy(p => p.PopulationId)
+            .ToDictionary(
+                g => g.Key,
+                g => g.Select(p => new PlantTraits(valuesByPlant[p.PlantId].Select(r =>
+                    r.NumericValue is { } n ? TraitValue.OfNumber(r.TraitId, (double)n)
+                    : r.OptionId is { } opt ? TraitValue.OfCategory(r.TraitId, opt.ToString(System.Globalization.CultureInfo.InvariantCulture))
+                    : TraitValue.OfCategory(r.TraitId, r.BoolValue == true ? "true" : "false")).ToList())).ToList());
+    }
 }

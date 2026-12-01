@@ -1,12 +1,9 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
-
 namespace SeedsBank.Server.Services.Pedigree;
 
 // All thresholds in one place.
 public static class StabilityRules
 {
-    // A population needs at least this many plants with every trait filled.
+    // A trait is judged in a generation only when at least this many plants have a value for it.
     public const int MinScoredPlants = 3;
 
     // At most this share of the scored plants may differ from the modal value.
@@ -28,25 +25,26 @@ public static class StabilityStates
     public const string None = "none";
 }
 
-// The values of one plant's traits in a fixed order. Step 1 fills it from the
-// four text columns; step 2 can fill it from each plant's latest typed
-// observation without changing the evaluator.
-public sealed record PlantTraits(IReadOnlyList<string?> Values)
+// One plant's latest value of one trait. Numbers carry Number; category,
+// scale and boolean values carry Category (the option id, or "true"/"false").
+// Text traits never reach the evaluator.
+public sealed record TraitValue(int TraitId, double? Number, string? Category)
 {
-    public static PlantTraits FromText(string? fruitColor, string? fruitWeight, string? seedColor, string? seedWeight) =>
-        new(new[] { fruitColor, fruitWeight, seedColor, seedWeight });
+    public static TraitValue OfNumber(int traitId, double number) => new(traitId, number, null);
+    public static TraitValue OfCategory(int traitId, string category) => new(traitId, null, category);
 }
+
+// The traits one plant has a value for (it may have none, or only some).
+public sealed record PlantTraits(IReadOnlyList<TraitValue> Values);
 
 // All plants of one generation (populations merged, across a rename chain).
 public sealed record GenerationSample(string Label, int Generation, IReadOnlyList<PlantTraits> Plants);
 
 public sealed record StabilityResult(string State, bool LooksStable, IReadOnlyList<string> GenerationsJudged);
 
-// Pure: "looks stable" from trait text, no database.
+// Pure: "looks stable" from per-trait values, no database.
 public static class StabilityEvaluator
 {
-    private static readonly Regex Leading = new(@"^\s*([+-]?\d+(?:[.,]\d+)?)", RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
     public static StabilityResult Evaluate(bool isFounders, bool isMarkedStable, IReadOnlyList<GenerationSample> generations)
     {
         if (isFounders) return new StabilityResult(StabilityStates.None, false, Array.Empty<string>());
@@ -82,66 +80,64 @@ public static class StabilityEvaluator
         return summaries.Skip(1).All(s => AgreeOnEveryTrait(first, s!));
     }
 
-    private sealed record TraitSummary(bool Numeric, string? ModalText, double Median);
+    private sealed record TraitSummary(bool Numeric, string? ModalCategory, double Median);
 
-    // Null when the generation is not uniform.
-    private static List<TraitSummary>? Summarise(GenerationSample sample)
+    // Each trait is judged on its own, on the plants that have a value for it;
+    // a trait with too few valued plants is not judged. Null when the
+    // generation is not uniform, or when no trait could be judged at all.
+    private static Dictionary<int, TraitSummary>? Summarise(GenerationSample sample)
     {
-        var scored = sample.Plants
-            .Where(p => p.Values.Count > 0 && p.Values.All(v => !string.IsNullOrWhiteSpace(v)))
-            .ToList();
+        var result = new Dictionary<int, TraitSummary>();
 
-        if (scored.Count < StabilityRules.MinScoredPlants) return null;
-
-        var traitCount = scored.Min(p => p.Values.Count);
-        var result = new List<TraitSummary>();
-
-        for (var t = 0; t < traitCount; t++)
+        foreach (var trait in sample.Plants.SelectMany(p => p.Values).GroupBy(v => v.TraitId))
         {
-            var values = scored.Select(p => p.Values[t]!.Trim()).ToList();
-            var numbers = values.Select(ParseNumber).ToList();
-            var numeric = numbers.All(n => n is not null);
+            // A plant counts once per trait.
+            var values = trait.ToList();
+            if (values.Count < StabilityRules.MinScoredPlants) continue;
 
             int off;
             TraitSummary summary;
-            if (numeric)
+            if (values.All(v => v.Number is not null))
             {
-                var list = numbers.Select(n => n!.Value).OrderBy(n => n).ToList();
+                var list = values.Select(v => v.Number!.Value).OrderBy(n => n).ToList();
                 var median = Median(list);
                 off = list.Count(n => !WithinTolerance(n, median));
                 summary = new TraitSummary(true, null, median);
             }
             else
             {
-                var normalised = values.Select(Normalise).ToList();
-                var modal = normalised
+                var modal = values
+                    .Select(v => v.Category ?? string.Empty)
                     .GroupBy(v => v)
                     .OrderByDescending(g => g.Count())
                     .ThenBy(g => g.Key, StringComparer.Ordinal)
                     .First();
-                off = normalised.Count - modal.Count();
+                off = values.Count - modal.Count();
                 summary = new TraitSummary(false, modal.Key, 0);
             }
 
-            if (off > StabilityRules.MaxOffTypeFraction * scored.Count) return null;
-            result.Add(summary);
+            if (off > StabilityRules.MaxOffTypeFraction * values.Count) return null;
+            result[trait.Key] = summary;
         }
 
-        return result;
+        return result.Count == 0 ? null : result;
     }
 
-    private static bool AgreeOnEveryTrait(List<TraitSummary> a, List<TraitSummary> b)
+    // Every trait judged in both generations must agree; at least one must be
+    // judged in both, so two generations scored on different traits are not
+    // called stable.
+    private static bool AgreeOnEveryTrait(Dictionary<int, TraitSummary> a, Dictionary<int, TraitSummary> b)
     {
-        if (a.Count != b.Count) return false;
-        for (var i = 0; i < a.Count; i++)
+        var common = 0;
+        foreach (var (id, x) in a)
         {
-            if (a[i].Numeric != b[i].Numeric) return false;
-            var same = a[i].Numeric
-                ? WithinTolerance(a[i].Median, b[i].Median)
-                : a[i].ModalText == b[i].ModalText;
+            if (!b.TryGetValue(id, out var y)) continue;
+            common++;
+            if (x.Numeric != y.Numeric) return false;
+            var same = x.Numeric ? WithinTolerance(x.Median, y.Median) : x.ModalCategory == y.ModalCategory;
             if (!same) return false;
         }
-        return true;
+        return common > 0;
     }
 
     private static bool WithinTolerance(double value, double reference)
@@ -156,16 +152,4 @@ public static class StabilityEvaluator
         var mid = sorted.Count / 2;
         return sorted.Count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
     }
-
-    private static double? ParseNumber(string text)
-    {
-        var m = Leading.Match(text);
-        if (!m.Success) return null;
-        return double.TryParse(m.Groups[1].Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var n)
-            ? n
-            : null;
-    }
-
-    private static string Normalise(string text) =>
-        string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).ToUpperInvariant();
 }
