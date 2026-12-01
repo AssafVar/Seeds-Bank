@@ -290,7 +290,7 @@ describe("ProjectItem", () => {
     expect(screen.getByRole("button", { name: "Create first line" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add founder plants" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Cross plants" })).toBeDisabled();
-    expect(screen.queryByLabelText("Search tag or trait")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Search by tag")).not.toBeInTheDocument();
     expect(screen.getByText("No plants yet")).toBeInTheDocument();
   });
 
