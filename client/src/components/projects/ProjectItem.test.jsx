@@ -10,7 +10,7 @@ jest.mock("../../services/serverCalls.js", () =>
   require("../../test-utils/serverCallsMock").mockServerCalls([
     "createLine", "createPlants", "createPopulation", "deleteLine", "deletePopulation", "deleteProjectPlant",
     "getFields", "getPlant", "getPlantCounts", "getPlants", "getProjectOverview", "getProjectTraits", "previewPlacement",
-    "renameLine", "setLineStable", "updatePlantParents", "updatePlantTraits",
+    "renameLine", "setLineStable", "updatePlantParents",
     "getObservations", "createObservations", "updateObservation", "deleteObservation",
   ])
 );

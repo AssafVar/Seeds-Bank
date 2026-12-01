@@ -162,9 +162,7 @@ public class PedigreeConcurrencyTests
         Assert.Equal(first.Line.Id, (await s.Db.Lines.SingleAsync(l => l.Name == "Roma A")).Id);
     }
 
-    // The plant's own version guards edits of its parents (the old trait
-    // edit is gone with the legacy columns); these are the rewritten versions
-    // of the three UpdateTraits version tests.
+    // The plant's own version guards edits of its parents.
     private static UpdateParentsRequest Move(PlantDto mother, PlantDto father, int version, string newLine) =>
         new() { MotherPlantId = mother.PlantId, FatherPlantId = father.PlantId, NewLineName = newLine, Version = version };
 
