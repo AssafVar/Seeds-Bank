@@ -246,7 +246,7 @@ export default function PlantTraitsSection({
               onClick={() => toggle(trait.id)}
               aria-expanded={open}
               aria-controls={panelId}
-              sx={{ display: "flex", width: "100%", gap: 1, px: 1.5, py: 1, minHeight: 56, textAlign: "left", justifyContent: "flex-start", borderRadius: 2 }}
+              sx={{ display: "flex", flexWrap: trait.type === "text" ? "wrap" : "nowrap", width: "100%", columnGap: 1, px: 1.5, py: 1, minHeight: 56, textAlign: "left", justifyContent: "flex-start", alignItems: "center", borderRadius: 2 }}
             >
               <Box sx={{ flex: 1, minWidth: 0 }}>
                 <Typography component="span" sx={{ display: "block", fontWeight: 650 }}>
@@ -256,10 +256,23 @@ export default function PlantTraitsSection({
                   {latest ? formatObservedOn(latest.observedOn) : "No observations yet"}
                 </Typography>
               </Box>
-              <Typography component="span" sx={{ fontWeight: 700, fontSize: "1.0625rem", overflowWrap: "anywhere", textAlign: "right", maxWidth: "50%" }}>
+              {/* Long free text goes on its own line below the name and is cut at two lines; the history shows it in full. */}
+              <Typography
+                component="span"
+                sx={{
+                  fontWeight: 700,
+                  fontSize: "1.0625rem",
+                  overflowWrap: "anywhere",
+                  display: "-webkit-box",
+                  WebkitBoxOrient: "vertical",
+                  WebkitLineClamp: 2,
+                  overflow: "hidden",
+                  ...(trait.type === "text" ? { order: 3, flexBasis: "100%", mt: 0.5, fontWeight: 600, fontSize: "0.9375rem" } : { textAlign: "right", maxWidth: "50%" }),
+                }}
+              >
                 {latest ? formatObservationValue(trait, latest) : <span aria-label="No value">—</span>}
               </Typography>
-              {open ? <ExpandLessIcon aria-hidden="true" /> : <ExpandMoreIcon aria-hidden="true" />}
+              {open ? <ExpandLessIcon aria-hidden="true" sx={{ order: 2 }} /> : <ExpandMoreIcon aria-hidden="true" sx={{ order: 2 }} />}
             </ButtonBase>
             <Collapse in={open} unmountOnExit>
               <Box id={panelId} sx={{ borderTop: 1, borderColor: "divider", p: 1.5, display: "flex", flexDirection: "column", gap: 1.5 }}>

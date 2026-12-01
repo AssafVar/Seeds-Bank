@@ -26,7 +26,7 @@ function Row({ trait, obs, firstOfDay, confirming, onEdit, onAskDelete, onKeep, 
             {value} on {date}. You can undo for a few seconds.
           </Typography>
         </Box>
-        <Button onClick={onKeep} sx={{ minHeight: 44 }}>
+        <Button autoFocus onClick={onKeep} sx={{ minHeight: 44 }}>
           Keep
         </Button>
         <Button color="error" variant="contained" onClick={onDelete} disabled={deleting} sx={{ minHeight: 44 }}>
@@ -63,7 +63,7 @@ function Row({ trait, obs, firstOfDay, confirming, onEdit, onAskDelete, onKeep, 
         <IconButton onClick={() => onEdit(obs)} aria-label={`Edit ${trait.name} of ${date}`} sx={touchSx}>
           <EditOutlinedIcon fontSize="small" />
         </IconButton>
-        <IconButton onClick={() => onAskDelete(obs)} aria-label={`Delete ${trait.name} of ${date}`} sx={touchSx}>
+        <IconButton data-delete-for={obs.id} onClick={() => onAskDelete(obs)} aria-label={`Delete ${trait.name} of ${date}`} sx={touchSx}>
           <DeleteOutlineIcon fontSize="small" />
         </IconButton>
       </Box>
@@ -80,6 +80,7 @@ export default function ObservationHistory({ userId, projectId, plantId, trait, 
   const [confirmId, setConfirmId] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const token = useRef(0);
+  const rootRef = useRef(null);
   const goneRef = useRef(onGone);
   goneRef.current = onGone;
 
@@ -127,8 +128,10 @@ export default function ObservationHistory({ userId, projectId, plantId, trait, 
     return hidden ? null : <Typography variant="body2" color="text.secondary">Nothing recorded for this plant yet.</Typography>;
   }
   let prevDate = "";
+  // Keep focus inside the card when the row it was on turns into the confirm, or goes away.
+  const focusSoon = (find) => setTimeout(() => find()?.focus(), 0);
   return (
-    <Box>
+    <Box ref={rootRef}>
       <Box component="ul" aria-label={`History of ${trait.name}, newest first`} sx={{ listStyle: "none", m: 0, p: 0 }}>
         {items.map((obs) => {
           const first = obs.observedOn !== prevDate;
@@ -144,7 +147,10 @@ export default function ObservationHistory({ userId, projectId, plantId, trait, 
                 deleting={deleting}
                 onEdit={(o) => onEdit(o)}
                 onAskDelete={(o) => setConfirmId(o.id)}
-                onKeep={() => setConfirmId(null)}
+                onKeep={() => {
+                  setConfirmId(null);
+                  focusSoon(() => rootRef.current?.querySelector(`[data-delete-for="${obs.id}"]`));
+                }}
                 onDelete={async () => {
                   setDeleting(true);
                   try {
@@ -152,6 +158,7 @@ export default function ObservationHistory({ userId, projectId, plantId, trait, 
                   } finally {
                     setDeleting(false);
                     setConfirmId(null);
+                    focusSoon(() => rootRef.current?.closest('[id^="trait-panel-"]')?.querySelector("[data-add-for]"));
                   }
                 }}
               />

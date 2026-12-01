@@ -12,9 +12,17 @@ import { NOTE_LIMIT, TEXT_VALUE_LIMIT, localToday, sortedOptions, valueHint } fr
 
 // Pressed-state choice buttons: levels, options and yes/no. Not a radio group
 // because "nothing picked yet" must be a valid state.
-function Choices({ label, describedBy, invalid, children }) {
+function Choices({ label, describedBy, invalid, scale, children }) {
   return (
-    <Box role="group" aria-label={label} aria-describedby={describedBy} data-invalid={invalid || undefined} tabIndex={invalid ? -1 : undefined} sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
+    <Box
+      role="group"
+      aria-label={label}
+      aria-describedby={describedBy}
+      data-invalid={invalid || undefined}
+      tabIndex={invalid ? -1 : undefined}
+      // A scale is a row of equal levels (wrapping only when there are many); other choices size to their label.
+      sx={scale ? { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(52px, 1fr))", gap: 1 } : { display: "flex", flexWrap: "wrap", gap: 1 }}
+    >
       {children}
     </Box>
   );
@@ -32,9 +40,9 @@ const choiceSx = {
   "&.Mui-selected .MuiTypography-root": { color: "primary.contrastText" },
 };
 
-function Choice({ selected, onPick, label, ariaLabel, children }) {
+function Choice({ selected, onPick, label, ariaLabel, compact, children }) {
   return (
-    <ToggleButton value={label} selected={selected} onChange={() => onPick()} aria-label={ariaLabel} sx={{ ...choiceSx, border: 1, flexDirection: "column", lineHeight: 1.2 }}>
+    <ToggleButton value={label} selected={selected} onChange={() => onPick()} aria-label={ariaLabel} sx={{ ...choiceSx, ...(compact ? { px: 0.25, minWidth: 0 } : null), border: 1, flexDirection: "column", lineHeight: 1.2 }}>
       {children}
     </ToggleButton>
   );
@@ -102,7 +110,7 @@ export default function ObservationForm({ trait, draft, nextLabel, onChange, onS
         <Typography component="div" variant="body2" sx={{ fontWeight: 600, mb: 0.5 }} id={`${valueId}-label`}>
           {trait.name}
         </Typography>
-        <Choices label={trait.name} describedBy={errors.value ? errId : undefined} invalid={Boolean(errors.value)}>
+        <Choices label={trait.name} describedBy={errors.value ? errId : undefined} invalid={Boolean(errors.value)} scale={trait.type === "scale"}>
           {options.map((o, i) => (
             <Choice
               key={o.id}
@@ -110,11 +118,12 @@ export default function ObservationForm({ trait, draft, nextLabel, onChange, onS
               selected={draft.value === String(o.id)}
               onPick={() => pick(o.id)}
               ariaLabel={trait.type === "scale" ? `${i + 1}, ${o.label}` : undefined}
+              compact={trait.type === "scale"}
             >
               {trait.type === "scale" ? (
                 <>
                   <span style={{ fontWeight: 700 }}>{i + 1}</span>
-                  <span style={{ fontSize: "0.7rem" }}>{o.label}</span>
+                  <span style={{ fontSize: "0.6875rem", overflowWrap: "break-word", maxWidth: "100%" }}>{o.label}</span>
                 </>
               ) : (
                 o.label
@@ -192,7 +201,7 @@ export default function ObservationForm({ trait, draft, nextLabel, onChange, onS
           {draft.general}
         </Alert>
       )}
-      <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+      <Box sx={{ display: "flex", columnGap: 0.5, rowGap: 1, flexWrap: "wrap" }}>
         <Button type="submit" variant="contained" disabled={draft.busy} sx={{ minHeight: 44 }}>
           {editing ? "Save changes" : "Save"}
         </Button>
@@ -201,7 +210,7 @@ export default function ObservationForm({ trait, draft, nextLabel, onChange, onS
             {nextLabel}
           </Button>
         )}
-        <Button type="button" onClick={onCancel} disabled={draft.busy} sx={{ minHeight: 44 }}>
+        <Button type="button" onClick={onCancel} disabled={draft.busy} sx={{ minHeight: 44, px: 1.5, minWidth: 0 }}>
           Cancel
         </Button>
       </Box>
