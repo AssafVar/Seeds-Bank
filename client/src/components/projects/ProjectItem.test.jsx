@@ -11,6 +11,7 @@ jest.mock("../../services/serverCalls.js", () =>
     "createLine", "createPlants", "createPopulation", "deleteLine", "deletePopulation", "deleteProjectPlant",
     "getFields", "getPlant", "getPlantCounts", "getPlants", "getProjectOverview", "getProjectTraits", "previewPlacement",
     "renameLine", "setLineStable", "updatePlantParents", "updatePlantTraits",
+    "getObservations", "createObservations", "updateObservation", "deleteObservation",
   ])
 );
 
@@ -114,8 +115,58 @@ describe("ProjectItem", () => {
     userEvent.click(await screen.findByRole("button", { name: "RA-F3-001" }));
 
     const sheet = await screen.findByRole("dialog", { name: "RA-F3-001" });
-    expect(within(sheet).getByLabelText("Fruit color")).toHaveValue("Red");
+    expect(within(sheet).getByRole("heading", { name: "Traits" })).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: /^Fruit weight/ })).toHaveTextContent("88 g");
     expect(within(sheet).getByText("Roma-A")).toBeInTheDocument();
+  });
+
+  describe("recording observations in the plant sheet", () => {
+    const second = () => plantWithValues({ plantId: "pl-2", tag: "RA-F3-002", traits: [] });
+    const emptyHistory = { items: [], page: 1, pageSize: 10, totalCount: 0 };
+
+    it("refetches the plant after a save, so the table shows the new latest value", async () => {
+      load();
+      api.getObservations.mockResolvedValue(emptyHistory);
+      api.createObservations.mockResolvedValue([{ id: 5, traitId: 1 }]);
+      api.getPlant.mockResolvedValue(plantWithValues({ traits: [latestValue({ value: 95, observationId: 5 }), latestValue({ traitId: 2, value: null, optionId: 5, optionLabel: "Red" })] }));
+
+      renderProjectRoutes(renderOptions);
+      userEvent.click(await screen.findByRole("button", { name: "RA-F3-001" }));
+      const sheet = await screen.findByRole("dialog", { name: "RA-F3-001" });
+      userEvent.click(within(sheet).getByRole("button", { name: /^Fruit weight/ }));
+      userEvent.click(await within(sheet).findByRole("button", { name: "Add observation" }));
+      userEvent.type(await within(sheet).findByLabelText("Value"), "95");
+      userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
+
+      await waitFor(() => expect(api.getPlant).toHaveBeenCalledWith("u1", "p1", "pl-1"));
+      await waitFor(() => expect(within(screen.getByRole("row", { name: /RA-F3-001/, hidden: true })).getByText("95 g")).toBeInTheDocument());
+      expect(within(sheet).getByRole("button", { name: /^Fruit weight/ })).toHaveTextContent("95 g");
+      expect(await screen.findByText("Fruit weight saved for RA-F3-001")).toBeInTheDocument();
+    });
+
+    it("Save and next plant opens the next plant in table order with the same trait ready", async () => {
+      load([line(), foundersLine()], [plantWithValues(), second()]);
+      api.getObservations.mockResolvedValue(emptyHistory);
+      api.createObservations.mockResolvedValue([{ id: 5, traitId: 1 }]);
+      api.getPlant.mockImplementation(async (u, p, id) => (id === "pl-1" ? plantWithValues() : second()));
+
+      renderProjectRoutes(renderOptions);
+      userEvent.click(await screen.findByRole("button", { name: "RA-F3-001" }));
+      let sheet = await screen.findByRole("dialog", { name: "RA-F3-001" });
+      userEvent.click(within(sheet).getByRole("button", { name: /^Fruit weight/ }));
+      userEvent.click(await within(sheet).findByRole("button", { name: "Add observation" }));
+      userEvent.type(await within(sheet).findByLabelText("Value"), "95");
+      userEvent.click(within(sheet).getByRole("button", { name: "Save and next plant" }));
+
+      sheet = await screen.findByRole("dialog", { name: "RA-F3-002" });
+      expect(await within(sheet).findByRole("form", { name: "New Fruit weight observation" })).toBeInTheDocument();
+      expect(api.createObservations).toHaveBeenCalledWith("u1", "p1", "pl-1", { items: [expect.objectContaining({ traitId: 1, value: 95 })] });
+      // the last plant has no next one
+      userEvent.type(within(sheet).getByLabelText("Value"), "7");
+      expect(within(sheet).queryByRole("button", { name: "Save and next plant" })).not.toBeInTheDocument();
+      expect(within(sheet).getByRole("button", { name: "Next plant" })).toBeDisabled();
+      expect(within(sheet).getByRole("button", { name: "Previous plant" })).toBeEnabled();
+    });
   });
 
   it("hides a trait column from the Columns menu and remembers it for this project on the next visit", async () => {
@@ -317,21 +368,24 @@ describe("ProjectItem security (client)", () => {
     await waitFor(() => expect(api.getPlantCounts).toHaveBeenCalledWith("u1", "p1", expect.objectContaining({ lineId: 1, latestOnly: true })));
   });
 
-  it("shows a server message as text and logs no response body when saving a trait fails", async () => {
+  it("shows a server message as text and logs no response body when recording a value fails", async () => {
     const spies = ["log", "warn", "error"].map((m) => jest.spyOn(console, m).mockImplementation(() => {}));
     load();
-    api.updatePlantTraits.mockRejectedValue({ response: { status: 409, data: { message: "This plant was changed elsewhere. Reload to see the latest.<b>x</b>" } } });
+    api.getObservations.mockResolvedValue({ items: [], page: 1, pageSize: 10, totalCount: 0 });
+    api.createObservations.mockRejectedValue({ response: { status: 400, data: { message: "Fruit weight is out of range.<b>x</b>", field: "items[0].value", code: "out_of_range" } } });
 
     const { container } = renderProjectRoutes(renderOptions);
     userEvent.click(await screen.findByRole("button", { name: "RA-F3-001" }));
     const sheet = await screen.findByRole("dialog", { name: "RA-F3-001" });
-    userEvent.type(within(sheet).getByLabelText("Fruit color"), "x");
+    userEvent.click(within(sheet).getByRole("button", { name: /^Fruit weight/ }));
+    userEvent.click(await within(sheet).findByRole("button", { name: "Add observation" }));
+    userEvent.type(await within(sheet).findByLabelText("Value"), "7");
     userEvent.click(within(sheet).getByRole("button", { name: "Save" }));
 
-    expect(await screen.findByText(/This plant was changed elsewhere/)).toBeInTheDocument();
+    expect(await screen.findByText(/Fruit weight is out of range/)).toBeInTheDocument();
     expect(container.querySelector("b")).toBeNull();
     spies.forEach((spy) => {
-      expect(JSON.stringify(spy.mock.calls)).not.toContain("changed elsewhere");
+      expect(JSON.stringify(spy.mock.calls)).not.toContain("out of range");
       spy.mockRestore();
     });
   });
