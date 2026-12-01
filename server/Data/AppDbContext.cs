@@ -23,6 +23,9 @@ public class AppDbContext : DbContext
     public DbSet<Line> Lines => Set<Line>();
     public DbSet<Population> Populations => Set<Population>();
     public DbSet<LineOrigin> LineOrigins => Set<LineOrigin>();
+    public DbSet<TraitDefinition> TraitDefinitions => Set<TraitDefinition>();
+    public DbSet<TraitOption> TraitOptions => Set<TraitOption>();
+    public DbSet<PlantObservation> PlantObservations => Set<PlantObservation>();
 
     // Every DateTime is a UTC wall-clock value or a calendar date, stored
     // without a zone (the server never converts between zones). Reads come
@@ -94,6 +97,7 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<FieldWorkLog>().HasIndex(l => new { l.FieldId, l.WorkDate });
 
         ConfigureBreeding(modelBuilder);
+        ConfigureTraits(modelBuilder);
     }
 
     // Lines, populations, plants. Everything inside a project's tree cascades
@@ -147,6 +151,9 @@ public class AppDbContext : DbContext
             e.HasOne(i => i.Population).WithMany().HasForeignKey(i => i.PopulationId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<ProjectItem>().WithMany().HasForeignKey(i => i.MotherPlantId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<ProjectItem>().WithMany().HasForeignKey(i => i.FatherPlantId).OnDelete(DeleteBehavior.SetNull);
+            // The target of plant_observations' composite foreign key, which ties an
+            // observation's plant to the observation's project.
+            e.HasAlternateKey(i => new { i.ProjectId, i.PlantId });
             e.HasIndex(i => new { i.ProjectId, i.Tag }).IsUnique();
             e.HasIndex(i => new { i.ProjectId, i.CreatedAt });
             e.HasIndex(i => i.PopulationId);
@@ -162,4 +169,82 @@ public class AppDbContext : DbContext
             e.Property(i => i.SeedWeight).HasColumnType("citext");
         });
     }
+
+    // Trait definitions, their options and the observations. Everything
+    // cascades from the project. An observation's plant and trait are tied to
+    // the observation's own project by composite foreign keys, so a row can
+    // never point across projects whatever a service does. An option that an
+    // observation uses cannot be deleted on its own (NO ACTION, checked at the
+    // end of the statement, so deleting the whole trait still cascades).
+    private static void ConfigureTraits(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<TraitDefinition>(e =>
+        {
+            e.HasOne<Project>().WithMany().HasForeignKey(t => t.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasAlternateKey(t => new { t.ProjectId, t.Id });
+            e.HasIndex(t => new { t.ProjectId, t.Name }).IsUnique();
+            e.Property(t => t.Name).HasColumnType("citext");
+            e.Property(t => t.MinValue).HasPrecision(18, 6);
+            e.Property(t => t.MaxValue).HasPrecision(18, 6);
+            e.Property(t => t.DisplayOrder).HasDefaultValue(0);
+            e.Property(t => t.IsArchived).HasDefaultValue(false);
+            e.Property(t => t.CreatedAt).HasDefaultValueSql("now() at time zone 'utc'");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_trait_definitions_name_length", "char_length(name) <= 100");
+                t.HasCheckConstraint("CK_trait_definitions_type", $"type IN ({SqlList(TraitTypes.All)})");
+                t.HasCheckConstraint("CK_trait_definitions_direction", $"direction IS NULL OR direction IN ({SqlList(TraitDirections.All)})");
+                t.HasCheckConstraint("CK_trait_definitions_number_only",
+                    "type = 'number' OR (unit IS NULL AND min_value IS NULL AND max_value IS NULL)");
+                t.HasCheckConstraint("CK_trait_definitions_min_max", "min_value IS NULL OR max_value IS NULL OR min_value <= max_value");
+                t.HasCheckConstraint("CK_trait_definitions_direction_type",
+                    "direction IS NULL OR type IN ('number', 'scale', 'boolean')");
+            });
+        });
+
+        modelBuilder.Entity<TraitOption>(e =>
+        {
+            e.HasOne<TraitDefinition>().WithMany(t => t.Options).HasForeignKey(o => o.TraitId).OnDelete(DeleteBehavior.Cascade);
+            e.HasAlternateKey(o => new { o.TraitId, o.Id });
+            e.HasIndex(o => new { o.TraitId, o.Label }).IsUnique();
+            e.HasIndex(o => new { o.TraitId, o.Position });
+            e.Property(o => o.Label).HasColumnType("citext");
+            e.ToTable(t => t.HasCheckConstraint("CK_trait_options_label_length", "char_length(label) <= 100"));
+        });
+
+        modelBuilder.Entity<PlantObservation>(e =>
+        {
+            e.HasOne<ProjectItem>().WithMany()
+                .HasForeignKey(o => new { o.ProjectId, o.PlantId })
+                .HasPrincipalKey(i => new { i.ProjectId, i.PlantId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<TraitDefinition>().WithMany()
+                .HasForeignKey(o => new { o.ProjectId, o.TraitId })
+                .HasPrincipalKey(t => new { t.ProjectId, t.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            // MATCH SIMPLE: with no option the key is not checked; with one, the
+            // option must belong to the observation's own trait.
+            e.HasOne<TraitOption>().WithMany()
+                .HasForeignKey(o => new { o.TraitId, o.OptionId })
+                .HasPrincipalKey(x => new { x.TraitId, x.Id })
+                .OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(o => new { o.PlantId, o.TraitId, o.ObservedOn, o.CreatedAt, o.Id })
+                .IsDescending(false, false, true, true, true);
+            e.HasIndex(o => o.TraitId);
+            e.HasIndex(o => o.OptionId).HasFilter("option_id IS NOT NULL");
+            e.Property(o => o.NumericValue).HasPrecision(18, 6);
+            e.Property(o => o.Confirmed).HasDefaultValue(true);
+            e.Property(o => o.CreatedAt).HasDefaultValueSql("now() at time zone 'utc'");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_plant_observations_one_value",
+                    "num_nonnulls(numeric_value, text_value, bool_value, option_id) = 1");
+                t.HasCheckConstraint("CK_plant_observations_text_length", "text_value IS NULL OR char_length(text_value) <= 500");
+                t.HasCheckConstraint("CK_plant_observations_source", $"source IN ({SqlList(ObservationSources.All)})");
+            });
+        });
+    }
+
+    // 'a', 'b' for a CHECK ... IN list; the values are compile-time constants.
+    private static string SqlList(IEnumerable<string> values) => string.Join(", ", values.Select(v => $"'{v}'"));
 }
