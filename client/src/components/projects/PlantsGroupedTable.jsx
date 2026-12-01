@@ -49,9 +49,10 @@ function ParentCell({ parent, role, onOpen, onEditParents }) {
 
 // The newest recorded value of a trait on this plant, read-only here.
 function TraitValueCell({ plant, trait }) {
-  const text = formatLatest(trait, latestFor(plant, trait.id));
+  const latest = latestFor(plant, trait.id);
+  const text = formatLatest(trait, latest);
   return text ? (
-    <Typography variant="body2" noWrap title={text}>{text}</Typography>
+    <Typography variant="body2" noWrap title={trait.type === "text" ? String(latest.value) : text}>{text}</Typography>
   ) : (
     <Typography variant="body2" color="text.secondary" aria-label="No value">—</Typography>
   );

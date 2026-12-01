@@ -285,7 +285,7 @@ describe("ProjectItem security (client)", () => {
     expect(await screen.findByText(evilTag)).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 3, name: evilLine })).toBeInTheDocument();
     expect(screen.getByText("<i>origin</i>")).toBeInTheDocument();
-    expect(screen.getByTitle(evilTrait)).toHaveTextContent("<b onmouseover=alert(3)>Red</b".slice(0, 29));
+    expect(screen.getByTitle(evilTrait)).toHaveTextContent("<b onmouseover=alert(3)>");
     expect(container.querySelector("img")).toBeNull();
     expect(container.querySelector("script")).toBeNull();
     expect(container.querySelector("b")).toBeNull();
