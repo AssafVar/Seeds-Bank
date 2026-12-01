@@ -47,18 +47,6 @@ public class ProjectItem
     [MaxLength(40)]
     public string? FatherRemovedTag { get; set; }
 
-    [Column("fruit_color")]
-    public string? FruitColor { get; set; }
-
-    [Column("fruit_weight")]
-    public string? FruitWeight { get; set; }
-
-    [Column("seed_color")]
-    public string? SeedColor { get; set; }
-
-    [Column("seed_weight")]
-    public string? SeedWeight { get; set; }
-
     // Optimistic concurrency: +1 on every update, including parent edits.
     [Column("row_version")]
     public int RowVersion { get; set; } = 1;

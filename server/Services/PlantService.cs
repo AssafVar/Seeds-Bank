@@ -101,12 +101,7 @@ public class PlantService : IPlantService
         {
             var pattern = InputRules.LikeContains(search);
             var esc = InputRules.LikeEscape;
-            query = query.Where(i =>
-                EF.Functions.Like(i.Tag, pattern, esc)
-                || EF.Functions.Like(i.FruitColor!, pattern, esc)
-                || EF.Functions.Like(i.FruitWeight!, pattern, esc)
-                || EF.Functions.Like(i.SeedColor!, pattern, esc)
-                || EF.Functions.Like(i.SeedWeight!, pattern, esc));
+            query = query.Where(i => EF.Functions.Like(i.Tag, pattern, esc));
         }
 
         return query;
@@ -186,11 +181,6 @@ public class PlantService : IPlantService
         var input = new PlanInput(
             Id(request.MotherPlantId), Id(request.FatherPlantId), request.LineId, request.StartNewLine, request.NewLineName,
             InputRules.ValidateSeason(request.Season), InputRules.ValidateYear(request.Year), request.FieldId, request.PopulationId);
-        var traits = (
-            FruitColor: InputRules.NormalizeTrait("fruitColor", request.FruitColor),
-            FruitWeight: InputRules.NormalizeTrait("fruitWeight", request.FruitWeight),
-            SeedColor: InputRules.NormalizeTrait("seedColor", request.SeedColor),
-            SeedWeight: InputRules.NormalizeTrait("seedWeight", request.SeedWeight));
 
         // A lost race on the line's tag counter or on a unique index retries
         // from scratch; the fixed-text 409 is the last resort.
@@ -268,10 +258,6 @@ public class PlantService : IPlantService
                     Population = population,
                     MotherPlantId = plan.Mother?.PlantId,
                     FatherPlantId = plan.Father?.PlantId,
-                    FruitColor = traits.FruitColor,
-                    FruitWeight = traits.FruitWeight,
-                    SeedColor = traits.SeedColor,
-                    SeedWeight = traits.SeedWeight,
                     RowVersion = 1,
                     CreatedAt = now,
                 });
@@ -313,10 +299,6 @@ public class PlantService : IPlantService
                 Mother = ParentRef(plan.Mother),
                 Father = ParentRef(plan.Father),
                 IsSelf = plan.Mother is not null && plan.Mother.PlantId == plan.Father?.PlantId,
-                FruitColor = c.FruitColor,
-                FruitWeight = c.FruitWeight,
-                SeedColor = c.SeedColor,
-                SeedWeight = c.SeedWeight,
                 ChildCount = 0,
                 Version = c.RowVersion,
                 CreatedAt = c.CreatedAt,
@@ -328,41 +310,6 @@ public class PlantService : IPlantService
             };
         });
     }
-
-    // ---- update traits ----
-
-    public async Task<PlantDto?> UpdateTraitsAsync(string projectId, string plantId, UpdatePlantRequest request)
-    {
-        var scope = new ProjectScope(_db, projectId);
-        var plant = await scope.FindPlantAsync(plantId, track: true);
-        if (plant is null) return null;
-
-        // State check after ownership and existence, before the input rules.
-        if (plant.RowVersion != request.Version) throw ServiceWrites.VersionConflict();
-
-        // Only the four trait fields exist on the request; a null leaves the
-        // trait as it is, blank text clears it.
-        var fruitColor = request.FruitColor is null ? null : new Change(InputRules.NormalizeTrait("fruitColor", request.FruitColor));
-        var fruitWeight = request.FruitWeight is null ? null : new Change(InputRules.NormalizeTrait("fruitWeight", request.FruitWeight));
-        var seedColor = request.SeedColor is null ? null : new Change(InputRules.NormalizeTrait("seedColor", request.SeedColor));
-        var seedWeight = request.SeedWeight is null ? null : new Change(InputRules.NormalizeTrait("seedWeight", request.SeedWeight));
-
-        await ServiceWrites.RunAsync(_db, 1, ServiceWrites.VersionConflict, async () =>
-        {
-            if (fruitColor is not null) plant.FruitColor = fruitColor.Value;
-            if (fruitWeight is not null) plant.FruitWeight = fruitWeight.Value;
-            if (seedColor is not null) plant.SeedColor = seedColor.Value;
-            if (seedWeight is not null) plant.SeedWeight = seedWeight.Value;
-            Bump(plant, request.Version);
-            await TouchProjectAsync(projectId, DateTime.UtcNow);
-            await _db.SaveChangesAsync();
-            return true;
-        });
-
-        return await GetPlantAsync(projectId, plantId);
-    }
-
-    private sealed record Change(string? Value);
 
     // The version goes up once per write. The client's version is the
     // original value, so a stale or forged one fails at the database too.
@@ -839,10 +786,6 @@ public class PlantService : IPlantService
             Mother = Ref(i.MotherPlantId, i.MotherRemovedTag),
             Father = Ref(i.FatherPlantId, i.FatherRemovedTag),
             IsSelf = i.MotherPlantId is not null && i.MotherPlantId == i.FatherPlantId,
-            FruitColor = i.FruitColor,
-            FruitWeight = i.FruitWeight,
-            SeedColor = i.SeedColor,
-            SeedWeight = i.SeedWeight,
             ChildCount = childCounts.GetValueOrDefault(i.PlantId),
             Traits = latest.GetValueOrDefault(i.PlantId) ?? new List<LatestValueDto>(),
             Version = i.RowVersion,

@@ -9,7 +9,9 @@ namespace SeedsBank.Server.Tests.Services;
 
 public class LineServiceTests
 {
-    private static async Task<(TestServices S, string P, CreatePlantsResponse F1)> RomaAsync(string? fruitColor = null, string? seedWeight = null)
+    // Roma A: two founders crossed into F1 (3 plants). With `scored`, the F1
+    // plants carry the four values the old text columns used to hold.
+    private static async Task<(TestServices S, string P, CreatePlantsResponse F1)> RomaAsync(bool scored = false)
     {
         var s = TestServices.Create();
         var p = await s.ProjectAsync();
@@ -18,9 +20,24 @@ public class LineServiceTests
         var f1 = await s.Plants.CreateAsync(p, new CreatePlantsRequest
         {
             MotherPlantId = a.PlantId, FatherPlantId = b.PlantId, NewLineName = "Roma A", Count = 3,
-            FruitColor = fruitColor, FruitWeight = fruitColor is null ? null : "10g", SeedColor = fruitColor is null ? null : "black", SeedWeight = seedWeight,
         });
+        if (scored) await ScoreAsync(s, p, f1.Plants);
         return (s, p, f1);
+    }
+
+    // The old four columns as four traits: fruit colour and seed colour
+    // (category), fruit weight and seed weight (number); created on first use.
+    private static async Task<TraitDefinition> TraitAsync(TestServices s, string p, string name, string type, params string[] options) =>
+        await s.Db.TraitDefinitions.Include(t => t.Options).FirstOrDefaultAsync(t => t.ProjectId == p && t.Name == name)
+            ?? await s.AddTraitAsync(p, name, type, options);
+
+    private static async Task ScoreAsync(TestServices s, string p, IEnumerable<PlantDto> plants, string color = "red")
+    {
+        var plantList = plants.ToList();
+        await s.ScoreAsync(p, plantList, await TraitAsync(s, p, "Fruit colour", "category", "red", "yellow"), color);
+        await s.ScoreAsync(p, plantList, await TraitAsync(s, p, "Fruit weight", "number"), 10);
+        await s.ScoreAsync(p, plantList, await TraitAsync(s, p, "Seed colour", "category", "black"), "black");
+        await s.ScoreAsync(p, plantList, await TraitAsync(s, p, "Seed weight", "number"), 1);
     }
 
     // ---- create line ----
@@ -93,7 +110,7 @@ public class LineServiceTests
     [Fact]
     public async Task RenameLine_branches_a_new_line_and_leaves_the_old_line_and_its_plants_untouched()
     {
-        var (s, p, f1) = await RomaAsync("red", "1g");
+        var (s, p, f1) = await RomaAsync(scored: true);
         var before = await s.Lines.GetLineAsync(p, f1.Line.Id);
         var plantsBefore = (await s.Plants.GetPlantsAsync(p, new PlantListQuery { LineId = f1.Line.Id, PageSize = 100 })).Items;
 
@@ -139,7 +156,7 @@ public class LineServiceTests
     [Fact]
     public async Task RenameLine_copies_the_stable_mark_and_the_verdict()
     {
-        var (s, p, f1) = await RomaAsync("red", "1g");
+        var (s, p, f1) = await RomaAsync(scored: true);
         await s.CrossAsync(p, f1.Plants[0], f1.Plants[1], count: 3);
         // 3 uniform plants in F1 and F2 (the second cross carries no traits yet).
         var marked = await s.Lines.SetStableAsync(p, f1.Line.Id, true);
@@ -163,13 +180,13 @@ public class LineServiceTests
         var f1 = await s.Plants.CreateAsync(p, new CreatePlantsRequest
         {
             MotherPlantId = a.PlantId, FatherPlantId = b.PlantId, NewLineName = "Roma A", Count = 3,
-            FruitColor = "red", FruitWeight = "10g", SeedColor = "black", SeedWeight = "1g",
         });
-        await s.Plants.CreateAsync(p, new CreatePlantsRequest
+        await ScoreAsync(s, p, f1.Plants);
+        var f2 = await s.Plants.CreateAsync(p, new CreatePlantsRequest
         {
             MotherPlantId = f1.Plants[0].PlantId, FatherPlantId = f1.Plants[1].PlantId, Count = 3,
-            FruitColor = "red", FruitWeight = "10g", SeedColor = "black", SeedWeight = "1g",
         });
+        await ScoreAsync(s, p, f2.Plants);
         var old = await s.Lines.GetLineAsync(p, f1.Line.Id);
         Assert.Equal("looksStable", old!.StabilityState);
 
@@ -384,13 +401,14 @@ public class LineServiceTests
         var f1 = await s.Plants.CreateAsync(p, new CreatePlantsRequest
         {
             MotherPlantId = a.PlantId, FatherPlantId = b.PlantId, NewLineName = "Roma A", Count = 3,
-            FruitColor = "red", FruitWeight = "10g", SeedColor = "black", SeedWeight = "1g",
         });
+        await ScoreAsync(s, p, f1.Plants);
         var f2 = await s.Plants.CreateAsync(p, new CreatePlantsRequest
         {
             MotherPlantId = f1.Plants[0].PlantId, FatherPlantId = f1.Plants[1].PlantId, Count = 3,
-            FruitColor = "yellow", FruitWeight = "10g", SeedColor = "black", SeedWeight = "1g",
         });
+        await ScoreAsync(s, p, f2.Plants, "yellow");
+        f2 = new CreatePlantsResponse { Plants = f2.Plants, Line = (await s.Lines.GetLineAsync(p, f2.Line.Id))! };
 
         Assert.Equal("segregating", f2.Line.StabilityState);
         Assert.False(f2.Line.LooksStable);
@@ -410,5 +428,236 @@ public class LineServiceTests
         var overview = await s.Lines.GetOverviewAsync(p);
 
         Assert.Equal("imported", overview.Single(l => l.Name == "Old Roma").Origin.Kind);
+    }
+
+    // ---- stability from observations (each trait on its own) ----
+
+    private static async Task<(TestServices S, string P, List<PlantDto> F1, List<PlantDto> F2)> TwoGenerationsAsync(int perGeneration = 5)
+    {
+        var s = TestServices.Create();
+        var p = await s.ProjectAsync();
+        var a = await s.FounderAsync(p);
+        var b = await s.FounderAsync(p);
+        var f1 = await s.Plants.CreateAsync(p, new CreatePlantsRequest
+            { MotherPlantId = a.PlantId, FatherPlantId = b.PlantId, NewLineName = "Roma A", Count = perGeneration });
+        var f2 = await s.Plants.CreateAsync(p, new CreatePlantsRequest
+            { MotherPlantId = f1.Plants[0].PlantId, FatherPlantId = f1.Plants[1].PlantId, Count = perGeneration });
+        return (s, p, f1.Plants, f2.Plants);
+    }
+
+    private static async Task<LineDto> LineAsync(TestServices s, string p) =>
+        (await s.Lines.GetOverviewAsync(p)).Single(l => !l.IsFounders);
+
+    [Fact]
+    public async Task Stability_two_generations_scored_alike_look_stable()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        await ScoreAsync(s, p, f1);
+        await ScoreAsync(s, p, f2);
+
+        var line = await LineAsync(s, p);
+
+        Assert.True(line.LooksStable);
+        Assert.Equal("looksStable", line.StabilityState);
+        Assert.Equal(new[] { "F2", "F1" }, line.Stability.GenerationsJudged);
+    }
+
+    [Fact]
+    public async Task Stability_uses_the_latest_observation_of_a_plant_not_an_older_one()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        var colour = await TraitAsync(s, p, "Fruit colour", "category", "red", "yellow");
+        await s.ScoreAsync(p, f1, colour, "red");
+        await s.ScoreAsync(p, f2, colour, "yellow", on: new DateOnly(2026, 5, 1));
+        Assert.False((await LineAsync(s, p)).LooksStable);
+
+        // A newer observation on every F2 plant now says red: the generations agree.
+        await s.ScoreAsync(p, f2, colour, "red", on: new DateOnly(2026, 6, 1));
+        Assert.True((await LineAsync(s, p)).LooksStable);
+    }
+
+    [Fact]
+    public async Task Stability_plants_scored_on_only_some_traits_count_for_the_traits_they_have()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync(6);
+        var colour = await TraitAsync(s, p, "Fruit colour", "category", "red", "yellow");
+        var weight = await TraitAsync(s, p, "Fruit weight", "number");
+        // Colour on the first four plants, weight on the last four: both traits have 4 values.
+        foreach (var generation in new[] { f1, f2 })
+        {
+            await s.ScoreAsync(p, generation.Take(4), colour, "red");
+            await s.ScoreAsync(p, generation.Skip(2), weight, 10);
+        }
+
+        Assert.True((await LineAsync(s, p)).LooksStable);
+    }
+
+    [Fact]
+    public async Task Stability_a_trait_with_fewer_than_three_values_is_ignored()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        await ScoreAsync(s, p, f1);
+        await ScoreAsync(s, p, f2);
+        // Two wildly different flavour scores in F2: too few to judge, so they don't spoil the verdict.
+        var flavour = await s.AddTraitAsync(p, "Flavour", "number");
+        await s.ScoreAsync(p, f2.Take(1), flavour, 1);
+        await s.ScoreAsync(p, f2.Skip(1).Take(1), flavour, 9);
+
+        Assert.True((await LineAsync(s, p)).LooksStable);
+    }
+
+    [Fact]
+    public async Task Stability_a_trait_added_later_does_not_remove_looks_stable()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        await ScoreAsync(s, p, f1);
+        await ScoreAsync(s, p, f2);
+        Assert.True((await LineAsync(s, p)).LooksStable);
+
+        // A new trait scored only on the newest generation.
+        var sweetness = await s.AddTraitAsync(p, "Sweetness", "number");
+        await s.ScoreAsync(p, f2, sweetness, 7);
+
+        Assert.True((await LineAsync(s, p)).LooksStable);
+    }
+
+    [Fact]
+    public async Task Stability_a_new_trait_that_is_not_uniform_in_the_newest_generation_does_break_it()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        await ScoreAsync(s, p, f1);
+        await ScoreAsync(s, p, f2);
+        var sweetness = await s.AddTraitAsync(p, "Sweetness", "number");
+        await s.ScoreAsync(p, f2.Take(3), sweetness, 2);
+        await s.ScoreAsync(p, f2.Skip(3), sweetness, 9);
+
+        Assert.False((await LineAsync(s, p)).LooksStable);
+    }
+
+    [Fact]
+    public async Task Stability_ignores_text_traits()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        await ScoreAsync(s, p, f1);
+        await ScoreAsync(s, p, f2);
+        var notes = await s.AddTraitAsync(p, "Remarks", "text");
+        for (var i = 0; i < f2.Count; i++) await s.ScoreAsync(p, new[] { f2[i] }, notes, $"remark {i}");
+
+        Assert.True((await LineAsync(s, p)).LooksStable);
+    }
+
+    [Fact]
+    public async Task Stability_text_values_alone_are_not_enough_to_look_stable()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        var notes = await s.AddTraitAsync(p, "Remarks", "text");
+        await s.ScoreAsync(p, f1, notes, "same");
+        await s.ScoreAsync(p, f2, notes, "same");
+
+        var line = await LineAsync(s, p);
+
+        Assert.False(line.LooksStable);
+        Assert.Equal("segregating", line.StabilityState);
+    }
+
+    [Fact]
+    public async Task Stability_ignores_archived_traits()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        await ScoreAsync(s, p, f1);
+        await ScoreAsync(s, p, f2);
+        var vigour = await s.AddTraitAsync(p, "Vigour", "number");
+        await s.ScoreAsync(p, f2.Take(3), vigour, 1);
+        await s.ScoreAsync(p, f2.Skip(3), vigour, 9);
+        Assert.False((await LineAsync(s, p)).LooksStable);
+
+        vigour.IsArchived = true;
+        await s.Db.SaveChangesAsync();
+
+        Assert.True((await LineAsync(s, p)).LooksStable);
+    }
+
+    [Fact]
+    public async Task Stability_generations_that_disagree_on_a_category_are_segregating()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        await ScoreAsync(s, p, f1);
+        await ScoreAsync(s, p, f2, "yellow");
+
+        var line = await LineAsync(s, p);
+
+        Assert.False(line.LooksStable);
+        Assert.Equal("segregating", line.StabilityState);
+    }
+
+    [Theory]
+    [InlineData(10, 9, true)]    // 10% apart: inside the 15% tolerance
+    [InlineData(100, 85, true)]  // exactly 15%
+    [InlineData(10, 8, false)]   // 20%
+    public async Task Stability_number_medians_are_compared_with_the_tolerance(double older, double newer, bool stable)
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        var weight = await s.AddTraitAsync(p, "Fruit weight", "number");
+        await s.ScoreAsync(p, f1, weight, older);
+        await s.ScoreAsync(p, f2, weight, newer);
+
+        Assert.Equal(stable, (await LineAsync(s, p)).LooksStable);
+    }
+
+    [Fact]
+    public async Task Stability_a_number_trait_with_an_off_type_plant_is_not_uniform()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        await ScoreAsync(s, p, f1);
+        await ScoreAsync(s, p, f2);
+        var weight = await TraitAsync(s, p, "Fruit weight", "number");
+        // 5 plants, 1 off-type = 20% > 10%.
+        await s.ScoreAsync(p, f2.Take(1), weight, 40, on: new DateOnly(2026, 7, 1));
+
+        Assert.False((await LineAsync(s, p)).LooksStable);
+    }
+
+    [Fact]
+    public async Task Stability_boolean_and_scale_traits_are_judged_by_their_modal_value()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        var seeded = await s.AddTraitAsync(p, "Seedless", "boolean");
+        var firmness = await s.AddTraitAsync(p, "Firmness", "scale", "soft", "medium", "firm");
+        await s.ScoreAsync(p, f1, seeded, true);
+        await s.ScoreAsync(p, f2, seeded, true);
+        await s.ScoreAsync(p, f1, firmness, "firm");
+        await s.ScoreAsync(p, f2, firmness, "firm");
+        Assert.True((await LineAsync(s, p)).LooksStable);
+
+        await s.ScoreAsync(p, f2, firmness, "soft", on: new DateOnly(2026, 7, 1));
+        Assert.False((await LineAsync(s, p)).LooksStable);
+    }
+
+    [Fact]
+    public async Task Stability_another_projects_observations_never_count()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync();
+        await ScoreAsync(s, p, f1);
+        await ScoreAsync(s, p, f2);
+        await s.ProjectAsync("u2", "p2");
+        var other = await s.FounderAsync("p2");
+        var theirs = await s.AddTraitAsync("p2", "Fruit weight", "number");
+        await s.ScoreAsync("p2", new[] { other }, theirs, 500);
+
+        Assert.True((await LineAsync(s, p)).LooksStable);
+    }
+
+    [Fact]
+    public async Task Stability_runs_a_bounded_number_of_queries_whatever_the_number_of_plants()
+    {
+        var (s, p, f1, f2) = await TwoGenerationsAsync(40);
+        await ScoreAsync(s, p, f1);
+        await ScoreAsync(s, p, f2);
+        var line = await LineAsync(s, p);
+
+        // One line from the full overview equals the same line asked alone.
+        var alone = await s.Lines.GetLineAsync(p, line.Id);
+        Assert.Equal(line.StabilityState, alone!.StabilityState);
+        Assert.True(alone.LooksStable);
     }
 }

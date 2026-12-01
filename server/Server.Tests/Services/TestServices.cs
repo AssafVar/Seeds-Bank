@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Options;
 using SeedsBank.Server.Data;
 using SeedsBank.Server.DTOs;
+using SeedsBank.Server.Models;
 using SeedsBank.Server.Services;
 using SeedsBank.Server.Services.Pedigree;
 
@@ -45,10 +46,46 @@ public sealed class TestServices
         return projectId;
     }
 
-    public async Task<PlantDto> FounderAsync(string projectId, string? tag = null, string? fruitColor = null)
+    public async Task<PlantDto> FounderAsync(string projectId, string? tag = null)
     {
-        var result = await Plants.CreateAsync(projectId, new CreatePlantsRequest { Tag = tag, FruitColor = fruitColor });
+        var result = await Plants.CreateAsync(projectId, new CreatePlantsRequest { Tag = tag });
         return result.Plants[0];
+    }
+
+    // A number or category/scale/boolean trait written straight to the
+    // database, for tests that need observed values without the API round trip.
+    public async Task<TraitDefinition> AddTraitAsync(string projectId, string name, string type, params string[] options)
+    {
+        var trait = new TraitDefinition { ProjectId = projectId, Name = name, Type = type };
+        for (var i = 0; i < options.Length; i++) trait.Options.Add(new TraitOption { Label = options[i], Position = i + 1 });
+        Db.TraitDefinitions.Add(trait);
+        await Db.SaveChangesAsync();
+        return trait;
+    }
+
+    // Records one value per plant: a double for a number trait, an option label
+    // for a category or scale, a bool for a boolean, a string for a text trait.
+    public async Task ScoreAsync(string projectId, IEnumerable<PlantDto> plants, TraitDefinition trait, object value, DateOnly? on = null)
+    {
+        foreach (var plant in plants)
+        {
+            var row = new PlantObservation
+            {
+                ProjectId = projectId, PlantId = plant.PlantId, TraitId = trait.Id,
+                ObservedOn = on ?? new DateOnly(2026, 6, 1), Source = ObservationSources.Typed, Confirmed = true, CreatedAt = DateTime.UtcNow,
+            };
+            switch (value)
+            {
+                case double d: row.NumericValue = (decimal)d; break;
+                case int i: row.NumericValue = i; break;
+                case bool b: row.BoolValue = b; break;
+                case string label when trait.Type == TraitTypes.Text: row.TextValue = label; break;
+                case string label: row.OptionId = trait.Options.Single(o => o.Label == label).Id; break;
+                default: throw new ArgumentException("Unsupported value", nameof(value));
+            }
+            Db.PlantObservations.Add(row);
+        }
+        await Db.SaveChangesAsync();
     }
 
     // A cross of two plants (new line when the parents are founders).

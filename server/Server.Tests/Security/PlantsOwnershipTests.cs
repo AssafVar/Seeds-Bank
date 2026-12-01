@@ -27,19 +27,6 @@ public class PlantsOwnershipTests
     }
 
     [Fact]
-    public async Task UpdatePlant_PlantOfOtherUsersProject_Returns404()
-    {
-        var t = await TwoUsers.CreateAsync();
-        var before = await t.SnapshotOfAAsync();
-
-        var result = await t.S.Plants.UpdateTraitsAsync(TwoUsers.ProjectB, t.AMother.PlantId,
-            new UpdatePlantRequest { FruitColor = "hacked", Version = t.AMother.Version });
-
-        Assert.Null(result);
-        Assert.Equal(before, await t.SnapshotOfAAsync());
-    }
-
-    [Fact]
     public async Task UpdateParents_PlantOfOtherUsersProject_Returns404()
     {
         var t = await TwoUsers.CreateAsync();
@@ -156,9 +143,9 @@ public class PlantsOwnershipTests
     public async Task Search_NeverMatchesOtherProjects()
     {
         var t = await TwoUsers.CreateAsync();
-        // The same trait text in both projects.
-        await t.S.Plants.CreateAsync(TwoUsers.ProjectA, new CreatePlantsRequest { FruitColor = "unique-purple" });
-        await t.S.Plants.CreateAsync(TwoUsers.ProjectB, new CreatePlantsRequest { FruitColor = "unique-purple" });
+        // The same tag in both projects.
+        await t.S.Plants.CreateAsync(TwoUsers.ProjectA, new CreatePlantsRequest { Tag = "unique-purple" });
+        await t.S.Plants.CreateAsync(TwoUsers.ProjectB, new CreatePlantsRequest { Tag = "unique-purple" });
 
         var b = await t.S.Plants.GetPlantsAsync(TwoUsers.ProjectB, new PlantListQuery { Q = "unique-purple" });
         var byTag = await t.S.Plants.GetPlantsAsync(TwoUsers.ProjectB, new PlantListQuery { Q = TwoUsers.SecretTag });
@@ -438,42 +425,6 @@ public class PlantsOwnershipTests
         Assert.Null(line.SuccessorLineId);
         Assert.Equal(4, line.NextSeq); // b1, b2, and this one
         Assert.Equal(0, plant.ChildCount);
-        Assert.Equal("red", plant.FruitColor);
-    }
-
-    [Fact]
-    public async Task UpdateTraits_CannotChangeTagLineGenerationParents()
-    {
-        var t = await TwoUsers.CreateAsync();
-        var plant = await BPlantAsync(t);
-        var body = $$"""
-            {"tag":"HACKED","lineId":{{t.AF1.Line.Id}},"populationId":{{t.AF1.Plants[0].PopulationId}},"generation":9,"kind":"S",
-             "motherPlantId":"{{t.B2.PlantId}}","fatherPlantId":"{{t.AMother.PlantId}}","projectId":"pA","plantId":"other","fruitColor":"green","version":1}
-            """;
-        var request = JsonSerializer.Deserialize<UpdatePlantRequest>(body, Web)!;
-
-        var updated = await t.S.Plants.UpdateTraitsAsync(TwoUsers.ProjectB, plant.PlantId, request);
-
-        Assert.Equal("green", updated!.FruitColor);
-        Assert.Equal(plant.Tag, updated.Tag);
-        Assert.Equal(plant.LineId, updated.LineId);
-        Assert.Equal(plant.PopulationId, updated.PopulationId);
-        Assert.Equal(plant.Generation, updated.Generation);
-        Assert.Equal(plant.Mother!.PlantId, updated.Mother!.PlantId);
-        Assert.Equal(plant.Father!.PlantId, updated.Father!.PlantId);
-        Assert.Equal(plant.PlantId, updated.PlantId);
-    }
-
-    [Fact]
-    public async Task UpdateTraits_CannotMovePlantToOtherProject()
-    {
-        var t = await TwoUsers.CreateAsync();
-        var request = JsonSerializer.Deserialize<UpdatePlantRequest>("""{"projectId":"pA","fruitColor":"moved","version":1}""", Web)!;
-
-        var updated = await t.S.Plants.UpdateTraitsAsync(TwoUsers.ProjectB, t.B1.PlantId, request);
-
-        Assert.Equal(TwoUsers.ProjectB, updated!.ProjectId);
-        Assert.Equal(TwoUsers.ProjectB, (await t.S.Db.ProjectItems.AsNoTracking().SingleAsync(i => i.PlantId == t.B1.PlantId)).ProjectId);
     }
 
     [Fact]
@@ -486,7 +437,7 @@ public class PlantsOwnershipTests
         };
         var requests = new[]
         {
-            typeof(CreatePlantsRequest), typeof(UpdatePlantRequest), typeof(UpdateParentsRequest), typeof(CreateLineRequest),
+            typeof(CreatePlantsRequest), typeof(UpdateParentsRequest), typeof(CreateLineRequest),
             typeof(RenameLineRequest), typeof(SetStableRequest), typeof(CreatePopulationRequest), typeof(PlantListQuery),
             typeof(PlantCountsQuery), typeof(PlacementPreviewQuery),
         };
@@ -498,7 +449,6 @@ public class PlantsOwnershipTests
         }
 
         // Tag only on create; isStable only on its own request.
-        Assert.DoesNotContain(typeof(UpdatePlantRequest).GetProperties(), p => p.Name == "Tag");
         Assert.DoesNotContain(typeof(UpdateParentsRequest).GetProperties(), p => p.Name == "Tag");
         Assert.DoesNotContain(typeof(CreatePlantsRequest).GetProperties(), p => p.Name == "IsStable");
         Assert.Contains(typeof(SetStableRequest).GetProperties(), p => p.Name == "IsStable");

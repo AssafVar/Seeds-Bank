@@ -48,17 +48,6 @@ public class InputRulesTests
     }
 
     [Fact]
-    public void Trait_is_trimmed_empty_becomes_null_and_bounded()
-    {
-        Assert.Equal("red", InputRules.NormalizeTrait("fruitColor", "  red "));
-        Assert.Null(InputRules.NormalizeTrait("fruitColor", "   "));
-        Assert.Null(InputRules.NormalizeTrait("fruitColor", null));
-        var ex = Assert.Throws<PedigreeException>(() => InputRules.NormalizeTrait("fruitColor", new string('a', 201)));
-        Assert.Equal("fruitColor", ex.Field);
-        Assert.Throws<PedigreeException>(() => InputRules.NormalizeTrait("seedColor", "a\u0007b"));
-    }
-
-    [Fact]
     public void Season_and_year()
     {
         Assert.Equal("Spring", InputRules.ValidateSeason("Spring"));

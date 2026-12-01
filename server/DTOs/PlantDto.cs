@@ -15,10 +15,6 @@ public class PlantDto
     public ParentRefDto? Mother { get; set; }
     public ParentRefDto? Father { get; set; }
     public bool IsSelf { get; set; }
-    public string? FruitColor { get; set; }
-    public string? FruitWeight { get; set; }
-    public string? SeedColor { get; set; }
-    public string? SeedWeight { get; set; }
     public int ChildCount { get; set; }
     // The newest value of each non-archived trait that has an observation.
     public List<LatestValueDto> Traits { get; set; } = new();

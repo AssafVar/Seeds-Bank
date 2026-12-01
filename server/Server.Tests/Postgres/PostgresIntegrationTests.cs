@@ -35,7 +35,7 @@ public class PostgresIntegrationTests
 
         Assert.Empty(db.Database.GetPendingMigrations());
         Assert.Equal(
-            new[] { "20261128151711_InitialPostgres", "20261128194157_AddHomeSummaryIndexes", "20261130170115_AddFieldWorkLogNote", "20261130200745_AddUserSecurityStamp", "20261201152958_AddTraitsAndObservations" },
+            new[] { "20261128151711_InitialPostgres", "20261128194157_AddHomeSummaryIndexes", "20261130170115_AddFieldWorkLogNote", "20261130200745_AddUserSecurityStamp", "20261201152958_AddTraitsAndObservations", "20261201173934_DropLegacyTraitColumns" },
             db.Database.GetAppliedMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
     }
@@ -174,18 +174,21 @@ public class PostgresIntegrationTests
     {
         using var pg = TestDbContextFactory.CreatePostgres();
         var (s, projectId) = await NewProjectAsync(pg);
-        await s.Plants.CreateAsync(projectId, new CreatePlantsRequest { Tag = "Tomato-A", FruitColor = "Deep Red" });
-        await s.Plants.CreateAsync(projectId, new CreatePlantsRequest { Tag = "Tomato-B", FruitColor = "100% green" });
-        await s.Plants.CreateAsync(projectId, new CreatePlantsRequest { Tag = "Pepper", SeedColor = "x_y" });
+        await s.Plants.CreateAsync(projectId, new CreatePlantsRequest { Tag = "Tomato-A" });
+        await s.Plants.CreateAsync(projectId, new CreatePlantsRequest { Tag = "Tomato-B" });
+        await s.Plants.CreateAsync(projectId, new CreatePlantsRequest { Tag = "Pepper_x" });
+        await s.Plants.CreateAsync(projectId, new CreatePlantsRequest { Tag = "Pepperxx" });
 
         async Task<string[]> Find(string q) =>
             (await s.Plants.GetPlantsAsync(projectId, new PlantListQuery { Q = q })).Items.Select(i => i.Tag).OrderBy(t => t).ToArray();
 
         Assert.Equal(new[] { "Tomato-A", "Tomato-B" }, await Find("TOMATO"));
-        Assert.Equal(new[] { "Tomato-A" }, await Find("deep red"));
-        Assert.Equal(new[] { "Tomato-B" }, await Find("100%"));
-        Assert.Equal(new[] { "Pepper" }, await Find("x_y"));
-        Assert.Empty(await Find("x_z"));
+        Assert.Equal(new[] { "Tomato-A" }, await Find("tomato-a"));
+        // An underscore is a literal, not "any one character".
+        Assert.Equal(new[] { "Pepper_x" }, await Find("r_x"));
+        Assert.Empty(await Find("r_z"));
+        // A percent sign is a literal too: no tag contains one.
+        Assert.Empty(await Find("%"));
         // A literal backslash is escaped, not taken as the escape character.
         Assert.Empty(await Find("\\"));
     }

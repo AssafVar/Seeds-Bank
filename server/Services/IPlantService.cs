@@ -25,7 +25,6 @@ public interface IPlantService
     Task<PlantDto?> GetPlantAsync(string projectId, string plantId);
     Task<PlacementPreviewDto> PreviewAsync(string projectId, PlacementPreviewQuery query);
     Task<CreatePlantsResponse> CreateAsync(string projectId, CreatePlantsRequest request);
-    Task<PlantDto?> UpdateTraitsAsync(string projectId, string plantId, UpdatePlantRequest request);
     Task<UpdateParentsResponse?> UpdateParentsAsync(string projectId, string plantId, UpdateParentsRequest request);
     Task<DeletePlantResult> DeleteAsync(string projectId, string plantId, bool confirm);
 }
