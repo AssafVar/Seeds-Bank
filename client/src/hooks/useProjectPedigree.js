@@ -12,7 +12,6 @@ import {
   renameLine as apiRenameLine,
   setLineStable,
   updatePlantParents,
-  updatePlantTraits,
 } from "../services/serverCalls";
 
 export const SEARCH_DEBOUNCE_MS = 300;
@@ -50,7 +49,6 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25, o
   const [expandedLineIds, setExpandedLineIds] = useState(() => new Set());
   const [expandedPopulationIds, setExpandedPopulationIds] = useState(() => new Set());
   const [plantsByPopulation, setPlantsByPopulation] = useState({});
-  const [drafts, setDrafts] = useState({});
   const [undoQueue, setUndoQueue] = useState([]);
 
   // Refs hold the latest values for async callbacks (no stale closures).
@@ -242,12 +240,6 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25, o
     [loadPlants]
   );
 
-  const setDraft = useCallback((plantId, partial) => setDrafts((prev) => ({ ...prev, [plantId]: { ...prev[plantId], ...partial } })), []);
-  const clearDraft = useCallback((plantId) => setDrafts((prev) => {
-    const { [plantId]: removed, ...rest } = prev;
-    return rest;
-  }), []);
-
   // ---- undo slot (single visible, the rest queue) ----
   const pushUndo = useCallback((label, action) => setUndoQueue((prev) => [...prev, { label, action }]), []);
   const dismissUndo = useCallback(() => setUndoQueue((prev) => prev.slice(1)), []);
@@ -284,27 +276,6 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25, o
       return result;
     },
     [applyLines, loadPlants, pushUndo, refreshAfterChange]
-  );
-
-  const updateTraits = useCallback(
-    async (plantId, populationId, body) => {
-      const { userId: u, projectId: p } = live.current;
-      try {
-        const plant = await updatePlantTraits(u, p, plantId, body);
-        setPlantsByPopulation((prev) => {
-          const page = prev[populationId];
-          if (!page) return prev;
-          return { ...prev, [populationId]: { ...page, items: page.items.map((i) => (i.plantId === plantId ? plant : i)) } };
-        });
-        clearDraft(plantId);
-        reloadOverview().catch(() => null);
-        return plant;
-      } catch (err) {
-        if (err?.response?.status === 409) loadPlants(populationId);
-        throw err;
-      }
-    },
-    [clearDraft, loadPlants, reloadOverview]
   );
 
   // Puts a freshly fetched plant (e.g. with new latest trait values) into the loaded page.
@@ -447,7 +418,6 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25, o
     expandedLineIds,
     expandedPopulationIds,
     plantsByPopulation,
-    drafts,
     undo: undoQueue[0] ?? null,
     setSearchText,
     setLineFilter: (id) => updateFilters({ lineId: id }),
@@ -458,15 +428,12 @@ export default function useProjectPedigree({ userId, projectId, pageSize = 25, o
     expandPopulation,
     goToPage,
     loadMore,
-    setDraft,
-    clearDraft,
     reload: reloadOverview,
     expandAll,
     collapseAll,
     dismissUndo,
     runUndo,
     createPlants,
-    updateTraits,
     replacePlant,
     updateParents,
     deletePlant,

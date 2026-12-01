@@ -1,4 +1,4 @@
-import { currentSeasonAndYear, errorInfo, suggestLineName, lineChips, orderLines, originText, traitSummary, visibleLines } from "./pedigree";
+import { currentSeasonAndYear, errorInfo, suggestLineName, lineChips, orderLines, originText, visibleLines } from "./pedigree";
 import { foundersLine, line, population } from "../test-utils/pedigreeFixtures";
 
 jest.mock("../services/serverCalls", () => ({
@@ -77,10 +77,6 @@ describe("helpers", () => {
     expect(currentSeasonAndYear(new Date(2026, 3, 5)).season).toBe("Spring");
     expect(currentSeasonAndYear(new Date(2026, 6, 5)).season).toBe("Summer");
     expect(currentSeasonAndYear(new Date(2026, 9, 5)).season).toBe("Autumn");
-  });
-
-  it("shows a dash for empty traits and adds units", () => {
-    expect(traitSummary({ fruitColor: "Red", fruitWeight: "88", seedColor: "", seedWeight: null })).toEqual(["Red", "88 g", "—", "—"]);
   });
 
   it("reads message, field and code from an error without keeping the body", () => {

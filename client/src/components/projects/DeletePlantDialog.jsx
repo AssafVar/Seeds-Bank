@@ -3,7 +3,7 @@ import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import { getPlants } from "../../services/serverCalls";
-import { errorInfo, traitSummary } from "../../libs/pedigree";
+import { errorInfo } from "../../libs/pedigree";
 import DialogModal from "../dialog/DialogModal.jsx";
 
 const SHOWN_CHILDREN = 3;
@@ -66,7 +66,7 @@ export default function DeletePlantDialog({ plant, lineName, userId, projectId, 
             {children.map((c) => (
               <li key={c.plantId}>
                 <Typography variant="body2">
-                  {`${c.tag} · ${roleOf(c)} · ${traitSummary(c).join(" · ")}`}
+                  {`${c.tag} · ${roleOf(c)}`}
                 </Typography>
               </li>
             ))}
