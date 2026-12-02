@@ -53,6 +53,20 @@ public class TraitsController : OwnedResourceControllerBase
         });
     }
 
+    // The breeder's targets for ranking: a full replace, never part of the
+    // trait edit above. Archived traits can be edited too.
+    [HttpPut("{traitId:int}/target")]
+    [RequestSizeLimit(65536)]
+    public async Task<IActionResult> SetTarget(string userId, string projectId, int traitId, TraitTargetRequest request)
+    {
+        if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
+        return await GuardedAsync(async () =>
+        {
+            var trait = await _traits.SetTargetAsync(projectId, traitId, request);
+            return trait is null ? NotFound() : Ok(trait);
+        });
+    }
+
     // Archiving (PUT archived) is the default way to retire a trait. Deleting
     // one that has observations needs confirm=true.
     [HttpDelete("{traitId:int}")]

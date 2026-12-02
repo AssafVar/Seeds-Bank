@@ -107,7 +107,17 @@ public class TraitMigrationTests
     {
         Assert.Equal(legacyBefore, await LegacySnapshotAsync(db));
 
-        var traits = await db.TraitDefinitions.AsNoTracking().Include(t => t.Options).ToListAsync();
+        // Only the columns that exist at the step 2 migration: the database may be
+        // before the selection-targets migration, which adds more trait columns.
+        var traits = await db.TraitDefinitions.AsNoTracking()
+            .Select(t => new TraitDefinition
+            {
+                Id = t.Id, ProjectId = t.ProjectId, Name = t.Name, Type = t.Type, Unit = t.Unit, Direction = t.Direction,
+                DisplayOrder = t.DisplayOrder, IsArchived = t.IsArchived,
+            })
+            .ToListAsync();
+        var options = await db.TraitOptions.AsNoTracking().ToListAsync();
+        foreach (var trait in traits) trait.Options = options.Where(o => o.TraitId == trait.Id).ToList();
         string Names(string project) => string.Join(",", traits.Where(t => t.ProjectId == project).OrderBy(t => t.DisplayOrder).Select(t => $"{t.Name}:{t.Type}:{t.Unit}"));
 
         // A: both colours are categories; weights split into numbers and verbatim text.

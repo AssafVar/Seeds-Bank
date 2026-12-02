@@ -303,6 +303,6 @@ public class PedigreeInputLimitTests
             }
         }
 
-        Assert.Equal(10, checkedActions); // create, parents (the trait update route was removed), line create, rename, stable, population create, trait create/update, observation create/update
+        Assert.Equal(11, checkedActions); // create, parents (the trait update route was removed), line create, rename, stable, population create, trait create/update/target, observation create/update
     }
 }

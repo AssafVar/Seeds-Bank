@@ -125,6 +125,14 @@ public class TraitService : ITraitService
                 }
             }
 
+            // An option that is the wanted value or a limit is never removed
+            // silently: the breeder changes the target first.
+            if (plan is not null && plan.Removed.Any(o => o.Id == trait.DesiredOptionId || o.Id == trait.CutOptionId))
+            {
+                throw PedigreeException.Conflict("options", PedigreeCodes.OptionInUse,
+                    "That option is a target or limit. Change the target first.");
+            }
+
             trait.Name = name;
             trait.Unit = unit;
             trait.MinValue = min;
@@ -160,6 +168,35 @@ public class TraitService : ITraitService
             foreach (var add in plan.Added) trait.Options.Add(new TraitOption { Label = add.Label, Position = add.Position });
             await _db.SaveChangesAsync();
             if (transaction is not null) await transaction.CommitAsync();
+            return true;
+        });
+
+        return await GetTraitAsync(projectId, traitId);
+    }
+
+    // ---- selection targets ----
+
+    public async Task<TraitDto?> SetTargetAsync(string projectId, int traitId, TraitTargetRequest request)
+    {
+        var trait = await _db.TraitDefinitions
+            .Include(t => t.Options)
+            .FirstOrDefaultAsync(t => t.ProjectId == projectId && t.Id == traitId);
+        if (trait is null) return null;
+
+        var target = TraitValueRules.ValidateTarget(trait, request);
+
+        await ServiceWrites.RunAsync(_db, 1, ServiceWrites.WriteConflict, async () =>
+        {
+            var now = DateTime.UtcNow;
+            trait.Weight = target.Weight;
+            trait.DesiredOptionId = target.DesiredOptionId;
+            trait.CutMin = target.CutMin;
+            trait.CutMax = target.CutMax;
+            trait.CutOptionId = target.CutOptionId;
+            trait.CutBool = target.CutBool;
+            trait.TargetsUpdatedAt = now;
+            await ServiceWrites.TouchProjectAsync(_db, projectId, now);
+            await _db.SaveChangesAsync();
             return true;
         });
 
@@ -277,5 +314,15 @@ public class TraitService : ITraitService
         Options = t.Options.OrderBy(o => o.Position).ThenBy(o => o.Id)
             .Select(o => new TraitOptionDto { Id = o.Id, Label = o.Label, Position = o.Position }).ToList(),
         ObservationCount = observationCount,
+        Target = new TraitTargetDto
+        {
+            Weight = t.Weight,
+            DesiredOptionId = t.DesiredOptionId,
+            CutMin = t.CutMin is { } cutLo ? TraitValueRules.Normalize(cutLo) : null,
+            CutMax = t.CutMax is { } cutHi ? TraitValueRules.Normalize(cutHi) : null,
+            CutOptionId = t.CutOptionId,
+            CutBool = t.CutBool,
+            UpdatedAt = t.TargetsUpdatedAt,
+        },
     };
 }

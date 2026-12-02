@@ -102,6 +102,33 @@ public class TraitControllersTests
     }
 
     [Fact]
+    public async Task SetTarget_returns_200_404_and_maps_rule_errors()
+    {
+        var (c, s) = Traits();
+        s.Setup(x => x.SetTargetAsync("p1", 1, It.IsAny<TraitTargetRequest>())).ReturnsAsync(new TraitDto { Id = 1 });
+        s.Setup(x => x.SetTargetAsync("p1", 2, It.IsAny<TraitTargetRequest>())).ReturnsAsync((TraitDto?)null);
+        s.Setup(x => x.SetTargetAsync("p1", 3, It.IsAny<TraitTargetRequest>())).ThrowsAsync(new PedigreeException("cutMin", "invalid_input", "bad", 400));
+        s.Setup(x => x.SetTargetAsync("p1", 4, It.IsAny<TraitTargetRequest>())).ThrowsAsync(new PedigreeException("desiredOptionId", "invalid_option", "no", 400));
+
+        Assert.IsType<OkObjectResult>(await c.SetTarget("u1", "p1", 1, new TraitTargetRequest { Weight = 2 }));
+        Assert.IsType<NotFoundResult>(await c.SetTarget("u1", "p1", 2, new TraitTargetRequest()));
+        var bad = Assert.IsType<ObjectResult>(await c.SetTarget("u1", "p1", 3, new TraitTargetRequest()));
+        Assert.Equal((400, "invalid_input", "cutMin"), (bad.StatusCode, Prop(bad.Value, "code"), Prop(bad.Value, "field")));
+        var option = Assert.IsType<ObjectResult>(await c.SetTarget("u1", "p1", 4, new TraitTargetRequest()));
+        Assert.Equal((400, "invalid_option"), (option.StatusCode, Prop(option.Value, "code")));
+    }
+
+    [Fact]
+    public async Task SetTarget_is_refused_for_the_wrong_user_and_a_foreign_project_without_calling_the_service()
+    {
+        var (c, s) = Traits(owns: false);
+
+        Assert.IsType<NotFoundResult>(await c.SetTarget("u1", "p1", 1, new TraitTargetRequest()));
+        Assert.IsType<ForbidResult>(await c.SetTarget("u2", "p1", 1, new TraitTargetRequest()));
+        s.Verify(x => x.SetTargetAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<TraitTargetRequest>()), Times.Never);
+    }
+
+    [Fact]
     public async Task DeleteTrait_answers_200_409_with_the_count_and_404()
     {
         var (c, s) = Traits();

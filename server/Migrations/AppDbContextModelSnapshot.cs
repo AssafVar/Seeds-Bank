@@ -620,6 +620,64 @@ namespace SeedsBank.Server.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SeedsBank.Server.Models.SelectionDecision", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("DecidedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("decided_at")
+                        .HasDefaultValueSql("now() at time zone 'utc'");
+
+                    b.Property<string>("Decision")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("decision");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<string>("PlantId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("plant_id");
+
+                    b.Property<int>("PopulationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("population_id");
+
+                    b.Property<string>("ProjectId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("project_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "PlantId");
+
+                    b.HasIndex("ProjectId", "PopulationId", "Decision");
+
+                    b.HasIndex("ProjectId", "PopulationId", "PlantId")
+                        .IsUnique();
+
+                    b.ToTable("selection_decisions", t =>
+                        {
+                            t.HasCheckConstraint("CK_selection_decisions_decision", "decision IN ('keep', 'maybe', 'discard')");
+
+                            t.HasCheckConstraint("CK_selection_decisions_note_length", "note IS NULL OR char_length(note) <= 500");
+                        });
+                });
+
             modelBuilder.Entity("SeedsBank.Server.Models.SiteContent", b =>
                 {
                     b.Property<int>("Id")
@@ -669,6 +727,28 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnName("created_at")
                         .HasDefaultValueSql("now() at time zone 'utc'");
 
+                    b.Property<bool?>("CutBool")
+                        .HasColumnType("boolean")
+                        .HasColumnName("cut_bool");
+
+                    b.Property<decimal?>("CutMax")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("cut_max");
+
+                    b.Property<decimal?>("CutMin")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("cut_min");
+
+                    b.Property<int?>("CutOptionId")
+                        .HasColumnType("integer")
+                        .HasColumnName("cut_option_id");
+
+                    b.Property<int?>("DesiredOptionId")
+                        .HasColumnType("integer")
+                        .HasColumnName("desired_option_id");
+
                     b.Property<string>("Direction")
                         .HasColumnType("text")
                         .HasColumnName("direction");
@@ -707,6 +787,10 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnType("character varying(255)")
                         .HasColumnName("project_id");
 
+                    b.Property<DateTime?>("TargetsUpdatedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("targets_updated_at");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasColumnType("text")
@@ -717,6 +801,12 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("unit");
 
+                    b.Property<short>("Weight")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)0)
+                        .HasColumnName("weight");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ProjectId", "Name")
@@ -724,6 +814,16 @@ namespace SeedsBank.Server.Migrations
 
                     b.ToTable("trait_definitions", t =>
                         {
+                            t.HasCheckConstraint("CK_trait_definitions_cut_bool", "cut_bool IS NULL OR type = 'boolean'");
+
+                            t.HasCheckConstraint("CK_trait_definitions_cut_min_max", "cut_min IS NULL OR cut_max IS NULL OR cut_min <= cut_max");
+
+                            t.HasCheckConstraint("CK_trait_definitions_cut_number", "(cut_min IS NULL AND cut_max IS NULL) OR type = 'number'");
+
+                            t.HasCheckConstraint("CK_trait_definitions_cut_option", "cut_option_id IS NULL OR type IN ('scale', 'category')");
+
+                            t.HasCheckConstraint("CK_trait_definitions_desired_option", "desired_option_id IS NULL OR type = 'category'");
+
                             t.HasCheckConstraint("CK_trait_definitions_direction", "direction IS NULL OR direction IN ('higher', 'lower', 'none')");
 
                             t.HasCheckConstraint("CK_trait_definitions_direction_type", "direction IS NULL OR type IN ('number', 'scale', 'boolean')");
@@ -735,6 +835,10 @@ namespace SeedsBank.Server.Migrations
                             t.HasCheckConstraint("CK_trait_definitions_number_only", "type = 'number' OR (unit IS NULL AND min_value IS NULL AND max_value IS NULL)");
 
                             t.HasCheckConstraint("CK_trait_definitions_type", "type IN ('number', 'scale', 'category', 'boolean', 'text')");
+
+                            t.HasCheckConstraint("CK_trait_definitions_weight", "weight BETWEEN 0 AND 5");
+
+                            t.HasCheckConstraint("CK_trait_definitions_weight_type", "type <> 'text' OR weight = 0");
                         });
                 });
 
@@ -1026,6 +1130,16 @@ namespace SeedsBank.Server.Migrations
                         .IsRequired();
 
                     b.Navigation("Population");
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.SelectionDecision", b =>
+                {
+                    b.HasOne("SeedsBank.Server.Models.Population", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "PopulationId")
+                        .HasPrincipalKey("ProjectId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("SeedsBank.Server.Models.TraitDefinition", b =>
