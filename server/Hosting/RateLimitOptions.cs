@@ -20,6 +20,13 @@ public class RateLimitOptions
 
     [Range(1, 86_400)]
     public int SignupWindowSeconds { get; set; } = 3600;
+
+    // Per signed-in user, on the selection ranking and the bulk decision.
+    [Range(1, 100_000)]
+    public int SelectionPermitLimit { get; set; } = 30;
+
+    [Range(1, 86_400)]
+    public int SelectionWindowSeconds { get; set; } = 60;
 }
 
 // Per-account backoff for failed logins, on top of the per-IP limit. Section "LoginThrottle".
