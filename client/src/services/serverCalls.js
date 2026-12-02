@@ -587,3 +587,58 @@ export const updateObservation = async (userId, projectId, plantId, observationI
 export const deleteObservation = async (userId, projectId, plantId, observationId) => {
   await api.delete(`${observationsPath(userId, projectId, plantId)}/${encodeURIComponent(observationId)}`);
 };
+
+// ---- Breeding: selection (targets, ranking, decisions) ----
+// Rethrow so callers can read response.data.{message,field,code}. A body-less
+// 404 means the project, population, trait or plant no longer exists; 409
+// plant_not_in_population means the plant moved to another population.
+const selectionPath = (userId, projectId, populationId) =>
+  `${projectPath(userId, projectId)}/populations/${encodeURIComponent(populationId)}`;
+
+// A full replace of the trait's target: { weight (0-5), desiredOptionId?,
+// cutMin?, cutMax?, cutOptionId?, cutBool? }. Returns the trait.
+export const setTraitTarget = async (userId, projectId, traitId, body) => {
+  const response = await api.put(`${projectPath(userId, projectId)}/traits/${encodeURIComponent(traitId)}/target`, body);
+  return response.data;
+};
+
+// list: ranked | cut. decision: any | keep | maybe | discard | undecided | review
+// (decided plants whose ranking changed since). sort: rank | tag. pageSize is
+// capped at 500. includeOrder adds rankedPlantIds (every ranked plant id in rank
+// order, unpaged). Rate limited (429).
+export const getPopulationRanking = async (
+  userId, projectId, populationId,
+  { page = 1, pageSize = 50, list, decision, sort, includeOrder } = {},
+) => {
+  const response = await api.get(`${selectionPath(userId, projectId, populationId)}/ranking`, {
+    params: cleanParams({ page, pageSize, list, decision, sort, includeOrder }),
+  });
+  return response.data;
+};
+
+// Replaces the plant's decision: { decision: keep | maybe | discard, note? }.
+// Sending the same decision again marks it as reviewed. Returns { plantId, decision, note, decidedAt }.
+export const putDecision = async (userId, projectId, populationId, plantId, body) => {
+  const response = await api.put(`${selectionPath(userId, projectId, populationId)}/decisions/${encodeURIComponent(plantId)}`, body);
+  return response.data;
+};
+
+// Safe to repeat: clearing a plant without a decision is fine.
+export const deleteDecision = async (userId, projectId, populationId, plantId) => {
+  await api.delete(`${selectionPath(userId, projectId, populationId)}/decisions/${encodeURIComponent(plantId)}`);
+};
+
+// `items`: [{ plantId, decision | null }] (null clears), 1 to 1000, all or none.
+// Existing notes stay. Returns { saved, cleared }. Rate limited (429).
+export const bulkDecisions = async (userId, projectId, populationId, { items }) => {
+  const response = await api.post(`${selectionPath(userId, projectId, populationId)}/decisions/bulk`, { items });
+  return response.data;
+};
+
+// The plants decided "keep": { items: [{ plantId, tag, note, decidedAt }], page, pageSize, totalCount }.
+export const getKeptPlants = async (userId, projectId, populationId, { page = 1, pageSize = 50 } = {}) => {
+  const response = await api.get(`${selectionPath(userId, projectId, populationId)}/kept`, {
+    params: cleanParams({ page, pageSize }),
+  });
+  return response.data;
+};

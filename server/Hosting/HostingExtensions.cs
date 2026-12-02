@@ -52,6 +52,10 @@ public static class HostingExtensions
         services.AddScoped<LoginThrottleFilter>();
         services.AddSingleton<AccountRateLimiter>();
         services.AddScoped<AccountRateLimitFilter>();
+        services.AddSingleton<SelectionRateLimiter>();
+        services.AddScoped<SelectionRateLimitFilter>();
+        services.AddSingleton<DecisionWriteRateLimiter>();
+        services.AddScoped<DecisionWriteRateLimitFilter>();
         services.AddHealthChecks();
         services.AddRateLimiter(options =>
         {
