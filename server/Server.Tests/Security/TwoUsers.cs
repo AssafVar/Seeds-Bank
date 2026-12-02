@@ -112,6 +112,8 @@ public sealed class TwoUsers
                 .Select(o => new { o.Id, o.TraitId, o.Label, o.Position }).ToListAsync(),
             Observations = await S.Db.PlantObservations.AsNoTracking().Where(o => o.ProjectId == ProjectA).OrderBy(o => o.Id)
                 .Select(o => new { o.Id, o.PlantId, o.TraitId, o.NumericValue, o.TextValue, o.BoolValue, o.OptionId, o.ObservedOn, o.Source, o.Confirmed, o.Note, o.CreatedAt }).ToListAsync(),
+            Decisions = await S.Db.SelectionDecisions.AsNoTracking().Where(d => d.ProjectId == ProjectA).OrderBy(d => d.Id)
+                .Select(d => new { d.PlantId, d.PopulationId, d.Decision, d.Note, d.DecidedAt }).ToListAsync(),
             Origins = await S.Db.LineOrigins.AsNoTracking().Where(o => o.Line.ProjectId == ProjectA).OrderBy(o => o.Id).CountAsync(),
         });
 }
