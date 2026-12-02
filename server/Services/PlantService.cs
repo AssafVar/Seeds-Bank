@@ -356,6 +356,26 @@ public class PlantService : IPlantService
             var (line, population) = Materialize(projectId, plan,
                 plan.Line is null ? await TakenCodesAsync(projectId) : Array.Empty<string>());
 
+            // A decision belongs to the plant in its population: when the plant
+            // moves, its decisions for the old population go first (the database
+            // also refuses a move that would leave one behind), in the same
+            // transaction as the plant UPDATE.
+            await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync() : null;
+            if (population.Id != previousPopulationId)
+            {
+                if (_db.Database.IsRelational())
+                {
+                    await _db.SelectionDecisions
+                        .Where(d => d.ProjectId == projectId && d.PlantId == plantId && d.PopulationId == previousPopulationId)
+                        .ExecuteDeleteAsync();
+                }
+                else
+                {
+                    _db.SelectionDecisions.RemoveRange(_db.SelectionDecisions
+                        .Where(d => d.ProjectId == projectId && d.PlantId == plantId && d.PopulationId == previousPopulationId));
+                }
+            }
+
             // The tag never changes; only parents, placement and version do.
             plant.Population = population;
             plant.MotherPlantId = plan.Mother!.PlantId;
@@ -365,6 +385,7 @@ public class PlantService : IPlantService
             Bump(plant, request.Version);
             await TouchProjectAsync(projectId, DateTime.UtcNow);
             await _db.SaveChangesAsync();
+            if (transaction is not null) await transaction.CommitAsync();
             return line.Id;
         });
 
@@ -446,6 +467,12 @@ public class PlantService : IPlantService
                 child.RowVersion++;
             }
 
+            // The database cascades the plant's decisions; the in-memory test
+            // provider has no cascade for untracked rows.
+            if (!_db.Database.IsRelational())
+            {
+                _db.SelectionDecisions.RemoveRange(_db.SelectionDecisions.Where(d => d.ProjectId == projectId && d.PlantId == plantId));
+            }
             _db.ProjectItems.Remove(plant);
             await TouchProjectAsync(projectId, DateTime.UtcNow);
             await _db.SaveChangesAsync();

@@ -23,5 +23,7 @@ public interface ITraitService
     Task<TraitDto?> GetTraitAsync(string projectId, int traitId);
     Task<TraitDto> CreateAsync(string projectId, CreateTraitRequest request);
     Task<TraitDto?> UpdateAsync(string projectId, int traitId, UpdateTraitRequest request);
+    // Replaces the trait's selection targets. Null: no such trait in this project.
+    Task<TraitDto?> SetTargetAsync(string projectId, int traitId, TraitTargetRequest request);
     Task<DeleteTraitResult> DeleteAsync(string projectId, int traitId, bool confirm);
 }

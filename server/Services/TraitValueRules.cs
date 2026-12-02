@@ -106,6 +106,50 @@ public static class TraitValueRules
         return result;
     }
 
+    // ---- selection targets ----
+
+    // The targets of one trait, checked against its type and its own options.
+    // Every field is replaced (a field left out clears it).
+    public static ValidTarget ValidateTarget(TraitDefinition trait, TraitTargetRequest request)
+    {
+        var type = trait.Type;
+        if (request.Weight is < 0 or > 5) throw Invalid("weight", "The weight is 0 to 5.");
+        if (request.Weight > 0 && type == TraitTypes.Text) throw Invalid("weight", "A text trait does not take part in the ranking.");
+
+        if (request.DesiredOptionId is not null && type != TraitTypes.Category)
+        {
+            throw Invalid("desiredOptionId", "Only a category trait has a wanted value.");
+        }
+        if (request.CutMin is not null && type != TraitTypes.Number) throw Invalid("cutMin", "Only a number trait has a lowest allowed value.");
+        if (request.CutMax is not null && type != TraitTypes.Number) throw Invalid("cutMax", "Only a number trait has a highest allowed value.");
+        if (request.CutBool is not null && type != TraitTypes.Boolean) throw Invalid("cutBool", "Only a yes/no trait has a required answer.");
+        if (request.CutOptionId is not null && !TraitTypes.UsesOptions(type))
+        {
+            throw Invalid("cutOptionId", "Only a scale or category trait has a level or option limit.");
+        }
+
+        if (request.CutMin is { } lo && !FitsNumber(lo)) throw new PedigreeException("cutMin", PedigreeCodes.OutOfRange, "That number is too large.");
+        if (request.CutMax is { } hi && !FitsNumber(hi)) throw new PedigreeException("cutMax", PedigreeCodes.OutOfRange, "That number is too large.");
+        var min = request.CutMin is { } a ? Math.Round(a, NumberScale, MidpointRounding.AwayFromZero) : (decimal?)null;
+        var max = request.CutMax is { } b ? Math.Round(b, NumberScale, MidpointRounding.AwayFromZero) : (decimal?)null;
+        if (min is not null && !FitsNumber(min.Value)) throw new PedigreeException("cutMin", PedigreeCodes.OutOfRange, "That number is too large.");
+        if (max is not null && !FitsNumber(max.Value)) throw new PedigreeException("cutMax", PedigreeCodes.OutOfRange, "That number is too large.");
+        if (min is not null && max is not null && min > max) throw Invalid("cutMin", "The lowest allowed value cannot be above the highest.");
+
+        if (request.DesiredOptionId is { } desired && trait.Options.All(o => o.Id != desired))
+        {
+            throw new PedigreeException("desiredOptionId", PedigreeCodes.InvalidOption, "That option does not belong to this trait.");
+        }
+        if (request.CutOptionId is { } cut && trait.Options.All(o => o.Id != cut))
+        {
+            throw new PedigreeException("cutOptionId", PedigreeCodes.InvalidOption, "That option does not belong to this trait.");
+        }
+
+        return new ValidTarget((short)request.Weight, request.DesiredOptionId, min, max, request.CutOptionId, request.CutBool);
+    }
+
+    public sealed record ValidTarget(short Weight, int? DesiredOptionId, decimal? CutMin, decimal? CutMax, int? CutOptionId, bool? CutBool);
+
     // ---- observations ----
 
     public static string ValidateSource(string? source, string field)

@@ -22,6 +22,7 @@ public class TraitDto
     public bool Archived { get; set; }
     public List<TraitOptionDto> Options { get; set; } = new();
     public int ObservationCount { get; set; }
+    public TraitTargetDto Target { get; set; } = new();
 }
 
 // Project, id and created-at are not bindable: the route gives the project.
@@ -95,4 +96,45 @@ public class UpdateTraitRequest
 public class DeleteTraitResponse
 {
     public int ObservationsDeleted { get; set; }
+}
+
+// What the breeder wants from a trait when ranking plants (step 4). One set
+// per trait, so per project. Weight 0 = the trait does not count; the cut
+// fields are hard limits and work whatever the weight is.
+public class TraitTargetDto
+{
+    public int Weight { get; set; }
+
+    // Category: the wanted value (full marks; any other option 0).
+    public int? DesiredOptionId { get; set; }
+
+    // Number: a plant below CutMin or above CutMax is cut.
+    public decimal? CutMin { get; set; }
+    public decimal? CutMax { get; set; }
+
+    // Scale: cut a plant WORSE than this level, following the trait's
+    // direction (higher: lower position is cut; lower: higher position is
+    // cut); it does nothing while the direction is unset or none.
+    // Category: the plant must have exactly this option.
+    public int? CutOptionId { get; set; }
+
+    // Boolean: the answer a plant must have.
+    public bool? CutBool { get; set; }
+
+    public DateTime? UpdatedAt { get; set; }
+}
+
+// A full replace of the trait's targets: a field left out is cleared. Which
+// fields fit which trait type is checked in TraitValueRules.ValidateTarget.
+// The scale cut is accepted whatever the trait's direction is now.
+public class TraitTargetRequest
+{
+    [Range(0, 5)]
+    public int Weight { get; set; }
+
+    public int? DesiredOptionId { get; set; }
+    public decimal? CutMin { get; set; }
+    public decimal? CutMax { get; set; }
+    public int? CutOptionId { get; set; }
+    public bool? CutBool { get; set; }
 }
