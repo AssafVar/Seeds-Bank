@@ -21,19 +21,21 @@ public class SelectionController : OwnedResourceControllerBase
         _selection = selection;
     }
 
-    // list: ranked | cut. decision: any | keep | maybe | discard | undecided.
-    // sort: rank | tag. The targets are never taken from the request.
+    // list: ranked | cut. decision: any | keep | maybe | discard | undecided | review
+    // (decided plants whose ranking changed since). sort: rank | tag. includeOrder
+    // adds every ranked plant id in rank order. The targets are never taken from the request.
     [HttpGet("ranking")]
     [ServiceFilter(typeof(SelectionRateLimitFilter))]
     public async Task<IActionResult> GetRanking(
         string userId, string projectId, int populationId,
         [FromQuery] int page = 1, [FromQuery] int pageSize = SelectionService.DefaultPageSize,
-        [FromQuery] string? list = null, [FromQuery] string? decision = null, [FromQuery] string? sort = null)
+        [FromQuery] string? list = null, [FromQuery] string? decision = null, [FromQuery] string? sort = null,
+        [FromQuery] bool includeOrder = false)
     {
         if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
         return await GuardedAsync(async () =>
         {
-            var ranking = await _selection.GetRankingAsync(projectId, populationId, new RankingQuery(page, pageSize, list, decision, sort));
+            var ranking = await _selection.GetRankingAsync(projectId, populationId, new RankingQuery(page, pageSize, list, decision, sort, includeOrder));
             return ranking is null ? NotFound() : Ok(ranking);
         });
     }
@@ -41,6 +43,7 @@ public class SelectionController : OwnedResourceControllerBase
     // A full replace of the plant's decision (an upsert).
     [HttpPut("decisions/{plantId}")]
     [RequestSizeLimit(65536)]
+    [ServiceFilter(typeof(DecisionWriteRateLimitFilter))]
     public async Task<IActionResult> SetDecision(string userId, string projectId, int populationId, string plantId, SetDecisionRequest request)
     {
         if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
@@ -52,6 +55,7 @@ public class SelectionController : OwnedResourceControllerBase
     }
 
     [HttpDelete("decisions/{plantId}")]
+    [ServiceFilter(typeof(DecisionWriteRateLimitFilter))]
     public async Task<IActionResult> ClearDecision(string userId, string projectId, int populationId, string plantId)
     {
         if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
@@ -80,7 +84,10 @@ public class SelectionController : OwnedResourceControllerBase
         [FromQuery] int page = 1, [FromQuery] int pageSize = SelectionService.DefaultPageSize)
     {
         if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
-        var kept = await _selection.GetKeptPageAsync(projectId, populationId, page, pageSize);
-        return kept is null ? NotFound() : Ok(kept);
+        return await GuardedAsync(async () =>
+        {
+            var kept = await _selection.GetKeptPageAsync(projectId, populationId, page, pageSize);
+            return kept is null ? NotFound() : Ok(kept);
+        });
     }
 }

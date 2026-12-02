@@ -32,8 +32,8 @@ public class SelectionService : ISelectionService
         var decisionFilter = query.Decision?.Trim() ?? "any";
         var sort = query.Sort?.Trim() ?? "rank";
         if (list is not ("ranked" or "cut")) throw BadFilter("list", "The list is ranked or cut.");
-        if (decisionFilter is not ("any" or "undecided") && !SelectionDecisions.All.Contains(decisionFilter))
-            throw BadFilter("decision", "The decision filter is any, keep, maybe, discard or undecided.");
+        if (decisionFilter is not ("any" or "undecided" or "review") && !SelectionDecisions.All.Contains(decisionFilter))
+            throw BadFilter("decision", "The decision filter is any, keep, maybe, discard, undecided or review.");
         if (sort is not ("rank" or "tag")) throw BadFilter("sort", "Sort by rank or tag.");
 
         // The targets are read here, from the database; nothing in the request
@@ -65,8 +65,9 @@ public class SelectionService : ISelectionService
                 .Where(o => o.ProjectId == projectId && o.Confirmed && traitIds.Contains(o.TraitId)
                     && _db.ProjectItems.Any(i => i.ProjectId == o.ProjectId && i.PlantId == o.PlantId && i.PopulationId == populationId))
                 .MaxAsync(o => (DateTime?)o.CreatedAt);
+        // Only traits that take part in the ranking (scored or cut) count.
         var lastTargets = await _db.TraitDefinitions.AsNoTracking()
-            .Where(t => t.ProjectId == projectId && !t.IsArchived)
+            .Where(t => t.ProjectId == projectId && traitIds.Contains(t.Id))
             .MaxAsync(t => t.TargetsUpdatedAt);
         var lastChange = Latest(lastObservation, lastTargets, plants.Count == 0 ? null : plants.Max(p => p.CreatedAt));
 
@@ -88,6 +89,7 @@ public class SelectionService : ISelectionService
         {
             "any" => source,
             "undecided" => source.Where(o => !decisions.ContainsKey(o.PlantId)),
+            "review" => source.Where(o => decisions.TryGetValue(o.PlantId, out var d) && Changed(lastChange, d)),
             _ => source.Where(o => decisions.TryGetValue(o.PlantId, out var d) && d.Decision == decisionFilter),
         };
         var filtered = source.ToList();
@@ -110,17 +112,26 @@ public class SelectionService : ISelectionService
                 Maybe = decisions.Values.Count(d => d.Decision == SelectionDecisions.Maybe),
                 Discard = decisions.Values.Count(d => d.Decision == SelectionDecisions.Discard),
                 Undecided = plants.Count - decisions.Count,
+                ToReview = decisions.Values.Count(d => Changed(lastChange, d)),
             },
             Traits = result.Traits.Select(t => new RankingTraitDto
             {
                 TraitId = t.TraitId, Name = t.Name, Type = t.Type, Weight = t.Weight, State = t.State,
+                Direction = specs.First(x => x.TraitId == t.TraitId).Direction,
+                DesiredLabel = DesiredLabel(specs.First(x => x.TraitId == t.TraitId)),
             }).ToList(),
+            RankedPlantIds = query.IncludeOrder ? result.Ranked.Select(o => o.PlantId).ToList() : null,
             Items = new PagedResultDto<RankedPlantDto>
             {
                 Items = items, TotalCount = filtered.Count, Page = page, PageSize = size,
             },
         };
     }
+
+    private static bool Changed(DateTime? lastChange, SelectionDecision d) => lastChange is { } changed && changed > d.DecidedAt;
+
+    private static string? DesiredLabel(TraitSpec t) =>
+        t.Type == TraitTypes.Category && t.DesiredOptionId is { } id ? t.Options.FirstOrDefault(o => o.Id == id)?.Label : null;
 
     private static DateTime? Latest(params DateTime?[] moments) => moments.Where(m => m is not null).DefaultIfEmpty().Max();
 
@@ -145,7 +156,7 @@ public class SelectionService : ISelectionService
             Decision = decision.Decision,
             Note = decision.Note,
             DecidedAt = decision.DecidedAt,
-            RankingChanged = lastChange is { } changed && changed > decision.DecidedAt,
+            RankingChanged = Changed(lastChange, decision),
         },
     };
 

@@ -72,6 +72,9 @@ public class RankingDecisionCountsDto
     public int Maybe { get; set; }
     public int Discard { get; set; }
     public int Undecided { get; set; }
+
+    // Decided plants whose ranking changed since the decision (the "to review" list).
+    public int ToReview { get; set; }
 }
 
 public class RankingTraitDto
@@ -80,6 +83,12 @@ public class RankingTraitDto
     public string Name { get; set; } = null!;
     public string Type { get; set; } = null!;
     public int Weight { get; set; }
+
+    // higher | lower | none, or null when not set.
+    public string? Direction { get; set; }
+
+    // Category traits: the label of the wanted value, or null.
+    public string? DesiredLabel { get; set; }
 
     // scored | no_direction | no_desired_value | same_for_all | no_values | cut_only
     public string State { get; set; } = null!;
@@ -148,5 +157,9 @@ public class RankingDto
     // The whole population, whatever the filters say.
     public RankingDecisionCountsDto DecisionCounts { get; set; } = new();
     public List<RankingTraitDto> Traits { get; set; } = new();
+
+    // Only with includeOrder=true: every ranked (not cut) plant id in rank
+    // order, across the whole population and unpaged. Null otherwise.
+    public List<string>? RankedPlantIds { get; set; }
     public PagedResultDto<RankedPlantDto> Items { get; set; } = new();
 }

@@ -23,10 +23,17 @@ public class RateLimitOptions
 
     // Per signed-in user, on the selection ranking and the bulk decision.
     [Range(1, 100_000)]
-    public int SelectionPermitLimit { get; set; } = 30;
+    public int SelectionPermitLimit { get; set; } = 120;
 
     [Range(1, 86_400)]
     public int SelectionWindowSeconds { get; set; } = 60;
+
+    // A separate, looser budget per signed-in user for single decision PUT and DELETE.
+    [Range(1, 100_000)]
+    public int DecisionWritePermitLimit { get; set; } = 300;
+
+    [Range(1, 86_400)]
+    public int DecisionWriteWindowSeconds { get; set; } = 60;
 }
 
 // Per-account backoff for failed logins, on top of the per-IP limit. Section "LoginThrottle".

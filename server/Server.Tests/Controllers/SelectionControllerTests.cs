@@ -145,6 +145,13 @@ public class SelectionControllerTests
                 .Cast<ServiceFilterAttribute>().Any(a => a.ServiceType == typeof(SelectionRateLimitFilter));
             Assert.Equal(filterOn.Contains(method.Name), has);
         }
+        var writeOn = new[] { nameof(SelectionController.SetDecision), nameof(SelectionController.ClearDecision) };
+        foreach (var method in typeof(SelectionController).GetMethods().Where(m => m.DeclaringType == typeof(SelectionController)))
+        {
+            var has = method.GetCustomAttributes(typeof(ServiceFilterAttribute), false)
+                .Cast<ServiceFilterAttribute>().Any(a => a.ServiceType == typeof(DecisionWriteRateLimitFilter));
+            Assert.Equal(writeOn.Contains(method.Name), has);
+        }
         Assert.Equal(524288, SizeLimit(nameof(SelectionController.BulkDecisions)));
         Assert.Equal(65536, SizeLimit(nameof(SelectionController.SetDecision)));
     }
@@ -194,6 +201,37 @@ public class SelectionControllerTests
 
         var other = Context("u2");
         filter.OnActionExecuting(other);
+        Assert.Null(other.Result);
+    }
+
+    [Fact]
+    public void The_write_budget_is_separate_and_looser_by_default()
+    {
+        var o = new RateLimitOptions();
+        Assert.Equal(120, o.SelectionPermitLimit);
+        Assert.Equal(300, o.DecisionWritePermitLimit);
+
+        var options = Options.Create(new RateLimitOptions { SelectionPermitLimit = 1, DecisionWritePermitLimit = 2 });
+        var ranking = new SelectionRateLimitFilter(new SelectionRateLimiter(options));
+        var write = new DecisionWriteRateLimitFilter(new DecisionWriteRateLimiter(options));
+
+        ranking.OnActionExecuting(Context("u1"));
+        var rankingBlocked = Context("u1");
+        ranking.OnActionExecuting(rankingBlocked);
+        Assert.Equal(429, ((ObjectResult)rankingBlocked.Result!).StatusCode);
+
+        // The write budget is untouched by the ranking budget, and has its own limit.
+        for (var i = 0; i < 2; i++)
+        {
+            var ok = Context("u1");
+            write.OnActionExecuting(ok);
+            Assert.Null(ok.Result);
+        }
+        var writeBlocked = Context("u1");
+        write.OnActionExecuting(writeBlocked);
+        Assert.Equal(429, ((ObjectResult)writeBlocked.Result!).StatusCode);
+        var other = Context("u2");
+        write.OnActionExecuting(other);
         Assert.Null(other.Result);
     }
 

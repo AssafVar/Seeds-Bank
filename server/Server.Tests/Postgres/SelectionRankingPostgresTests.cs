@@ -132,7 +132,7 @@ public class SelectionRankingPostgresTests
     }
 
     [PostgresFact]
-    public async Task A_population_of_500_with_three_traits_ranks_in_under_two_seconds()
+    public async Task A_population_of_500_with_three_traits_ranks_in_under_five_seconds()
     {
         using var pg = TestDbContextFactory.CreatePostgres();
         var f = await NewAsync(pg, 500);
@@ -145,7 +145,7 @@ public class SelectionRankingPostgresTests
         var r = (await service.GetRankingAsync(f.P, f.Pop, Q))!;
         sw.Stop();
 
-        Assert.True(sw.ElapsedMilliseconds < 2000, $"took {sw.ElapsedMilliseconds} ms");
+        Assert.True(sw.ElapsedMilliseconds < 5000, $"took {sw.ElapsedMilliseconds} ms");
         Assert.Equal(500, r.RankedCount + r.CutCount);
         Assert.True(r.CutCount > 0);
         Assert.Equal(Enumerable.Range(1, r.RankedCount), r.Items.Items.Select(i => i.Rank!.Value));

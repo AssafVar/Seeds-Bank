@@ -4,7 +4,7 @@ namespace SeedsBank.Server.Services;
 
 // What the breeder wants a ranking list to show. Strings are the raw query
 // values; the service checks them.
-public sealed record RankingQuery(int Page, int PageSize, string? List, string? Decision, string? Sort);
+public sealed record RankingQuery(int Page, int PageSize, string? List, string? Decision, string? Sort, bool IncludeOrder = false);
 
 // Ranking, decisions and the kept-plants read for one population. Every
 // method takes the project id of an already verified owner and looks each id

@@ -602,14 +602,16 @@ export const setTraitTarget = async (userId, projectId, traitId, body) => {
   return response.data;
 };
 
-// list: ranked | cut. decision: any | keep | maybe | discard | undecided.
-// sort: rank | tag. pageSize is capped at 500. Rate limited (429).
+// list: ranked | cut. decision: any | keep | maybe | discard | undecided | review
+// (decided plants whose ranking changed since). sort: rank | tag. pageSize is
+// capped at 500. includeOrder adds rankedPlantIds (every ranked plant id in rank
+// order, unpaged). Rate limited (429).
 export const getPopulationRanking = async (
   userId, projectId, populationId,
-  { page = 1, pageSize = 50, list, decision, sort } = {},
+  { page = 1, pageSize = 50, list, decision, sort, includeOrder } = {},
 ) => {
   const response = await api.get(`${selectionPath(userId, projectId, populationId)}/ranking`, {
-    params: cleanParams({ page, pageSize, list, decision, sort }),
+    params: cleanParams({ page, pageSize, list, decision, sort, includeOrder }),
   });
   return response.data;
 };

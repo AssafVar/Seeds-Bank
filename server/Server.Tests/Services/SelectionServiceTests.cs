@@ -174,6 +174,7 @@ public class SelectionServiceTests
         Assert.Equal(1, kept.DecisionCounts.Discard);
         Assert.Equal(3, kept.DecisionCounts.Undecided);
 
+        Assert.Equal(0, kept.DecisionCounts.ToReview);
         var undecided = (await Rank(x, Default with { Decision = "undecided" }))!;
         Assert.Equal(3, undecided.Items.TotalCount);
 
@@ -274,6 +275,80 @@ public class SelectionServiceTests
         await x.S.Db.SaveChangesAsync();
 
         Assert.False(Flag(await Rank(x), a));
+    }
+
+    [Fact]
+    public async Task A_target_change_on_a_text_or_unused_trait_does_not_flag_a_decision()
+    {
+        var x = await NewAsync(2);
+        var a = x.Plants[0];
+        var text = await x.S.AddTraitAsync(x.P, "Remarks", TraitTypes.Text);
+        var unused = await x.S.AddTraitAsync(x.P, "Spare", TraitTypes.Number);
+        await x.S.Selection.SetDecisionAsync(x.P, x.Pop, a.PlantId, Keep());
+
+        await Task.Delay(5);
+        await x.S.Traits.SetTargetAsync(x.P, text.Id, new TraitTargetRequest { Weight = 0 });
+        await x.S.Traits.SetTargetAsync(x.P, unused.Id, new TraitTargetRequest { Weight = 0 });
+
+        Assert.False(Flag(await Rank(x), a));
+    }
+
+    [Fact]
+    public async Task The_review_filter_lists_decided_plants_whose_ranking_changed_and_counts_them_over_the_whole_population()
+    {
+        var x = await NewAsync(5);
+        foreach (var p in x.Plants.Take(3)) await x.S.Selection.SetDecisionAsync(x.P, x.Pop, p.PlantId, Keep());
+        await Task.Delay(5);
+        await x.S.ScoreAsync(x.P, new[] { x.Plants[4] }, x.Weight, 3);   // new data: all 3 decisions now need review
+        await Task.Delay(5);
+        await x.S.Selection.SetDecisionAsync(x.P, x.Pop, x.Plants[1].PlantId, Keep());   // reviewed again
+
+        var review = (await Rank(x, new RankingQuery(1, 1, null, "review", "tag")))!;
+
+        Assert.Equal(2, review.Items.TotalCount);   // paging is over the filtered list
+        Assert.Single(review.Items.Items);
+        Assert.Equal(2, review.DecisionCounts.ToReview);
+        Assert.Equal(3, review.DecisionCounts.Keep);   // the counts ignore the filter
+        var page2 = (await Rank(x, new RankingQuery(2, 1, null, "review", "tag")))!;
+        var ids = review.Items.Items.Concat(page2.Items.Items).Select(i => i.PlantId).ToList();
+        Assert.DoesNotContain(x.Plants[1].PlantId, ids);
+        Assert.All(review.Items.Items.Concat(page2.Items.Items), i => Assert.True(i.Decision!.RankingChanged));
+        // Nothing decided, or nothing changed: empty.
+        var fresh = await NewAsync(2);
+        Assert.Equal(0, (await Rank(fresh, Default with { Decision = "review" }))!.Items.TotalCount);
+    }
+
+    [Fact]
+    public async Task IncludeOrder_returns_every_ranked_plant_id_in_rank_order_unpaged_and_is_null_otherwise()
+    {
+        var x = await NewAsync(5);
+        for (var i = 0; i < 5; i++) await x.S.ScoreAsync(x.P, new[] { x.Plants[i] }, x.Weight, (i + 1) * 10);
+        await x.S.Traits.SetTargetAsync(x.P, x.Weight.Id, new TraitTargetRequest { Weight = 3, CutMin = 15 });   // plant 0 is cut
+        await x.S.Selection.SetDecisionAsync(x.P, x.Pop, x.Plants[4].PlantId, Keep());
+
+        var withOrder = (await Rank(x, new RankingQuery(1, 2, null, "keep", "tag", true)))!;
+        var without = (await Rank(x, Default))!;
+
+        Assert.Equal(new[] { x.Plants[4], x.Plants[3], x.Plants[2], x.Plants[1] }.Select(p => p.PlantId), withOrder.RankedPlantIds);
+        Assert.Single(withOrder.Items.Items);   // the page and filters do not shrink the order list
+        Assert.Null(without.RankedPlantIds);
+    }
+
+    [Fact]
+    public async Task Trait_details_carry_the_direction_and_the_desired_label()
+    {
+        var x = await NewAsync(2);
+        var colour = await x.S.AddTraitAsync(x.P, "Colour", TraitTypes.Category, "Red", "Green");
+        var dto = await x.S.Traits.GetTraitAsync(x.P, colour.Id);
+        await x.S.Traits.SetTargetAsync(x.P, colour.Id, new TraitTargetRequest { Weight = 2, DesiredOptionId = dto!.Options[1].Id });
+
+        var r = (await Rank(x))!;
+
+        Assert.Equal("Green", r.Traits.Single(t => t.TraitId == colour.Id).DesiredLabel);
+        Assert.Null(r.Traits.Single(t => t.TraitId == colour.Id).Direction);
+        var weight = r.Traits.Single(t => t.TraitId == x.Weight.Id);
+        Assert.Equal("higher", weight.Direction);
+        Assert.Null(weight.DesiredLabel);
     }
 
     private static bool Flag(RankingDto? r, PlantDto plant) =>

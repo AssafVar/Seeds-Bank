@@ -6,7 +6,7 @@ using Microsoft.Extensions.Options;
 
 namespace SeedsBank.Server.Hosting;
 
-// "SelectionPolicy": a per signed-in user limit on the two selection routes
+// The selection limit: a per signed-in user limit on the two selection routes
 // that read or write a whole population (the ranking and the bulk decision).
 // The built-in rate limiter runs before authentication and can only partition
 // by IP, so, like the account limit, this runs as a filter after it and
@@ -15,8 +15,6 @@ namespace SeedsBank.Server.Hosting;
 // touches another's.
 public sealed class SelectionRateLimiter : IDisposable
 {
-    public const string PolicyName = "SelectionPolicy";
-
     private readonly PartitionedRateLimiter<string> _limiter;
 
     public SelectionRateLimiter(IOptions<RateLimitOptions> options)
@@ -36,18 +34,42 @@ public sealed class SelectionRateLimiter : IDisposable
     public void Dispose() => _limiter.Dispose();
 }
 
-public class SelectionRateLimitFilter : IActionFilter
+// A second, looser budget for the single decision PUT and DELETE, so normal
+// triage never hits it while churn that would get around the bulk limit still
+// does. Separate from the ranking/bulk budget in both directions.
+public sealed class DecisionWriteRateLimiter : IDisposable
 {
-    private readonly SelectionRateLimiter _limiter;
+    private readonly PartitionedRateLimiter<string> _limiter;
 
-    public SelectionRateLimitFilter(SelectionRateLimiter limiter) => _limiter = limiter;
+    public DecisionWriteRateLimiter(IOptions<RateLimitOptions> options)
+    {
+        var o = options.Value;
+        _limiter = PartitionedRateLimiter.Create<string, string>(userId =>
+            RateLimitPartition.GetFixedWindowLimiter(userId, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = o.DecisionWritePermitLimit,
+                Window = TimeSpan.FromSeconds(o.DecisionWriteWindowSeconds),
+                QueueLimit = 0,
+            }));
+    }
+
+    public RateLimitLease Acquire(string userId) => _limiter.AttemptAcquire(userId);
+
+    public void Dispose() => _limiter.Dispose();
+}
+
+public abstract class UserRateLimitFilterBase : IActionFilter
+{
+    private readonly Func<string, RateLimitLease> _acquire;
+
+    protected UserRateLimitFilterBase(Func<string, RateLimitLease> acquire) => _acquire = acquire;
 
     public void OnActionExecuting(ActionExecutingContext context)
     {
         var userId = context.HttpContext.User.FindFirstValue(UserTokenValidator.UserIdClaim);
         if (userId is null) return; // the action answers 401 itself
 
-        using var lease = _limiter.Acquire(userId);
+        using var lease = _acquire(userId);
         if (lease.IsAcquired) return;
 
         if (lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
@@ -61,4 +83,14 @@ public class SelectionRateLimitFilter : IActionFilter
     }
 
     public void OnActionExecuted(ActionExecutedContext context) { }
+}
+
+public class SelectionRateLimitFilter : UserRateLimitFilterBase
+{
+    public SelectionRateLimitFilter(SelectionRateLimiter limiter) : base(limiter.Acquire) { }
+}
+
+public class DecisionWriteRateLimitFilter : UserRateLimitFilterBase
+{
+    public DecisionWriteRateLimitFilter(DecisionWriteRateLimiter limiter) : base(limiter.Acquire) { }
 }
