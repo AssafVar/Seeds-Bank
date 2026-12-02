@@ -74,5 +74,38 @@ public class TraitDefinition
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
+    // ---- selection targets (step 4): one set per project, replaced as a whole ----
+
+    // 0 = the trait does not count in the ranking; 1..5 = how much it counts.
+    [Column("weight")]
+    public short Weight { get; set; }
+
+    // Category traits: the value the breeder wants (full marks; any other 0).
+    [Column("desired_option_id")]
+    public int? DesiredOptionId { get; set; }
+
+    // Number traits: hard limits (a plant outside them is cut).
+    [Column("cut_min")]
+    public decimal? CutMin { get; set; }
+
+    [Column("cut_max")]
+    public decimal? CutMax { get; set; }
+
+    // Scale: cut a plant that is WORSE than this level, following the trait's
+    // direction (higher: position below it; lower: position above it; the cut
+    // does nothing while direction is unset or none). Stored whatever the
+    // direction is now, since direction is edited separately and can change.
+    // Category: the only option allowed ("must be X").
+    [Column("cut_option_id")]
+    public int? CutOptionId { get; set; }
+
+    // Boolean: the value a plant must have.
+    [Column("cut_bool")]
+    public bool? CutBool { get; set; }
+
+    // Set on every target save (UTC); lets a decision tell the targets moved.
+    [Column("targets_updated_at")]
+    public DateTime? TargetsUpdatedAt { get; set; }
+
     public List<TraitOption> Options { get; set; } = new();
 }

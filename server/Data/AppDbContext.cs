@@ -26,6 +26,7 @@ public class AppDbContext : DbContext
     public DbSet<TraitDefinition> TraitDefinitions => Set<TraitDefinition>();
     public DbSet<TraitOption> TraitOptions => Set<TraitOption>();
     public DbSet<PlantObservation> PlantObservations => Set<PlantObservation>();
+    public DbSet<SelectionDecision> SelectionDecisions => Set<SelectionDecision>();
 
     // Every DateTime is a UTC wall-clock value or a calendar date, stored
     // without a zone (the server never converts between zones). Reads come
@@ -98,6 +99,7 @@ public class AppDbContext : DbContext
 
         ConfigureBreeding(modelBuilder);
         ConfigureTraits(modelBuilder);
+        ConfigureSelection(modelBuilder);
     }
 
     // Lines, populations, plants. Everything inside a project's tree cascades
@@ -135,6 +137,9 @@ public class AppDbContext : DbContext
             e.HasIndex(p => new { p.ProjectId, p.CreatedAt });
             e.HasIndex(p => new { p.LineId, p.Kind, p.Generation, p.Season, p.Year, p.FieldId }).IsUnique();
             e.HasIndex(p => p.FieldId);
+            // The target of selection_decisions' composite foreign key, which
+            // ties a decision's population to the decision's project.
+            e.HasAlternateKey(p => new { p.ProjectId, p.Id });
         });
 
         modelBuilder.Entity<LineOrigin>(e =>
@@ -154,6 +159,14 @@ public class AppDbContext : DbContext
             // The target of plant_observations' composite foreign key, which ties an
             // observation's plant to the observation's project.
             e.HasAlternateKey(i => new { i.ProjectId, i.PlantId });
+            // NOTE: the migration AddSelectionTargetsAndDecisions also adds the
+            // unique key (project_id, plant_id, population_id) and a foreign key
+            // from selection_decisions to it, so the database refuses a decision
+            // for a plant that is not in that population. EF cannot model it as
+            // an alternate key: a plant moves population (edit parents) and EF
+            // makes every key property read-only after the first save. The
+            // model leaves them out; the service deletes the plant's decisions
+            // for the old population before it moves the plant.
             e.HasIndex(i => new { i.ProjectId, i.Tag }).IsUnique();
             e.HasIndex(i => new { i.ProjectId, i.CreatedAt });
             e.HasIndex(i => i.PopulationId);
@@ -185,8 +198,29 @@ public class AppDbContext : DbContext
             e.Property(t => t.DisplayOrder).HasDefaultValue(0);
             e.Property(t => t.IsArchived).HasDefaultValue(false);
             e.Property(t => t.CreatedAt).HasDefaultValueSql("now() at time zone 'utc'");
+            e.Property(t => t.Weight).HasDefaultValue((short)0);
+            e.Property(t => t.CutMin).HasPrecision(18, 6);
+            e.Property(t => t.CutMax).HasPrecision(18, 6);
+            // desired_option_id and cut_option_id must be this trait's own
+            // options. The migration adds the composite foreign keys (id,
+            // desired_option_id) and (id, cut_option_id) to trait_options
+            // (trait_id, id), MATCH SIMPLE, NO ACTION (an option that is a
+            // target cannot be deleted on its own; the service answers 409
+            // first; deleting the whole trait still works). They are not in the
+            // EF model: EF cannot map the entity's own primary key as part of
+            // a foreign key (it drops the identity on id), so the migration
+            // declares them by hand and the service checks the same rule.
             e.ToTable(t =>
             {
+                t.HasCheckConstraint("CK_trait_definitions_weight", "weight BETWEEN 0 AND 5");
+                t.HasCheckConstraint("CK_trait_definitions_cut_min_max", "cut_min IS NULL OR cut_max IS NULL OR cut_min <= cut_max");
+                // Each target column only for the type(s) it means something for;
+                // a text trait never takes part, so no weight either.
+                t.HasCheckConstraint("CK_trait_definitions_weight_type", "type <> 'text' OR weight = 0");
+                t.HasCheckConstraint("CK_trait_definitions_desired_option", "desired_option_id IS NULL OR type = 'category'");
+                t.HasCheckConstraint("CK_trait_definitions_cut_number", "(cut_min IS NULL AND cut_max IS NULL) OR type = 'number'");
+                t.HasCheckConstraint("CK_trait_definitions_cut_option", "cut_option_id IS NULL OR type IN ('scale', 'category')");
+                t.HasCheckConstraint("CK_trait_definitions_cut_bool", "cut_bool IS NULL OR type = 'boolean'");
                 t.HasCheckConstraint("CK_trait_definitions_name_length", "char_length(name) <= 100");
                 t.HasCheckConstraint("CK_trait_definitions_type", $"type IN ({SqlList(TraitTypes.All)})");
                 t.HasCheckConstraint("CK_trait_definitions_direction", $"direction IS NULL OR direction IN ({SqlList(TraitDirections.All)})");
@@ -235,6 +269,33 @@ public class AppDbContext : DbContext
                     "num_nonnulls(numeric_value, text_value, bool_value, option_id) = 1");
                 t.HasCheckConstraint("CK_plant_observations_text_length", "text_value IS NULL OR char_length(text_value) <= 500");
                 t.HasCheckConstraint("CK_plant_observations_source", $"source IN ({SqlList(ObservationSources.All)})");
+            });
+        });
+    }
+
+    // Selection decisions: one per plant and population, cascading from the
+    // project, the plant and the population. The composite keys tie the population
+    // to the decision's project (here) and the plant to the decision's project
+    // and population (in the migration), so a row can never point across
+    // projects or at a plant that is not in the population, whatever a service does.
+    private static void ConfigureSelection(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<SelectionDecision>(e =>
+        {
+            // The plant's foreign key (project_id, plant_id, population_id) to
+            // project_items is declared in the migration (see ProjectItem).
+            e.HasIndex(d => new { d.ProjectId, d.PlantId });
+            e.HasOne<Population>().WithMany()
+                .HasForeignKey(d => new { d.ProjectId, d.PopulationId })
+                .HasPrincipalKey(p => new { p.ProjectId, p.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(d => new { d.ProjectId, d.PopulationId, d.PlantId }).IsUnique();
+            e.HasIndex(d => new { d.ProjectId, d.PopulationId, d.Decision });
+            e.Property(d => d.DecidedAt).HasDefaultValueSql("now() at time zone 'utc'");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_selection_decisions_decision", $"decision IN ({SqlList(Models.SelectionDecisions.All)})");
+                t.HasCheckConstraint("CK_selection_decisions_note_length", "note IS NULL OR char_length(note) <= 500");
             });
         });
     }
