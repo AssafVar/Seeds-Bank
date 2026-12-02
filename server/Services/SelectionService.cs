@@ -65,9 +65,10 @@ public class SelectionService : ISelectionService
                 .Where(o => o.ProjectId == projectId && o.Confirmed && traitIds.Contains(o.TraitId)
                     && _db.ProjectItems.Any(i => i.ProjectId == o.ProjectId && i.PlantId == o.PlantId && i.PopulationId == populationId))
                 .MaxAsync(o => (DateTime?)o.CreatedAt);
-        // Only traits that take part in the ranking (scored or cut) count.
+        // Any target edit on a non-archived, non-text trait counts, so zeroing a
+        // weight (which drops the trait out of the ranking) flags decisions too.
         var lastTargets = await _db.TraitDefinitions.AsNoTracking()
-            .Where(t => t.ProjectId == projectId && traitIds.Contains(t.Id))
+            .Where(t => t.ProjectId == projectId && !t.IsArchived && t.Type != TraitTypes.Text)
             .MaxAsync(t => t.TargetsUpdatedAt);
         var lastChange = Latest(lastObservation, lastTargets, plants.Count == 0 ? null : plants.Max(p => p.CreatedAt));
 

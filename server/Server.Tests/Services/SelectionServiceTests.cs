@@ -278,7 +278,7 @@ public class SelectionServiceTests
     }
 
     [Fact]
-    public async Task A_target_change_on_a_text_or_unused_trait_does_not_flag_a_decision()
+    public async Task A_target_change_on_a_text_trait_does_not_flag_but_one_on_an_unused_trait_does()
     {
         var x = await NewAsync(2);
         var a = x.Plants[0];
@@ -288,9 +288,27 @@ public class SelectionServiceTests
 
         await Task.Delay(5);
         await x.S.Traits.SetTargetAsync(x.P, text.Id, new TraitTargetRequest { Weight = 0 });
-        await x.S.Traits.SetTargetAsync(x.P, unused.Id, new TraitTargetRequest { Weight = 0 });
-
         Assert.False(Flag(await Rank(x), a));
+
+        await Task.Delay(5);
+        await x.S.Traits.SetTargetAsync(x.P, unused.Id, new TraitTargetRequest { Weight = 0 });
+        Assert.True(Flag(await Rank(x), a));
+    }
+
+    [Fact]
+    public async Task Zeroing_a_scored_traits_weight_with_no_cut_flags_the_decision()
+    {
+        var x = await NewAsync(2);
+        var a = x.Plants[0];
+        await x.S.Selection.SetDecisionAsync(x.P, x.Pop, a.PlantId, Keep());
+        Assert.False(Flag(await Rank(x), a));
+
+        await Task.Delay(5);
+        await x.S.Traits.SetTargetAsync(x.P, x.Weight.Id, new TraitTargetRequest { Weight = 0 });
+
+        var r = (await Rank(x))!;
+        Assert.DoesNotContain(r.Traits, t => t.TraitId == x.Weight.Id);   // it dropped out of the ranking
+        Assert.True(Flag(r, a));
     }
 
     [Fact]
