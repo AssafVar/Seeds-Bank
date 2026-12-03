@@ -29,6 +29,17 @@ const RANKED = ["number", "scale", "boolean"];
 let rowKey = 0;
 const row = (label = "", id = null) => ({ key: (rowKey += 1), id, label });
 
+// Options a target or limit points at cannot be removed (the server answers 409
+// option_in_use). Returns the message for the row, or "".
+export function optionGuard(trait, option) {
+  if (!trait || !option.id) return "";
+  const target = trait.target ?? {};
+  const name = option.label.trim() || "This option";
+  if (target.desiredOptionId === option.id) return `“${name}” is the wanted value for this trait. Change the target before removing it.`;
+  if (target.cutOptionId === option.id) return `“${name}” is used as a limit. Change the target before removing it.`;
+  return "";
+}
+
 const sortedOptions = (t) => [...(t.options ?? [])].sort((a, b) => a.position - b.position);
 
 // `source` is an existing trait (edit), a starter preset (new) or null.
@@ -251,8 +262,11 @@ export default function TraitFormSheet({ mode, trait, preset, onClose, onSubmit 
               {form.type === "scale" && (
                 <FormControl component="fieldset" error={err("options")}>
                   <FormLabel component="legend">Levels, lowest first</FormLabel>
-                  {form.levels.map((l, i) => (
-                    <Box key={l.key} sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1 }}>
+                  {form.levels.map((l, i) => {
+                    const guard = editing ? optionGuard(trait, l) : "";
+                    return (
+                    <Box key={l.key} sx={{ mt: 1 }}>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
                       <Typography sx={{ width: 20, textAlign: "right" }} color="text.secondary">{i + 1}</Typography>
                       <TextField
                         size="small"
@@ -266,13 +280,20 @@ export default function TraitFormSheet({ mode, trait, preset, onClose, onSubmit 
                       <IconButton
                         aria-label={`Remove level ${i + 1}`}
                         disabled={form.levels.length <= LEVEL_MIN}
-                        onClick={() => set({ levels: form.levels.filter((x) => x.key !== l.key) })}
-                        sx={{ width: 44, height: 44 }}
+                        aria-disabled={Boolean(guard) || form.levels.length <= LEVEL_MIN}
+                        aria-describedby={guard ? `guard-${l.key}` : undefined}
+                        onClick={() => {
+                          if (!guard) set({ levels: form.levels.filter((x) => x.key !== l.key) });
+                        }}
+                        sx={{ width: 44, height: 44, opacity: guard ? 0.4 : undefined }}
                       >
                         <CloseIcon fontSize="small" />
                       </IconButton>
                     </Box>
-                  ))}
+                    {guard && <FormHelperText id={`guard-${l.key}`} sx={{ ml: 3.5 }}>{guard}</FormHelperText>}
+                    </Box>
+                    );
+                  })}
                   {errors.options && <FormHelperText role="alert">{errors.options}</FormHelperText>}
                   <Button
                     startIcon={<AddIcon />}
@@ -293,12 +314,26 @@ export default function TraitFormSheet({ mode, trait, preset, onClose, onSubmit 
                     {form.options.map((o) => (
                       <Box key={o.key} sx={{ display: "inline-flex", alignItems: "center", border: 1, borderColor: "divider", borderRadius: 4, pl: 1.5 }}>
                         <span>{o.label}</span>
-                        <IconButton aria-label={`Remove ${o.label}`} size="small" onClick={() => set({ options: form.options.filter((x) => x.key !== o.key) })} sx={{ width: 44, height: 44 }}>
+                        <IconButton
+                          aria-label={`Remove ${o.label}`}
+                          size="small"
+                          aria-disabled={Boolean(editing && optionGuard(trait, o))}
+                          aria-describedby={editing && optionGuard(trait, o) ? `guard-${o.key}` : undefined}
+                          onClick={() => {
+                            if (!(editing && optionGuard(trait, o))) set({ options: form.options.filter((x) => x.key !== o.key) });
+                          }}
+                          sx={{ width: 44, height: 44, opacity: editing && optionGuard(trait, o) ? 0.4 : undefined }}
+                        >
                           <CloseIcon fontSize="small" />
                         </IconButton>
                       </Box>
                     ))}
                   </Box>
+                  {editing &&
+                    form.options.map((o) => {
+                      const guard = optionGuard(trait, o);
+                      return guard ? <FormHelperText key={o.key} id={`guard-${o.key}`}>{guard}</FormHelperText> : null;
+                    })}
                   <Box sx={{ display: "flex", gap: 1 }}>
                     <TextField
                       size="small"
