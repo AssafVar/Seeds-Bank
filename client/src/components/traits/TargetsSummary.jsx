@@ -18,7 +18,7 @@ export default function TargetsSummary({ traits, onOpen }) {
           {s.needs.map((t, i) => (
             <React.Fragment key={t.id}>
               {i > 0 && ", "}
-              <Button size="small" onClick={() => onOpen(t)} sx={{ display: "inline", minHeight: 44, minWidth: 0, px: 0.5, py: 1.25, lineHeight: "inherit", textTransform: "none", fontWeight: 700, verticalAlign: "baseline" }}>
+              <Button size="small" onClick={() => onOpen(t)} sx={{ display: "inline", minHeight: 44, minWidth: 0, px: 0.5, mx: -0.5, py: 1.25, lineHeight: "inherit", textTransform: "none", fontWeight: 700, verticalAlign: "baseline" }}>
                 {t.name}
               </Button>
             </React.Fragment>
