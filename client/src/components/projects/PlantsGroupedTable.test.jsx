@@ -107,6 +107,16 @@ describe("PlantsGroupedTable", () => {
     expect(props.onAction).toHaveBeenCalledWith(expect.objectContaining({ type: "delete-population" }));
   });
 
+  it("has a Select button on a population with plants and none on an empty one", () => {
+    const empty = population({ id: 11, plantCount: 0, label: null, name: "Autumn 2026" });
+    const props = open([line({ plantCount: 2, populations: [population(), empty] })], { 11: { items: [], page: 1, totalCount: 0, status: "ready" } });
+    renderWithProviders(<PlantsGroupedTable {...props} />);
+
+    expect(screen.queryByRole("button", { name: "Select plants in Autumn 2026" })).not.toBeInTheDocument();
+    userEvent.click(screen.getByRole("button", { name: "Select plants in Spring 2026 · North field" }));
+    expect(props.onAction).toHaveBeenCalledWith(expect.objectContaining({ type: "select-population", population: expect.objectContaining({ id: 10 }) }));
+  });
+
   it("offers Add plant to this line on an empty line and no Continue item for Founders", () => {
     const props = baseProps({ lines: [line({ plantCount: 0, populations: [] }), foundersLine()] });
     renderWithProviders(<PlantsGroupedTable {...props} />);

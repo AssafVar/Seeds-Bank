@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -20,6 +21,7 @@ import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import CheckIcon from "@mui/icons-material/Check";
 import CloseIcon from "@mui/icons-material/Close";
 import SkipNextIcon from "@mui/icons-material/SkipNext";
+import LeaderboardOutlinedIcon from "@mui/icons-material/LeaderboardOutlined";
 import UndoIcon from "@mui/icons-material/Undo";
 import { createObservations, deleteObservation } from "../../services/serverCalls";
 import {
@@ -34,6 +36,8 @@ import {
   valueHint,
 } from "../../libs/observations";
 import { latestFor, plural, sessionCounts } from "../../libs/scoring";
+import { selectPath } from "../../libs/selection";
+import PopulationMenu from "../selection/PopulationMenu.jsx";
 
 const STRIP_MAX = 30;
 const EMPTY_DRAFT = { value: "", note: "", showNote: false, error: "", noteError: "", general: "", retry: false, busy: false };
@@ -131,7 +135,21 @@ function Strip({ order, current, createdIds, skippedIds, onGo }) {
 
 // The running session and its finished screen. Every value is saved the moment
 // it is entered; nothing is held back for a final "submit".
-export default function ScoreSession({ userId, projectId, trait, plants, date, auto, capped, onExit }) {
+// What the "Ranking these plants" prompt offers: populations with at least one
+// plant scored in this session, most scored first. `populations`: id -> name.
+export function scoredPopulations(plants, created, names = {}) {
+  const scoredIds = new Set(created.map((c) => c.plantId));
+  const tally = new Map();
+  plants.forEach((p) => {
+    if (scoredIds.has(p.plantId) && p.populationId != null) tally.set(p.populationId, (tally.get(p.populationId) ?? 0) + 1);
+  });
+  return [...tally.entries()].map(([id, n]) => ({ id, n, name: names[id] ?? "Population" })).sort((a, b) => b.n - a.n);
+}
+
+export default function ScoreSession({ userId, projectId, trait, plants, date, auto, capped, onExit, populationNames }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [rankAnchor, setRankAnchor] = useState(null);
   const [phase, setPhase] = useState("run");
   const [order, setOrder] = useState(plants);
   const [idx, setIdx] = useState(0);
@@ -155,6 +173,8 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   const mine = created.filter((c) => c.plantId === plant?.plantId);
   const createdIds = useMemo(() => new Set(created.map((c) => c.plantId)), [created]);
   const counts = sessionCounts(plants, created, skipped);
+  const rankTargets = useMemo(() => scoredPopulations(plants, created, populationNames), [plants, created, populationNames]);
+  const goSelect = (populationId) => navigate(selectPath(projectId, populationId), { state: { from: location.state?.from ?? `/app/projects/${projectId}/lines` } });
   const last = latestFor(plant ?? {}, trait.id);
   const hint = valueHint(trait);
 
@@ -367,6 +387,30 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
               {`Dated ${formatObservedOn(date)}. Everything is already saved to each plant's history.`}
             </Typography>
           </Box>
+          {counts.scored > 0 && rankTargets.length > 0 && (
+            <Box sx={{ p: 2, borderRadius: 2, border: 1, borderColor: "divider", display: "grid", gap: 1, justifyItems: "start" }}>
+              <Typography variant="h6" component="h2">Ready to choose?</Typography>
+              <Typography variant="body2" color="text.secondary">Rank these plants against your targets, then keep, maybe or discard each one.</Typography>
+              <Button
+                variant="outlined"
+                startIcon={<LeaderboardOutlinedIcon />}
+                aria-haspopup={rankTargets.length > 1 ? "menu" : undefined}
+                onClick={(e) => (rankTargets.length === 1 ? goSelect(rankTargets[0].id) : setRankAnchor(e.currentTarget))}
+                sx={{ minHeight: 44 }}
+              >
+                Rank these plants
+              </Button>
+              <PopulationMenu
+                anchorEl={rankAnchor}
+                onClose={() => setRankAnchor(null)}
+                groups={[{ lineId: "scored", lineName: "", items: rankTargets.map((t) => ({ id: t.id, text: `${t.name} · ${t.n} scored` })) }]}
+                onPick={(id) => {
+                  setRankAnchor(null);
+                  goSelect(id);
+                }}
+              />
+            </Box>
+          )}
           {undo.done && <Alert severity="success">Session removed. Earlier history is untouched.</Alert>}
           {undo.confirm && (
             <Alert severity="warning" role="alert" sx={{ alignItems: "flex-start" }}>

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link as RouterLink, useLocation, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
@@ -15,12 +15,14 @@ import useMediaQuery from "@mui/material/useMediaQuery";
 import AddIcon from "@mui/icons-material/Add";
 import CallMergeIcon from "@mui/icons-material/CallMerge";
 import CheckIcon from "@mui/icons-material/Check";
-import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
+import LeaderboardOutlinedIcon from "@mui/icons-material/LeaderboardOutlined";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import { getPlant } from "../../services/serverCalls";
 import { errorInfo, lineChips, lineNameMap, pluralPlants, visibleLines } from "../../libs/pedigree";
 import Toast, { useToast } from "../common/Toast.jsx";
+import PopulationMenu from "../selection/PopulationMenu.jsx";
+import { plantedPopulations, selectPath } from "../../libs/selection";
 import { readHiddenTraitIds, saveHiddenTraitIds, visibleTraits } from "../../libs/traits";
 import useProjectTraits from "../../hooks/useProjectTraits";
 import AddPlantDialog from "./AddPlantDialog.jsx";
@@ -98,6 +100,8 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
   const [lineLimit, setLineLimit] = useState(LINE_LIMIT);
   const { traits, status: traitsStatus, reload: reloadTraits, retry: retryTraits } = useProjectTraits({ userId, projectId });
   const location = useLocation();
+  const navigate = useNavigate();
+  const [rankAnchor, setRankAnchor] = useState(null);
   const { toast, showToast, closeToast } = useToast();
   const [hiddenState, setHiddenState] = useState(() => ({ projectId, ids: readHiddenTraitIds(projectId) }));
   // The choice belongs to the project: reading again when the project changes.
@@ -143,6 +147,8 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
   };
 
   const refOf = (ref) => (ref?.plantId ? { plantId: ref.plantId, tag: ref.tag } : null);
+
+  const goSelect = (populationId) => navigate(selectPath(projectId, populationId), { state: { from: `${location.pathname}${location.search}` } });
 
   const handleAction = async (action) => {
     switch (action.type) {
@@ -191,6 +197,8 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
         }
       case "filter-line":
         return p.setLineFilter(action.lineId);
+      case "select-population":
+        return goSelect(action.population.id);
       default:
         return undefined;
     }
@@ -310,14 +318,35 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
       Score plants
     </Button>
   );
+  const planted = plantedPopulations(lines);
+  const plantedCount = planted.reduce((n, g) => n + g.items.length, 0);
+  const rankGroups = planted.map((g) => ({ ...g, items: g.items.map((pop) => ({ id: pop.id, text: `${pop.name} · ${pluralPlants(pop.plantCount)}` })) }));
   const rankButton = (
-    <Tooltip title="Coming in a later step">
-      <span>
-        <Button disabled aria-disabled="true" startIcon={<LockOutlinedIcon />} sx={{ minHeight: 44, width: { xs: "100%", md: "auto" }, borderStyle: "dashed", borderWidth: 1, borderColor: "divider" }} variant="outlined">
-          Rank &amp; select <Box component="span" sx={{ ml: 0.5, fontSize: 12, opacity: 0.8 }}>soon</Box>
-        </Button>
-      </span>
-    </Tooltip>
+    <>
+      <Tooltip title={plantedCount === 0 ? "Add plants first" : ""}>
+        <span>
+          <Button
+            variant="outlined"
+            disabled={plantedCount === 0}
+            aria-haspopup={plantedCount > 1 ? "menu" : undefined}
+            startIcon={<LeaderboardOutlinedIcon />}
+            onClick={(e) => (plantedCount === 1 ? goSelect(planted[0].items[0].id) : setRankAnchor(e.currentTarget))}
+            sx={{ minHeight: 44, width: { xs: "100%", md: "auto" } }}
+          >
+            Rank &amp; select
+          </Button>
+        </span>
+      </Tooltip>
+      <PopulationMenu
+        anchorEl={rankAnchor}
+        onClose={() => setRankAnchor(null)}
+        groups={rankGroups}
+        onPick={(id) => {
+          setRankAnchor(null);
+          goSelect(id);
+        }}
+      />
+    </>
   );
 
   return (

@@ -39,6 +39,14 @@ describe("PlantsGroupedList (phone)", () => {
     expect(p.onLoadMore).toHaveBeenCalledWith(10);
   });
 
+  it("has a Select button on the population header", () => {
+    const p = props(many(2), 2);
+    renderWithProviders(<PlantsGroupedList {...p} />);
+
+    userEvent.click(screen.getByRole("button", { name: "Select plants in Spring 2026 · North field" }));
+    expect(p.onAction).toHaveBeenCalledWith(expect.objectContaining({ type: "select-population", population: expect.objectContaining({ id: 10 }) }));
+  });
+
   it("shows no 'Show more' when every plant is loaded", () => {
     renderWithProviders(<PlantsGroupedList {...props(many(3), 3)} />);
 

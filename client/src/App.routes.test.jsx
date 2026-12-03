@@ -22,6 +22,7 @@ jest.mock("./pages/admin/AdminOverviewPage", () => () => <div>admin-page</div>);
 jest.mock("./pages/admin/AdminSectionPage", () => () => <div>admin-section-page</div>);
 jest.mock("./pages/projects/FieldsPage", () => () => <div>project-fields-page</div>);
 jest.mock("./pages/projects/FieldPage", () => () => <div>field-notebook-page</div>);
+jest.mock("./pages/projects/SelectPlantsPage", () => () => <div>select-plants-page</div>);
 jest.mock("./pages/app/FieldsIndexPage", () => () => <div>all-fields-page</div>);
 jest.mock("./routes/ProjectLayout", () => {
   const { Outlet } = require("react-router-dom");
@@ -129,6 +130,13 @@ describe("App routes", () => {
       renderApp("/app/projects/5/fields/9", user);
       expect(screen.getByText("field-notebook-page")).toBeInTheDocument();
       expect(screen.queryByText("project-fields-page")).not.toBeInTheDocument();
+      expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
+    });
+
+    it("serves the Select page inside the shell, beside the project layout", () => {
+      renderApp("/app/projects/5/populations/9/select?show=keep", user);
+      expect(screen.getByText("select-plants-page")).toBeInTheDocument();
+      expect(screen.queryByText("project-lines-page")).not.toBeInTheDocument();
       expect(screen.getByRole("navigation", { name: "Main navigation" })).toBeInTheDocument();
     });
 

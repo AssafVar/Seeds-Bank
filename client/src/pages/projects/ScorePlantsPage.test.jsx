@@ -1,8 +1,8 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes } from "react-router-dom";
+import { Route, Routes, useLocation, useParams } from "react-router-dom";
 import { buildAuthValue, renderWithProviders } from "../../test-utils/renderWithProviders.jsx";
-import { latestValue, line, observation, page, plant, trait } from "../../test-utils/pedigreeFixtures.js";
+import { latestValue, line, observation, page, plant, population, trait } from "../../test-utils/pedigreeFixtures.js";
 import * as api from "../../services/serverCalls.js";
 import ScorePlantsPage from "./ScorePlantsPage.jsx";
 
@@ -18,12 +18,19 @@ jest.mock("../../services/serverCalls.js", () =>
 
 jest.setTimeout(30000);
 
+const SelectProbe = () => {
+  const { populationId } = useParams();
+  const { state } = useLocation();
+  return <p>{`Select page ${populationId} from ${state?.from}`}</p>;
+};
+
 const authValue = buildAuthValue({ activeUser: { userId: "u1" } });
 const renderPage = (route = "/app/projects/p1/score") =>
   renderWithProviders(
     <Routes>
       <Route path="/app/projects/:projectId/score" element={<ScorePlantsPage />} />
       <Route path="/app/projects/:projectId/lines" element={<p>Plants page</p>} />
+      <Route path="/app/projects/:projectId/populations/:populationId/select" element={<SelectProbe />} />
     </Routes>,
     { authValue, route }
   );
@@ -295,6 +302,55 @@ describe("Scoring session", () => {
     await click(screen.getByRole("button", { name: "Remove" }));
     expect(await screen.findByText("1 observation could not be removed. Try again.")).toBeInTheDocument();
     expect(screen.getByText(/1 observation saved/)).toBeInTheDocument();
+  });
+
+  describe("Ready to choose?", () => {
+    it("offers to rank the scored plants and goes to their population's Select page", async () => {
+      await runThrough();
+      expect(screen.getByRole("heading", { name: "Ready to choose?" })).toBeInTheDocument();
+      expect(screen.getByText("Rank these plants against your targets, then keep, maybe or discard each one.")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
+      await click(screen.getByRole("button", { name: "Rank these plants" }));
+      expect(await screen.findByText("Select page 10 from /app/projects/p1/lines")).toBeInTheDocument();
+    });
+
+    it("lets the user pick a population when the session covered several, most scored first", async () => {
+      const mixed = [
+        plant({ plantId: "a", tag: "P-001", populationId: 11 }),
+        plant({ plantId: "b", tag: "P-002", populationId: 11 }),
+        plant({ plantId: "c", tag: "P-003", populationId: 10 }),
+      ];
+      api.getPlants.mockResolvedValue(page(mixed, { pageSize: 100 }));
+      api.getProjectOverview.mockResolvedValue({
+        projectHeaders: { project_name: "Heirloom" },
+        lines: [line({ plantCount: 3, populations: [population({ id: 10, name: "Spring plot" }), population({ id: 11, name: "Autumn plot" })] })],
+      });
+      await setupAndStart();
+      await click(screen.getByRole("button", { name: "3, Strong" }));
+      await waitFor(() => heading("P-002"));
+      await click(screen.getByRole("button", { name: "3, Strong" }));
+      await waitFor(() => heading("P-003"));
+      await click(screen.getByRole("button", { name: "1, Weak" }));
+      await screen.findByText("Vigour: session finished");
+      await click(screen.getByRole("button", { name: "Rank these plants" }));
+      const menu = await screen.findByRole("menu", { name: "Pick a population" });
+      const items = within(menu).getAllByRole("menuitem").map((i) => i.textContent);
+      expect(items).toEqual(["Autumn plot · 2 scored", "Spring plot · 1 scored"]);
+      await click(within(menu).getByRole("menuitem", { name: "Autumn plot · 2 scored" }));
+      expect(await screen.findByText(/^Select page 11/)).toBeInTheDocument();
+    });
+
+    it("is not shown when no plant was scored", async () => {
+      await setupAndStart();
+      await click(screen.getByRole("button", { name: "Skip plant" }));
+      await waitFor(() => heading("P-002"));
+      await click(screen.getByRole("button", { name: "Skip plant" }));
+      await waitFor(() => heading("P-003"));
+      await click(screen.getByRole("button", { name: "Skip plant" }));
+      await screen.findByText("Vigour: session finished");
+      expect(screen.getByText(/0 of 3 plants scored/)).toBeInTheDocument();
+      expect(screen.queryByRole("heading", { name: "Ready to choose?" })).not.toBeInTheDocument();
+    });
   });
 
   it("goes back to the plants with Done", async () => {

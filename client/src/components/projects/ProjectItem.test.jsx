@@ -268,6 +268,50 @@ describe("ProjectItem", () => {
     expect(await screen.findByRole("link", { name: "Score plants" })).toHaveAttribute("href", "/app/projects/p1/score");
   });
 
+  describe("Rank & select", () => {
+    const Where = () => <div data-testid="where">{useLocation().pathname}</div>;
+
+    it("goes straight to the Select page when one population has plants", async () => {
+      load([line({ plantCount: 2 }), foundersLine()]);
+      renderProjectRoutes(renderOptions, <Where />);
+
+      userEvent.click(await screen.findByRole("button", { name: "Rank & select" }));
+      await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/app/projects/p1/populations/10/select"));
+    });
+
+    it("opens a menu of populations with plants when there are several", async () => {
+      const second = population({ id: 11, name: "Autumn 2026", plantCount: 3 });
+      const empty = population({ id: 12, name: "Winter 2026", plantCount: 0 });
+      load([line({ plantCount: 5, populations: [population(), second, empty] }), foundersLine()]);
+      renderProjectRoutes(renderOptions, <Where />);
+
+      userEvent.click(await screen.findByRole("button", { name: "Rank & select" }));
+      const menu = await screen.findByRole("menu", { name: "Pick a population" });
+      expect(within(menu).getByRole("menuitem", { name: "Spring 2026 · North field · 2 plants" })).toBeInTheDocument();
+      expect(within(menu).queryByText(/Winter 2026/)).not.toBeInTheDocument();
+      userEvent.click(within(menu).getByRole("menuitem", { name: "Autumn 2026 · 3 plants" }));
+      await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/app/projects/p1/populations/11/select"));
+    });
+
+    it("is disabled with a hint when the project has no plants", async () => {
+      load([foundersLine()], []);
+      api.getPlantCounts.mockResolvedValue(counts({ total: 0, lines: [], populations: [] }));
+      renderProjectRoutes(renderOptions);
+
+      const button = await screen.findByRole("button", { name: "Rank & select" });
+      expect(button).toBeDisabled();
+      expect(screen.queryByText("soon")).not.toBeInTheDocument();
+    });
+
+    it("has a Select button on each population row that opens its Select page", async () => {
+      load([line({ plantCount: 2 }), foundersLine()]);
+      renderProjectRoutes(renderOptions, <Where />);
+
+      userEvent.click(await screen.findByRole("button", { name: "Select plants in Spring 2026 · North field" }));
+      await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/app/projects/p1/populations/10/select"));
+    });
+  });
+
   it("opens Cross plants with Mother and Father fields", async () => {
     load([line({ plantCount: 2 }), foundersLine()]);
 

@@ -12,6 +12,7 @@ import CallSplitIcon from "@mui/icons-material/CallSplit";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EventIcon from "@mui/icons-material/Event";
+import LeaderboardOutlinedIcon from "@mui/icons-material/LeaderboardOutlined";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import VerifiedIcon from "@mui/icons-material/Verified";
@@ -159,6 +160,18 @@ export function PopulationHeader({ line, population, expanded, onToggle, onActio
         </Typography>
       )}
       <Box sx={{ flex: 1 }} />
+      {population.plantCount > 0 && (
+        <Button
+          variant="outlined"
+          size="small"
+          startIcon={<LeaderboardOutlinedIcon />}
+          aria-label={`Select plants in ${population.name}`}
+          onClick={() => onAction({ type: "select-population", line, population })}
+          sx={{ minHeight: 44, mr: 1 }}
+        >
+          Select
+        </Button>
+      )}
       {population.plantCount === 0 && (
         <KebabMenu label={`Population actions for ${population.name}`}>
           {menuItem(<DeleteOutlineIcon fontSize="small" />, "Delete empty population", () => onAction({ type: "delete-population", line, population }))}
