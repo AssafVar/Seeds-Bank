@@ -80,12 +80,12 @@ describe("Targets on a phone card", () => {
     renderTraits();
 
     const card = await cardOf("Fruit weight");
-    expect(within(card).getByText("Counts 4 of 5")).toBeInTheDocument();
-    expect(within(card).getByText("Counts 4 of 5 · Higher is better · Cut below 45 g")).toBeInTheDocument();
+    expect(within(card).getAllByText(/Counts 4 of 5/)).toHaveLength(1);
+    expect(within(card).getByText("Higher is better · Cut below 45 g")).toBeInTheDocument();
     expect(screen.getByText("Ranking uses 1 trait and cuts on 1.")).toBeInTheDocument();
     expect(screen.getByText("One set of targets for the whole project. Every population is ranked against it.")).toBeInTheDocument();
-    expect(within(await cardOf("Vigour")).getAllByText("Not used")).toHaveLength(2);
-    expect(within(await cardOf("Remark")).getAllByText("Notes only").length).toBeGreaterThan(0);
+    expect(within(await cardOf("Vigour")).getAllByText("Not used")).toHaveLength(1);
+    expect(within(await cardOf("Remark")).getAllByText("Notes only")).toHaveLength(1);
   });
 
   it("says nothing is set when no trait has a target", async () => {
@@ -114,7 +114,7 @@ describe("Targets on a phone card", () => {
     expect(api.updateTrait).not.toHaveBeenCalled();
     expect(await screen.findByText("Target for “Fruit weight” saved.")).toBeInTheDocument();
     expect(within(card).queryByText("Unsaved")).not.toBeInTheDocument();
-    expect(within(card).getByText("Counts 4 of 5 · Higher is better · Cut below 45 g")).toBeInTheDocument();
+    expect(within(card).getByText("Higher is better · Cut below 45 g")).toBeInTheDocument();
     await waitFor(() => expect(within(card).getByRole("button", { name: /^Set target for/ })).toHaveFocus());
 
     userEvent.click(screen.getByRole("button", { name: "Undo" }));
@@ -122,7 +122,7 @@ describe("Targets on a phone card", () => {
       expect(api.setTraitTarget).toHaveBeenLastCalledWith("u1", "p1", 1, { weight: 0, desiredOptionId: null, cutMin: null, cutMax: null, cutOptionId: null, cutBool: null })
     );
     expect(await screen.findByText("Target for “Fruit weight” restored.")).toBeInTheDocument();
-    expect(within(card).getAllByText("Not used")).toHaveLength(2);
+    expect(within(card).getAllByText("Not used")).toHaveLength(1);
   });
 
   it("Cancel throws the draft away", async () => {
@@ -283,6 +283,33 @@ describe("Targets on a phone card", () => {
     expect(screen.getByText(/1 trait needs your input to take part:/)).toBeInTheDocument();
   });
 
+  it("announces the summary once: no alert nested in the status region", async () => {
+    loaded([withTarget(colour, { weight: 2 })]);
+    renderTraits();
+    const names = await screen.findByRole("button", { name: "Fruit colour" });
+    const region = names.closest('[role="status"]');
+    expect(region).toHaveTextContent("1 trait needs your input to take part: Fruit colour.");
+    expect(within(region).queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("describes the wanted value and the scale limit with their helper text", async () => {
+    loaded([colour, { ...vigour, direction: "higher" }]);
+    renderTraits();
+    const { panel } = await openPanel("Fruit colour");
+    expect(within(panel).getByLabelText("Wanted Fruit colour")).toHaveAccessibleDescription("The wanted one gets full marks. Any other gets 0.");
+    const second = await openPanel("Vigour");
+    userEvent.selectOptions(within(second.panel).getByLabelText("Cut plants (optional)"), "Cut if worse than level 2 (Average)");
+    expect(within(second.panel).getByLabelText("Cut plants (optional)")).toHaveAccessibleDescription("Higher is better: plants below level 2 are cut.");
+  });
+
+  it("keeps the live region and hidden text from stretching the page", async () => {
+    loaded([weight]);
+    renderTraits();
+    await cardOf("Fruit weight");
+    const live = screen.getAllByRole("status").find((n) => n.getAttribute("aria-live") === "polite");
+    expect(live).toHaveStyle({ width: "1px", height: "1px" });
+  });
+
   it("opens a trait's editor from the name in the summary", async () => {
     loaded([withTarget(colour, { weight: 2 })]);
     renderTraits();
@@ -379,6 +406,25 @@ describe("Targets grid on desktop", () => {
     loaded([weight]);
     renderTraits("/app/projects/p1/traits?view=targets");
     expect(await screen.findByRole("table", { name: "Targets" })).toBeInTheDocument();
+  });
+
+  it("shows a dirty row's share as unsaved, with hidden text, until it is saved", async () => {
+    loaded([withTarget(weight, { weight: 3 }), withTarget(vigour, { weight: 1 }, { direction: "higher" })]);
+    renderTraits("/app/projects/p1/traits?view=targets");
+    const grid = await screen.findByRole("table", { name: "Targets" });
+    const row = gridRow(grid, "Fruit weight");
+    expect(within(row).getByText("Share of the ranking:", { exact: false })).toHaveStyle({ width: "1px", height: "1px" });
+    userEvent.click(within(row).getByRole("radio", { name: "5" }));
+    expect(within(row).queryByText("75%")).not.toBeInTheDocument();
+    expect(within(row).getByText("Share of the ranking: unsaved")).toBeInTheDocument();
+    expect(within(row).getByText("–")).toBeInTheDocument();
+  });
+
+  it("keeps the weight buttons on one line", async () => {
+    loaded([weight]);
+    renderTraits("/app/projects/p1/traits?view=targets");
+    const grid = await screen.findByRole("table", { name: "Targets" });
+    expect(within(gridRow(grid, "Fruit weight")).getByRole("radiogroup")).toHaveStyle({ flexWrap: "nowrap" });
   });
 
   it("shows each trait's share of the ranking", async () => {

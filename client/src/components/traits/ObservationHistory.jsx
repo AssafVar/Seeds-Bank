@@ -9,6 +9,7 @@ import Typography from "@mui/material/Typography";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import StraightenIcon from "@mui/icons-material/Straighten";
+import { visuallyHidden } from "@mui/utils";
 import { getObservations } from "../../services/serverCalls";
 import { HISTORY_PAGE_SIZE, formatObservationValue, formatObservedOn } from "../../libs/observations";
 
@@ -46,7 +47,7 @@ function Row({ trait, obs, firstOfDay, confirming, onEdit, onAskDelete, onKeep, 
       </Typography>
       <Box sx={{ minWidth: 0 }}>
         <Typography sx={{ fontWeight: 700, overflowWrap: "anywhere" }}>
-          {firstOfDay ? null : <Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>{date}: </Box>}
+          {firstOfDay ? null : <Box component="span" sx={visuallyHidden}>{date}: </Box>}
           {value}
         </Typography>
         <Box sx={{ display: "flex", gap: 0.75, alignItems: "center", flexWrap: "wrap", color: "text.secondary", fontSize: 12 }}>

@@ -13,12 +13,12 @@ export default function TargetsSummary({ traits, onOpen }) {
     <Box role="status" sx={{ mb: 1.5, display: "grid", gap: 0.5 }}>
       <Typography sx={{ fontWeight: 600 }}>{s.headline}</Typography>
       {s.needs.length > 0 && (
-        <Alert severity="warning" sx={{ alignItems: "center" }}>
+        <Alert severity="warning" role="presentation" sx={{ alignItems: "center" }}>
           {s.needsText}{" "}
           {s.needs.map((t, i) => (
             <React.Fragment key={t.id}>
               {i > 0 && ", "}
-              <Button size="small" onClick={() => onOpen(t)} sx={{ minHeight: 44, minWidth: 0, px: 0.5, textTransform: "none", fontWeight: 700, verticalAlign: "baseline" }}>
+              <Button size="small" onClick={() => onOpen(t)} sx={{ display: "inline", minHeight: 44, minWidth: 0, px: 0.5, py: 1.25, lineHeight: "inherit", textTransform: "none", fontWeight: 700, verticalAlign: "baseline" }}>
                 {t.name}
               </Button>
             </React.Fragment>

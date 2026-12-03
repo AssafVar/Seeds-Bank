@@ -101,12 +101,11 @@ export const directionWord = (trait, direction) => {
   return "Not ranked";
 };
 
-// "Counts 4 of 5 · Higher is better · Cut below 45 g"
+// "Higher is better · Cut below 45 g". The status chip carries the status; empty when there is nothing more to say.
 export function targetLine(trait) {
-  const status = targetStatus(trait);
-  if (trait.type === "text") return "Notes only";
+  if (trait.type === "text") return "";
   const t = targetOf(trait);
-  const parts = [status.label];
+  const parts = [];
   if (trait.type === "category") {
     if (present(t.desiredOptionId)) parts.push(`Wanted ${optionLabel(trait, t.desiredOptionId)}`);
   } else if (t.weight > 0 || hasLimit(trait)) {
@@ -116,7 +115,9 @@ export function targetLine(trait) {
   if (present(t.cutMin)) parts.push(`Cut below ${t.cutMin}${unit}`);
   if (present(t.cutMax)) parts.push(`Cut above ${t.cutMax}${unit}`);
   if (present(t.cutOptionId)) {
-    parts.push(trait.type === "scale" ? `Cut worse than level ${levelOf(trait, t.cutOptionId)}` : `Only ${optionLabel(trait, t.cutOptionId)} is kept`);
+    // A category cut is always "not the wanted value" in the UI, and the next save writes it so.
+    const kept = present(t.desiredOptionId) ? t.desiredOptionId : t.cutOptionId;
+    parts.push(trait.type === "scale" ? `Cut worse than level ${levelOf(trait, t.cutOptionId)}` : `Only ${optionLabel(trait, kept)} is kept`);
   }
   if (present(t.cutBool)) parts.push(`Must be ${t.cutBool ? "Yes" : "No"}`);
   return parts.join(" · ");

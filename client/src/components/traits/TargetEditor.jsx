@@ -5,6 +5,7 @@ import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import Collapse from "@mui/material/Collapse";
 import Divider from "@mui/material/Divider";
+import FormHelperText from "@mui/material/FormHelperText";
 import Typography from "@mui/material/Typography";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
@@ -76,7 +77,7 @@ export default function TargetEditor({ trait, editing, open, onToggle, toggleRef
         <StatusChip trait={trait} />
         {dirty && <UnsavedChip />}
       </Box>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{targetLine(trait)}</Typography>
+      {targetLine(trait) && <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>{targetLine(trait)}</Typography>}
       <Button
         ref={toggleRef}
         onClick={() => onToggle(!open)}
@@ -111,8 +112,8 @@ export default function TargetEditor({ trait, editing, open, onToggle, toggleRef
           {trait.type === "category" && (
             <Box>
               <FieldLabel htmlFor={`${idPrefix}-wanted`}>{`Wanted ${trait.name}`}</FieldLabel>
-              <WantedSelect id={`${idPrefix}-wanted`} trait={trait} draft={draft} onChange={change} label={`Wanted ${trait.name}`} />
-              <Typography variant="caption" color="text.secondary">The wanted one gets full marks. Any other gets 0.</Typography>
+              <WantedSelect id={`${idPrefix}-wanted`} trait={trait} draft={draft} onChange={change} label={`Wanted ${trait.name}`} describedBy={`${idPrefix}-wanted-help`} />
+              <FormHelperText id={`${idPrefix}-wanted-help`} sx={{ mx: 0 }}>The wanted one gets full marks. Any other gets 0.</FormHelperText>
             </Box>
           )}
 

@@ -94,17 +94,20 @@ describe("weightShares", () => {
 
 describe("targetLine", () => {
   it("joins weight, direction and limits", () => {
-    expect(targetLine(weightTrait({ weight: 4, cutMin: 45 }))).toBe("Counts 4 of 5 · Higher is better · Cut below 45 g");
-    expect(targetLine(weightTrait({ cutMax: 600 }))).toBe("Cuts only · Higher is better · Cut above 600 g");
+    expect(targetLine(weightTrait({ weight: 4, cutMin: 45 }))).toBe("Higher is better · Cut below 45 g");
+    expect(targetLine(weightTrait({ cutMax: 600 }))).toBe("Higher is better · Cut above 600 g");
   });
   it("names levels, wanted values and yes/no limits", () => {
-    expect(targetLine(scaleTrait({ weight: 2, cutOptionId: 12 }))).toBe("Counts 2 of 5 · Higher is better · Cut worse than level 2");
-    expect(targetLine(colourTrait({ weight: 1, desiredOptionId: 21, cutOptionId: 21 }))).toBe("Counts 1 of 5 · Wanted Red · Only Red is kept");
-    expect(targetLine(yesNo({ weight: 1, cutBool: false }))).toBe("Counts 1 of 5 · No is better · Must be No");
+    expect(targetLine(scaleTrait({ weight: 2, cutOptionId: 12 }))).toBe("Higher is better · Cut worse than level 2");
+    expect(targetLine(colourTrait({ weight: 1, desiredOptionId: 21, cutOptionId: 21 }))).toBe("Wanted Red · Only Red is kept");
+    expect(targetLine(yesNo({ weight: 1, cutBool: false }))).toBe("No is better · Must be No");
   });
-  it("is short for unused and text traits", () => {
-    expect(targetLine(weightTrait())).toBe("Not used");
-    expect(targetLine(text)).toBe("Notes only");
+  it("is empty for unused and text traits: the chip says it", () => {
+    expect(targetLine(weightTrait())).toBe("");
+    expect(targetLine(text)).toBe("");
+  });
+  it("matches the checkbox when the server's cut option differs from the wanted value", () => {
+    expect(targetLine(colourTrait({ weight: 1, desiredOptionId: 21, cutOptionId: 22 }))).toBe("Wanted Red · Only Red is kept");
   });
 });
 

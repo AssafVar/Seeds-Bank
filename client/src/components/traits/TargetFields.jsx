@@ -80,7 +80,7 @@ export function Segmented({ options, value, onChange, disabled, labelledBy, aria
     refs.current[next]?.focus();
   };
   return (
-    <Box role="radiogroup" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : ariaLabel} sx={{ display: "flex", gap: 0.5, flexWrap: "wrap" }}>
+    <Box role="radiogroup" aria-labelledby={labelledBy} aria-label={labelledBy ? undefined : ariaLabel} sx={{ display: "flex", gap: 0.5, flexWrap: fill ? "wrap" : "nowrap" }}>
       {options.map((o, i) => {
         const selected = o.value === value;
         return (
@@ -150,9 +150,9 @@ export function NativeSelect({ id, label, value, onChange, disabled, children, d
   );
 }
 
-export function WantedSelect({ trait, draft, onChange, id, label }) {
+export function WantedSelect({ trait, draft, onChange, id, label, describedBy }) {
   return (
-    <NativeSelect id={id} label={label} value={draft.desiredOptionId} onChange={(v) => onChange({ desiredOptionId: v })}>
+    <NativeSelect id={id} label={label} value={draft.desiredOptionId} onChange={(v) => onChange({ desiredOptionId: v })} describedBy={describedBy}>
       <option value="">Pick one</option>
       {sorted(trait).map((o) => (
         <option key={o.id} value={String(o.id)}>{o.label}</option>
@@ -196,8 +196,9 @@ export function CutFields({ trait, draft, onChange, onBlur, validation, row, com
           />
           {compact && <Typography variant="caption" color="text.secondary">{short}</Typography>}
           {msg && (
-            <FormHelperText id={`${id}-msg`} error={Boolean(errorFor(key))} role={errorFor(key) ? "alert" : undefined} sx={{ mx: 0 }}>
-              {msg}
+            <FormHelperText id={`${id}-msg`} error={Boolean(errorFor(key))} role={errorFor(key) ? "alert" : undefined} sx={{ mx: 0, display: "flex", gap: 0.5, alignItems: "flex-start" }}>
+              {!errorFor(key) && <WarningAmberIcon sx={{ fontSize: 16, mt: "2px", color: "warning.main" }} aria-hidden="true" />}
+              <span>{msg}</span>
             </FormHelperText>
           )}
         </Box>
@@ -215,6 +216,7 @@ export function CutFields({ trait, draft, onChange, onBlur, validation, row, com
     const hasDirection = draft.direction === "higher" || draft.direction === "lower";
     const id = `${idPrefix}-cutOptionId`;
     const help = scaleCutHelp(trait, draft);
+    const showHelp = Boolean(help) && (!compact || !hasDirection || Boolean(draft.cutOptionId));
     return (
       <Box>
         <NativeSelect
@@ -223,14 +225,14 @@ export function CutFields({ trait, draft, onChange, onBlur, validation, row, com
           value={draft.cutOptionId}
           onChange={(v) => onChange({ cutOptionId: v })}
           disabled={disabled || !hasDirection}
-          describedBy={`${id}-help`}
+          describedBy={showHelp ? `${id}-help` : undefined}
         >
           <option value="">No limit</option>
           {sorted(trait).map((o, i) => (
             <option key={o.id} value={String(o.id)}>{`Cut if worse than level ${i + 1} (${o.label})`}</option>
           ))}
         </NativeSelect>
-        {(!compact || !hasDirection || draft.cutOptionId) && help && <FormHelperText id={`${id}-help`} sx={{ mx: 0 }}>{help}</FormHelperText>}
+        {showHelp && <FormHelperText id={`${id}-help`} sx={{ mx: 0 }}>{help}</FormHelperText>}
       </Box>
     );
   }

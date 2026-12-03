@@ -28,6 +28,7 @@ import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
 import ScienceOutlinedIcon from "@mui/icons-material/ScienceOutlined";
 import UnarchiveOutlinedIcon from "@mui/icons-material/UnarchiveOutlined";
+import { visuallyHidden } from "@mui/utils";
 import Toast, { useToast } from "../common/Toast.jsx";
 import useProjectTraits from "../../hooks/useProjectTraits";
 import useTargetEditing from "../../hooks/useTargetEditing";
@@ -47,6 +48,7 @@ const STARTERS = [
 
 const obsText = (n) => `${n} ${n === 1 ? "observation" : "observations"}`;
 const iconSx = { width: 44, height: 44 };
+const toggleSx = { minHeight: 44, px: 2, "&.Mui-selected": { fontWeight: 700, color: "primary.main", borderColor: "primary.main" } };
 
 function Skeletons() {
   return (
@@ -265,7 +267,7 @@ export default function TraitsSection() {
             <TableCell>Direction</TableCell>
             <TableCell>Observations</TableCell>
             <TableCell>
-              <Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Actions</Box>
+              <Box component="span" sx={visuallyHidden}>Actions</Box>
             </TableCell>
           </TableRow>
         </TableHead>
@@ -371,8 +373,8 @@ export default function TraitsSection() {
       <>
         {!isPhone && (
           <ToggleButtonGroup exclusive size="small" value={view} onChange={(e, v) => v && setView(v)} aria-label="View" sx={{ mb: 1.5 }}>
-            <ToggleButton value="traits" sx={{ minHeight: 44, px: 2 }}>Traits</ToggleButton>
-            <ToggleButton value="targets" sx={{ minHeight: 44, px: 2 }}>Targets</ToggleButton>
+            <ToggleButton value="traits" sx={toggleSx}>Traits</ToggleButton>
+            <ToggleButton value="targets" sx={toggleSx}>Targets</ToggleButton>
           </ToggleButtonGroup>
         )}
         <TargetsSummary traits={active} onOpen={openTarget} />
@@ -412,7 +414,7 @@ export default function TraitsSection() {
           </Button>
         )}
       </Box>
-      <Box role="status" aria-live="polite" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>
+      <Box role="status" aria-live="polite" sx={visuallyHidden}>
         {announcement}
       </Box>
       {content}

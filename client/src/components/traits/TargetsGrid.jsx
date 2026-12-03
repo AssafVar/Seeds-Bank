@@ -12,6 +12,7 @@ import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
+import { visuallyHidden } from "@mui/utils";
 import { isDirty, isRankedType, noTargetsYet, validateDraft, weightShares } from "../../libs/targets";
 import { typeName } from "../../libs/traits";
 import { CutFields, NativeSelect, Segmented, StatusChip, UnsavedChip, WantedSelect, weightOptions } from "./TargetFields.jsx";
@@ -61,15 +62,15 @@ function Row({ trait, editing, share, focusRef }) {
           )}
           {trait.type === "category" && <WantedSelect id={`${id}-wanted`} trait={trait} draft={draft} onChange={change} label={`Wanted value, ${trait.name}`} />}
         </TableCell>
-        <TableCell sx={{ ...cellSx, minWidth: 290 }}>
+        <TableCell sx={{ ...cellSx, minWidth: 330 }}>
           {!text && (
             <Segmented ariaLabel={`How much it counts, ${trait.name}`} options={weightOptions} value={draft.weight} onChange={(v) => change({ weight: v })} disabled={row.saving} fill={false} />
           )}
         </TableCell>
-        <TableCell sx={{ ...cellSx, whiteSpace: "nowrap" }}>
+        <TableCell sx={{ ...cellSx, whiteSpace: "nowrap", position: "relative" }}>
           <Typography sx={{ pt: 1.25 }}>
-            <Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Share of the ranking: </Box>
-            {share === null || share === undefined ? "–" : `${share}%`}
+            <Box component="span" sx={visuallyHidden}>{dirty ? "Share of the ranking: unsaved" : "Share of the ranking: "}</Box>
+            {dirty || share === null || share === undefined ? "–" : `${share}%`}
           </Typography>
         </TableCell>
         <TableCell sx={{ ...cellSx, minWidth: 230 }}>
