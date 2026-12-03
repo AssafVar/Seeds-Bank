@@ -312,6 +312,22 @@ public class SelectionServiceTests
     }
 
     [Fact]
+    public async Task Flipping_a_traits_direction_flags_the_decision_but_re_saving_it_unchanged_does_not()
+    {
+        var x = await NewAsync(2);
+        var a = x.Plants[0];
+        await x.S.Selection.SetDecisionAsync(x.P, x.Pop, a.PlantId, Keep());
+
+        await Task.Delay(5);
+        await SetDirectionAsync(x, x.Weight, "higher");   // same direction: a plain re-save
+        Assert.False(Flag(await Rank(x), a));
+
+        await Task.Delay(5);
+        await SetDirectionAsync(x, x.Weight, "lower");
+        Assert.True(Flag(await Rank(x), a));
+    }
+
+    [Fact]
     public async Task The_review_filter_lists_decided_plants_whose_ranking_changed_and_counts_them_over_the_whole_population()
     {
         var x = await NewAsync(5);

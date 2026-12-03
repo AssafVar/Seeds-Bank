@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Link as RouterLink, useLocation, useOutletContext } from "react-router-dom";
+import React, { createRef, useRef, useState } from "react";
+import { Link as RouterLink, useLocation, useOutletContext, useSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -8,6 +8,8 @@ import IconButton from "@mui/material/IconButton";
 import Paper from "@mui/material/Paper";
 import Skeleton from "@mui/material/Skeleton";
 import Table from "@mui/material/Table";
+import ToggleButton from "@mui/material/ToggleButton";
+import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableContainer from "@mui/material/TableContainer";
@@ -26,10 +28,15 @@ import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
 import FactCheckOutlinedIcon from "@mui/icons-material/FactCheckOutlined";
 import ScienceOutlinedIcon from "@mui/icons-material/ScienceOutlined";
 import UnarchiveOutlinedIcon from "@mui/icons-material/UnarchiveOutlined";
+import { visuallyHidden } from "@mui/utils";
 import Toast, { useToast } from "../common/Toast.jsx";
 import useProjectTraits from "../../hooks/useProjectTraits";
+import useTargetEditing from "../../hooks/useTargetEditing";
 import { createTrait, deleteTrait, updateTrait } from "../../services/serverCalls";
 import { directionText, errorDetails, reorderPlan, traitDetails, traitToUpdateBody, typeName } from "../../libs/traits";
+import TargetEditor from "./TargetEditor.jsx";
+import TargetsGrid from "./TargetsGrid.jsx";
+import TargetsSummary from "./TargetsSummary.jsx";
 import TraitFormSheet from "./TraitFormSheet.jsx";
 import TraitRemoveDialog from "./TraitRemoveDialog.jsx";
 
@@ -41,6 +48,7 @@ const STARTERS = [
 
 const obsText = (n) => `${n} ${n === 1 ? "observation" : "observations"}`;
 const iconSx = { width: 44, height: 44 };
+const toggleSx = { minHeight: 44, px: 2, "&.Mui-selected": { fontWeight: 700, color: "primary.main", borderColor: "primary.main" } };
 
 function Skeletons() {
   return (
@@ -89,10 +97,45 @@ export default function TraitsSection() {
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [announcement, setAnnouncement] = useState("");
+  const [params, setParams] = useSearchParams();
+  const [openPanels, setOpenPanels] = useState({});
+  const [focusRequest, setFocusRequest] = useState(null);
+  const toggleRefs = useRef({});
+  const toggleRefFor = (id) => {
+    if (!toggleRefs.current[id]) toggleRefs.current[id] = createRef();
+    return toggleRefs.current[id];
+  };
+  const view = !isPhone && params.get("view") === "targets" ? "targets" : "traits";
+  const setView = (next) => {
+    const copy = new URLSearchParams(params);
+    if (next === "targets") copy.set("view", "targets");
+    else copy.delete("view");
+    setParams(copy, { replace: true });
+  };
 
   const active = traits.filter((t) => !t.archived);
   const archived = traits.filter((t) => t.archived);
   const replace = (saved) => setTraits((list) => list.map((t) => (t.id === saved.id ? saved : t)));
+  const editing = useTargetEditing({
+    userId,
+    projectId,
+    traits,
+    setTraits,
+    reload,
+    showToast,
+    announce: setAnnouncement,
+  });
+
+  // A name in the summary: open that trait's editor (phone) or focus its row (desktop).
+  const openTarget = (trait) => {
+    if (isPhone) {
+      setOpenPanels((o) => ({ ...o, [trait.id]: true }));
+      toggleRefFor(trait.id).current?.focus();
+    } else {
+      setView("targets");
+      setFocusRequest({ id: trait.id, n: Date.now() });
+    }
+  };
 
   // Failures outside a form: say what happened, and refresh when the trait is gone.
   const fail = (err, fallback) => {
@@ -224,7 +267,7 @@ export default function TraitsSection() {
             <TableCell>Direction</TableCell>
             <TableCell>Observations</TableCell>
             <TableCell>
-              <Box component="span" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" }}>Actions</Box>
+              <Box component="span" sx={visuallyHidden}>Actions</Box>
             </TableCell>
           </TableRow>
         </TableHead>
@@ -263,6 +306,15 @@ export default function TraitsSection() {
             <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>{obsText(t.observationCount)}</Typography>
             {rowActions(t)}
           </Box>
+          {!reordering && (
+            <TargetEditor
+              trait={t}
+              editing={editing}
+              open={Boolean(openPanels[t.id])}
+              onToggle={(value) => setOpenPanels((o) => ({ ...o, [t.id]: value }))}
+              toggleRef={toggleRefFor(t.id)}
+            />
+          )}
         </Paper>
       ))}
     </Box>
@@ -281,7 +333,7 @@ export default function TraitsSection() {
       </Button>
       {archivedOpen && (
         <Box id="archived-traits" sx={{ display: "grid", gap: 1, mt: 1 }}>
-          <Typography variant="body2" color="text.secondary">Hidden from entry and columns. Their history is kept on each plant.</Typography>
+          <Typography variant="body2" color="text.secondary">Hidden from entry and columns. Their history is kept on each plant. Archived traits are left out of ranking. Restore one to use its target again.</Typography>
           {archived.map((t) => (
             <Paper key={t.id} variant="outlined" sx={{ p: 1.5, display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap", borderRadius: 3 }}>
               <Box sx={{ flex: 1, minWidth: 140 }}>
@@ -319,7 +371,14 @@ export default function TraitsSection() {
   } else {
     content = (
       <>
-        {isPhone ? cards : table}
+        {!isPhone && (
+          <ToggleButtonGroup exclusive size="small" value={view} onChange={(e, v) => v && setView(v)} aria-label="View" sx={{ mb: 1.5 }}>
+            <ToggleButton value="traits" sx={toggleSx}>Traits</ToggleButton>
+            <ToggleButton value="targets" sx={toggleSx}>Targets</ToggleButton>
+          </ToggleButtonGroup>
+        )}
+        <TargetsSummary traits={active} onOpen={openTarget} />
+        {isPhone ? cards : view === "targets" ? <TargetsGrid traits={active} editing={editing} focusRequest={focusRequest} /> : table}
         {archivedBlock}
       </>
     );
@@ -355,7 +414,7 @@ export default function TraitsSection() {
           </Button>
         )}
       </Box>
-      <Box role="status" aria-live="polite" sx={{ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>
+      <Box role="status" aria-live="polite" sx={visuallyHidden}>
         {announcement}
       </Box>
       {content}
