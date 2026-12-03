@@ -133,6 +133,12 @@ public class TraitService : ITraitService
                     "That option is a target or limit. Change the target first.");
             }
 
+            var now = DateTime.UtcNow;
+            // A direction flip or a restore changes how plants rank, so it counts
+            // as a target change for "New data since you decided".
+            var rankingInputChanged = trait.Direction != direction
+                || (request.Archived is { } restoring && trait.IsArchived && !restoring);
+
             trait.Name = name;
             trait.Unit = unit;
             trait.MinValue = min;
@@ -140,7 +146,8 @@ public class TraitService : ITraitService
             trait.Direction = direction;
             if (request.DisplayOrder is { } order) trait.DisplayOrder = order;
             if (request.Archived is { } archived) trait.IsArchived = archived;
-            await ServiceWrites.TouchProjectAsync(_db, projectId, DateTime.UtcNow);
+            if (rankingInputChanged) trait.TargetsUpdatedAt = now;
+            await ServiceWrites.TouchProjectAsync(_db, projectId, now);
 
             if (plan is null)
             {
