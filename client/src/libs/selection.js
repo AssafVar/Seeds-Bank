@@ -262,3 +262,18 @@ export function populationLabel(population, line) {
   const when = [population?.season, population?.year].filter(Boolean).join(" ");
   return [name, line?.name, when && !name.includes(when) ? when : ""].filter(Boolean).join(" · ");
 }
+
+// Populations that have plants, grouped by line, for the "Pick a population" menu.
+// Returns [{ lineId, lineName, items: [{ id, name, plantCount }] }].
+export function plantedPopulations(lines = []) {
+  return lines
+    .map((line) => ({
+      lineId: line.id,
+      lineName: line.name,
+      items: (line.populations ?? []).filter((p) => (p.plantCount ?? 0) > 0).map((p) => ({ id: p.id, name: p.name, plantCount: p.plantCount })),
+    }))
+    .filter((g) => g.items.length > 0);
+}
+
+export const selectPath = (projectId, populationId) =>
+  `/app/projects/${encodeURIComponent(projectId)}/populations/${encodeURIComponent(populationId)}/select`;
