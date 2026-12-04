@@ -683,6 +683,10 @@ namespace SeedsBank.Server.Migrations
                         .HasDefaultValue(1)
                         .HasColumnName("row_version");
 
+                    b.Property<long?>("SowingItemId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sowing_item_id");
+
                     b.Property<string>("Tag")
                         .IsRequired()
                         .HasMaxLength(40)
@@ -698,6 +702,8 @@ namespace SeedsBank.Server.Migrations
                     b.HasIndex("PopulationId");
 
                     b.HasIndex("ProjectId", "CreatedAt");
+
+                    b.HasIndex("ProjectId", "SowingItemId");
 
                     b.HasIndex("ProjectId", "Tag")
                         .IsUnique();
@@ -764,8 +770,6 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnName("storage_location");
 
                     b.HasKey("Id");
-
-                    b.HasAlternateKey("ProjectId", "Id");
 
                     b.HasIndex("ProjectId", "PollinationId");
 
@@ -880,6 +884,137 @@ namespace SeedsBank.Server.Migrations
                     b.HasKey("Id");
 
                     b.ToTable("site_content");
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.Sowing", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid>("ClientRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_request_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now() at time zone 'utc'");
+
+                    b.Property<string>("ProjectId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("project_id");
+
+                    b.Property<DateOnly>("SownOn")
+                        .HasColumnType("date")
+                        .HasColumnName("sown_on");
+
+                    b.Property<int>("Total")
+                        .HasColumnType("integer")
+                        .HasColumnName("total");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "ClientRequestId")
+                        .IsUnique();
+
+                    b.HasIndex("ProjectId", "CreatedAt", "Id");
+
+                    b.ToTable("sowings", t =>
+                        {
+                            t.HasCheckConstraint("CK_sowings_total", "total BETWEEN 1 AND 1000");
+                        });
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.SowingItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("LotId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("lot_id");
+
+                    b.Property<string>("ProjectId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("project_id");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("integer")
+                        .HasColumnName("quantity");
+
+                    b.Property<long>("SowingId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sowing_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "LotId");
+
+                    b.HasIndex("ProjectId", "SowingId");
+
+                    b.HasIndex("SowingId", "LotId")
+                        .IsUnique();
+
+                    b.ToTable("sowing_items", t =>
+                        {
+                            t.HasCheckConstraint("CK_sowing_items_quantity", "quantity BETWEEN 1 AND 1000");
+                        });
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.SowingPopulation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("CreatedLine")
+                        .HasColumnType("boolean")
+                        .HasColumnName("created_line");
+
+                    b.Property<bool>("CreatedPopulation")
+                        .HasColumnType("boolean")
+                        .HasColumnName("created_population");
+
+                    b.Property<int>("PopulationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("population_id");
+
+                    b.Property<string>("ProjectId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("project_id");
+
+                    b.Property<long>("SowingId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sowing_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "PopulationId");
+
+                    b.HasIndex("ProjectId", "SowingId");
+
+                    b.HasIndex("SowingId", "PopulationId")
+                        .IsUnique();
+
+                    b.ToTable("sowing_populations");
                 });
 
             modelBuilder.Entity("SeedsBank.Server.Models.TraitDefinition", b =>
@@ -1320,6 +1455,12 @@ namespace SeedsBank.Server.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("SeedsBank.Server.Models.SowingItem", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "SowingItemId")
+                        .HasPrincipalKey("ProjectId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.Navigation("Population");
                 });
 
@@ -1349,6 +1490,65 @@ namespace SeedsBank.Server.Migrations
                         .HasPrincipalKey("ProjectId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.Sowing", b =>
+                {
+                    b.HasOne("SeedsBank.Server.Models.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.SowingItem", b =>
+                {
+                    b.HasOne("SeedsBank.Server.Models.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SeedsBank.Server.Models.SeedLot", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "LotId")
+                        .HasPrincipalKey("ProjectId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("SeedsBank.Server.Models.Sowing", "Sowing")
+                        .WithMany("Items")
+                        .HasForeignKey("ProjectId", "SowingId")
+                        .HasPrincipalKey("ProjectId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Sowing");
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.SowingPopulation", b =>
+                {
+                    b.HasOne("SeedsBank.Server.Models.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SeedsBank.Server.Models.Population", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "PopulationId")
+                        .HasPrincipalKey("ProjectId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("SeedsBank.Server.Models.Sowing", "Sowing")
+                        .WithMany("Populations")
+                        .HasForeignKey("ProjectId", "SowingId")
+                        .HasPrincipalKey("ProjectId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Sowing");
                 });
 
             modelBuilder.Entity("SeedsBank.Server.Models.TraitDefinition", b =>
@@ -1384,6 +1584,13 @@ namespace SeedsBank.Server.Migrations
             modelBuilder.Entity("SeedsBank.Server.Models.Pollination", b =>
                 {
                     b.Navigation("Lots");
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.Sowing", b =>
+                {
+                    b.Navigation("Items");
+
+                    b.Navigation("Populations");
                 });
 
             modelBuilder.Entity("SeedsBank.Server.Models.TraitDefinition", b =>

@@ -42,6 +42,7 @@ public class TraitMigrationTests
     private static async Task<string> SeedAsync(AppDbContext db)
     {
         var s = new TestServices(db);
+        await PreSowingsSchema.AddColumnAsync(db);   // the model writes a column this old schema lacks
 
         var a = await PopulationOfAsync(db, s, "A");
         var rowsA = new[]
@@ -73,6 +74,7 @@ public class TraitMigrationTests
         await InsertAsync(db, "E", e, new Seed("e1", "Blue", null, null, null, Day1));
         await InsertAsync(db, "E", e, new Seed("e2", "red", null, null, null, Day1.AddDays(1)));
 
+        await PreSowingsSchema.RemoveColumnAsync(db);
         return await LegacySnapshotAsync(db);
     }
 

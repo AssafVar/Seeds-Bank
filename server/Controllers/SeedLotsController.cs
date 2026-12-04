@@ -38,6 +38,18 @@ public class SeedLotsController : OwnedResourceControllerBase
         });
     }
 
+    // The sowings that took seed from this lot.
+    [HttpGet("{lotId:long}/sowings")]
+    public async Task<IActionResult> GetSowings(string userId, string projectId, long lotId, [FromQuery] SowingHistoryQuery query)
+    {
+        if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
+        return await GuardedAsync(async () =>
+        {
+            var page = await _lots.GetSowingsAsync(projectId, lotId, query);
+            return page is null ? NotFound() : Ok(page);
+        });
+    }
+
     [HttpPut("{lotId:long}")]
     [RequestSizeLimit(65536)]
     [ServiceFilter(typeof(SeedLightRateLimitFilter))]

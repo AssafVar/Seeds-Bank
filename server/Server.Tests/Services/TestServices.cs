@@ -21,6 +21,7 @@ public sealed class TestServices
         Selection = new SelectionService(db);
         Pollinations = new PollinationService(db, Microsoft.Extensions.Options.Options.Create(Options));
         SeedLots = new SeedLotService(db);
+        Sowings = new SowingService(db, Microsoft.Extensions.Options.Options.Create(Options));
         Projects = new ProjectsService(db, Lines);
         Home = new HomeService(db);
         Fields = new FieldService(db);
@@ -37,6 +38,7 @@ public sealed class TestServices
     public SelectionService Selection { get; }
     public PollinationService Pollinations { get; }
     public SeedLotService SeedLots { get; }
+    public SowingService Sowings { get; }
     public ProjectsService Projects { get; }
     public HomeService Home { get; }
     public FieldService Fields { get; }
@@ -121,6 +123,15 @@ public sealed class TestServices
             AllowRepeat = repeat,
             PollinatedOn = on,
         });
+
+    // A sowing request for lots (id, quantity) into Spring 2027 with no field; a fresh request id.
+    public static SowingRequest SowRequest(params (long Lot, int Quantity)[] items) => new()
+    {
+        ClientRequestId = Guid.NewGuid(),
+        Season = "Spring",
+        Year = 2027,
+        Items = items.Select(i => new SowingItemRequest { LotId = i.Lot, Quantity = i.Quantity }).ToList(),
+    };
 
     // Asserts the exception's code and returns it.
     public static async Task<PedigreeException> Rejects(Func<Task> action, string code, int? status = null)

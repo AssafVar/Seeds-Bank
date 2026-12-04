@@ -49,11 +49,13 @@ public class SeedsMigrationTests
         await migrator.MigrateAsync(Before);
 
         var s = new TestServices(db);
+        await PreSowingsSchema.AddColumnAsync(db);   // the model writes a column this old schema lacks
         await s.ProjectAsync("u1", "p1");
         var a = await s.FounderAsync("p1");
         var b = await s.FounderAsync("p1");
         var f1 = await s.CrossAsync("p1", a, b, "Roma", count: 3);
         await s.Selection.SetDecisionAsync("p1", f1.Plants[0].PopulationId, f1.Plants[0].PlantId, new SetDecisionRequest { Decision = "keep" });
+        await PreSowingsSchema.RemoveColumnAsync(db);
 
         var constraints = await ConstraintsAsync(db);
         var data = await DataAsync(db);
@@ -85,8 +87,8 @@ public class SeedsMigrationTests
         Assert.Equal(constraints, await ConstraintsAsync(db));
         Assert.Equal(data, await DataAsync(db));
 
-        // And up again, with the model in step.
-        await migrator.MigrateAsync();
+        // And up again (to this migration: later ones change project_items, see SowingsMigrationTests).
+        await migrator.MigrateAsync(Migration);
         Assert.Equal(2L, await TablesAsync(db));
         Assert.Equal(constraints, await ConstraintsAsync(db));
         Assert.False(db.Database.HasPendingModelChanges());

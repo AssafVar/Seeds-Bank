@@ -5,8 +5,9 @@ using SeedsBank.Server.Models;
 namespace SeedsBank.Server.Services.Pedigree;
 
 // Some plants with the same parents (a create request is one segment, a
-// sowing has one per lot).
-internal sealed record PlantSegment(ParentInfo? Mother, ParentInfo? Father, int Count);
+// sowing has one per lot). SowingItemId, when set, is written on every plant
+// of the segment (and never changed afterwards).
+internal sealed record PlantSegment(ParentInfo? Mother, ParentInfo? Father, int Count, long? SowingItemId = null);
 
 internal sealed record CreatedPlants(Line Line, Population Population, List<ProjectItem> Plants);
 
@@ -88,6 +89,7 @@ internal sealed class PlantCreator
                     Population = population,
                     MotherPlantId = segment.Mother?.PlantId,
                     FatherPlantId = segment.Father?.PlantId,
+                    SowingItemId = segment.SowingItemId,
                     RowVersion = 1,
                     CreatedAt = now,
                 });

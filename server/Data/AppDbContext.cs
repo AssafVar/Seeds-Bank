@@ -30,6 +30,9 @@ public class AppDbContext : DbContext
     public DbSet<SelectionDecision> SelectionDecisions => Set<SelectionDecision>();
     public DbSet<Pollination> Pollinations => Set<Pollination>();
     public DbSet<SeedLot> SeedLots => Set<SeedLot>();
+    public DbSet<Sowing> Sowings => Set<Sowing>();
+    public DbSet<SowingItem> SowingItems => Set<SowingItem>();
+    public DbSet<SowingPopulation> SowingPopulations => Set<SowingPopulation>();
 
     // Every DateTime is a UTC wall-clock value or a calendar date, stored
     // without a zone (the server never converts between zones). Reads come
@@ -104,6 +107,7 @@ public class AppDbContext : DbContext
         ConfigureTraits(modelBuilder);
         ConfigureSelection(modelBuilder);
         ConfigureSeeds(modelBuilder);
+        ConfigureSowings(modelBuilder);
     }
 
     // Lines, populations, plants. Everything inside a project's tree cascades
@@ -160,6 +164,12 @@ public class AppDbContext : DbContext
             e.HasOne(i => i.Population).WithMany().HasForeignKey(i => i.PopulationId).OnDelete(DeleteBehavior.Cascade);
             e.HasOne<ProjectItem>().WithMany().HasForeignKey(i => i.MotherPlantId).OnDelete(DeleteBehavior.SetNull);
             e.HasOne<ProjectItem>().WithMany().HasForeignKey(i => i.FatherPlantId).OnDelete(DeleteBehavior.SetNull);
+            // Which sowing item made the plant (NO ACTION: undo deletes the plants first).
+            e.HasOne<SowingItem>().WithMany()
+                .HasForeignKey(i => new { i.ProjectId, i.SowingItemId })
+                .HasPrincipalKey(s => new { s.ProjectId, s.Id })
+                .OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(i => new { i.ProjectId, i.SowingItemId });
             // The target of plant_observations' composite foreign key, which ties an
             // observation's plant to the observation's project.
             e.HasAlternateKey(i => new { i.ProjectId, i.PlantId });
@@ -366,6 +376,55 @@ public class AppDbContext : DbContext
                 t.HasCheckConstraint("CK_seed_lots_storage_length", "storage_location IS NULL OR char_length(storage_location) <= 100");
                 t.HasCheckConstraint("CK_seed_lots_note_length", "note IS NULL OR char_length(note) <= 500");
             });
+        });
+    }
+
+    // Sowings. Every table carries project_id and every foreign key between
+    // them is composite with it, so a row can never point into another
+    // project. Plants and lots reference sowing rows with NO ACTION: a sown lot
+    // cannot be deleted, and a sowing's plants are removed by undo, under lock.
+    private static void ConfigureSowings(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Sowing>(e =>
+        {
+            e.HasOne<Project>().WithMany().HasForeignKey(s => s.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasAlternateKey(s => new { s.ProjectId, s.Id });
+            e.HasIndex(s => new { s.ProjectId, s.ClientRequestId }).IsUnique();
+            e.HasIndex(s => new { s.ProjectId, s.CreatedAt, s.Id });
+            e.Property(s => s.CreatedAt).HasDefaultValueSql("now() at time zone 'utc'");
+            e.ToTable(t => t.HasCheckConstraint("CK_sowings_total", "total BETWEEN 1 AND 1000"));
+        });
+
+        modelBuilder.Entity<SowingItem>(e =>
+        {
+            e.HasOne<Project>().WithMany().HasForeignKey(i => i.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(i => i.Sowing).WithMany(s => s.Items)
+                .HasForeignKey(i => new { i.ProjectId, i.SowingId })
+                .HasPrincipalKey(s => new { s.ProjectId, s.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<SeedLot>().WithMany()
+                .HasForeignKey(i => new { i.ProjectId, i.LotId })
+                .HasPrincipalKey(l => new { l.ProjectId, l.Id })
+                .OnDelete(DeleteBehavior.NoAction);
+            e.HasAlternateKey(i => new { i.ProjectId, i.Id });
+            e.HasIndex(i => new { i.SowingId, i.LotId }).IsUnique();
+            e.HasIndex(i => new { i.ProjectId, i.LotId });
+            e.ToTable(t => t.HasCheckConstraint("CK_sowing_items_quantity", "quantity BETWEEN 1 AND 1000"));
+        });
+
+        modelBuilder.Entity<SowingPopulation>(e =>
+        {
+            e.HasOne<Project>().WithMany().HasForeignKey(p => p.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(p => p.Sowing).WithMany(s => s.Populations)
+                .HasForeignKey(p => new { p.ProjectId, p.SowingId })
+                .HasPrincipalKey(s => new { s.ProjectId, s.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Population>().WithMany()
+                .HasForeignKey(p => new { p.ProjectId, p.PopulationId })
+                .HasPrincipalKey(p => new { p.ProjectId, p.Id })
+                .OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(p => new { p.SowingId, p.PopulationId }).IsUnique();
+            e.HasIndex(p => new { p.ProjectId, p.PopulationId });
         });
     }
 
