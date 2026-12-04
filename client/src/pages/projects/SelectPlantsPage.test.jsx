@@ -479,7 +479,7 @@ describe("Select page on a desktop", () => {
 
   it("shows only as many trait columns as fit and the rest in the details", async () => {
     const six = Array.from({ length: 5 }, (_, i) => rankedTrait({ traitId: i + 1, name: `Trait ${i + 1}`, weight: 5 - i }));
-    const spy = jest.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function width() { return this.classList.contains("MuiTableContainer-root") ? 1000 : 0; });
+    const spy = jest.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function width() { return this.classList.contains("MuiTableContainer-root") ? 1100 : 0; });
     load([rankedItem(1, { contributions: six.map((t) => ({ traitId: t.traitId, weight: t.weight, score: 50, value: 1, optionLabel: null })) })], { scoredTraitCount: 5, traits: six });
     renderPage();
     await rowOf("P-001");

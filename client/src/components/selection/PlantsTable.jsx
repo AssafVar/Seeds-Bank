@@ -30,7 +30,7 @@ const TICK = 48;
 const RANK = 56;
 const PLANT = 150;
 const COL = 88; // one per-trait column
-const FIXED = TICK + RANK + PLANT + 96 + 104 + 244; // everything but the trait columns
+const FIXED = TICK + RANK + 200 + 120 + 104 + 250; // everything but the trait columns
 const tint = (color) => `linear-gradient(${color}, ${color})`;
 const selectedTint = (theme) => tint(theme.palette.action.selected);
 const hoverTint = (theme) => tint(theme.palette.action.hover);

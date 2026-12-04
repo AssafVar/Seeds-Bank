@@ -442,7 +442,7 @@ function SelectPlants({ populationId }) {
     const hideList = reason === "no-plants" || (reason === "all-cut" && !cutTab) || (cutTab && ranking.cutCount === 0);
 
     body = (
-      <Box sx={{ display: "grid", gap: 2 }}>
+      <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "minmax(0, 1fr)" }}>
         <RankingNotice ranking={ranking} cuts={projectTraits.status === "ready" ? cuttingCount(projectTraits.traits) : undefined} targetsTo={targetsTo} targetsState={linkState} scoreTo={scoreTo} hide={Boolean(reason)} />
         {reason !== "no-plants" && <DecisionTiles ranking={ranking} show={view.show} onShow={(show) => setView({ show })} isMobile={isMobile} />}
         {data.refreshing && <LinearProgress aria-label="Loading" />}
