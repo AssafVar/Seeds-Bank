@@ -100,6 +100,7 @@ public class SeedLotQuery
     // all | hasSeed | empty | countLater | notHarvested
     public string? Status { get; set; }
     public long? PollinationId { get; set; }
+    [StringLength(255)]
     public string? PlantId { get; set; }
 
     // harvest (default) | remaining | parent | created
@@ -114,6 +115,7 @@ public class PollinationQuery
 
     // all | awaitingHarvest | harvested
     public string? Status { get; set; }
+    [StringLength(255)]
     public string? PlantId { get; set; }
 
     // date (default, newest first) | created | parent
@@ -153,11 +155,16 @@ public class SeedLotDto
     // hasSeed | empty | countLater | notHarvested
     public string Status { get; set; } = null!;
     public string? Storage { get; set; }
+
+    // The LOT's note (null on a row with no lot). The pollination's note is PollinationNote.
     public string? Note { get; set; }
+    public string? PollinationNote { get; set; }
     public bool CanDelete { get; set; }
 
-    // The lot's version (the pollination's when LotId is null).
-    public int Version { get; set; }
+    // The LOT's version, for editing the lot (null on a row with no lot).
+    // The pollination's version, for editing the pollination, is PollinationVersion.
+    public int? Version { get; set; }
+    public int PollinationVersion { get; set; }
 
     // Null when a parent was removed (the seed cannot be sown).
     public SeedPlacementDto? Becomes { get; set; }

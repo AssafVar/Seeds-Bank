@@ -29,6 +29,7 @@ public class SeedLotService : ISeedLotService
         if (sort is not ("harvest" or "remaining" or "parent" or "created"))
             throw Invalid("sort", "Sort by harvest, remaining, parent or created.");
         var search = InputRules.ValidateSearch(query.Q);
+        if (query.PlantId is { Length: > 255 }) throw Invalid("plantId", "A plant id is at most 255 characters.");
         var (page, pageSize, skip) = InputRules.ClampPaging(query.Page, query.PageSize);
 
         var rows = SeedQueries.Rows(_db, projectId);
@@ -99,11 +100,27 @@ public class SeedLotService : ISeedLotService
 
         var found = await ServiceWrites.RunAsync(_db, WriteAttempts, ServiceWrites.WriteConflict, async () =>
         {
+            await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync() : null;
+            // Lock order: the project first (this also moves its last update), then the lot.
+            await SeedQueries.LockProjectAsync(_db, projectId, DateTime.UtcNow);
+            if (harvested is { } day)
+            {
+                var pollinated = await PollinationDateAsync(projectId, lotId);
+                if (pollinated is null) return false;
+                if (day < pollinated) throw Invalid("harvestedOn", "The harvest cannot be before the pollination.");
+            }
             if (!await ApplyAsync(projectId, lotId, version, count, harvested, storage, note, applyText: true, "")) return false;
+            if (transaction is not null) await transaction.CommitAsync();
             return true;
         });
         return found ? await SeedAssembler.OneLotAsync(_db, projectId, lotId) : null;
     }
+
+    private async Task<DateOnly?> PollinationDateAsync(string projectId, long lotId) =>
+        await (from l in _db.SeedLots.AsNoTracking()
+               where l.ProjectId == projectId && l.Id == lotId
+               join p in _db.Pollinations.AsNoTracking().Where(x => x.ProjectId == projectId) on l.PollinationId equals p.Id
+               select (DateOnly?)p.PollinatedOn).FirstOrDefaultAsync();
 
     // One conditional UPDATE: the row is found by project and id, must have the
     // caller's version, and the new count must not be under what was sown (no
@@ -197,11 +214,14 @@ public class SeedLotService : ISeedLotService
         await ServiceWrites.RunAsync(_db, WriteAttempts, ServiceWrites.WriteConflict, async () =>
         {
             await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync() : null;
+            // Lock order: the project first (this also moves its last update), then the lots.
+            await SeedQueries.LockProjectAsync(_db, projectId, DateTime.UtcNow);
 
             // Every lot, with the project, in one query; a foreign id is an unknown id.
-            var known = await _db.SeedLots.AsNoTracking()
-                .Where(l => l.ProjectId == projectId && ids.Contains(l.Id))
-                .Select(l => new { l.Id, l.RowVersion, l.SownCount })
+            var known = await (from l in _db.SeedLots.AsNoTracking()
+                               where l.ProjectId == projectId && ids.Contains(l.Id)
+                               join p in _db.Pollinations.AsNoTracking().Where(x => x.ProjectId == projectId) on l.PollinationId equals p.Id
+                               select new { l.Id, l.RowVersion, l.SownCount, p.PollinatedOn })
                 .ToDictionaryAsync(l => l.Id);
             for (var i = 0; i < items.Count; i++)
             {
@@ -214,6 +234,8 @@ public class SeedLotService : ISeedLotService
             for (var i = 0; i < items.Count; i++)
             {
                 var lot = known[ids[i]];
+                if (items[i].HarvestedOn is { } day && day < lot.PollinatedOn)
+                    throw Invalid($"items[{i}].harvestedOn", "The harvest cannot be before the pollination.");
                 if (lot.RowVersion != items[i].Version)
                     throw PedigreeException.Conflict($"items[{i}].version", PedigreeCodes.VersionConflict, "This seed lot was changed elsewhere. Reload to see the latest.");
                 if (lot.SownCount > items[i].SeedCount)
@@ -244,6 +266,9 @@ public class SeedLotService : ISeedLotService
     {
         return await ServiceWrites.RunAsync(_db, WriteAttempts, ServiceWrites.WriteConflict, async () =>
         {
+            await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync() : null;
+            // Lock order: the project first (this also moves its last update), then the lot.
+            await SeedQueries.LockProjectAsync(_db, projectId, DateTime.UtcNow);
             int deleted;
             if (_db.Database.IsRelational())
             {
@@ -255,7 +280,11 @@ public class SeedLotService : ISeedLotService
                 if (lot is not null) { _db.SeedLots.Remove(lot); await _db.SaveChangesAsync(); }
                 deleted = lot is null ? 0 : 1;
             }
-            if (deleted == 1) return true;
+            if (deleted == 1)
+            {
+                if (transaction is not null) await transaction.CommitAsync();
+                return true;
+            }
 
             var sown = await _db.SeedLots.AsNoTracking()
                 .Where(l => l.ProjectId == projectId && l.Id == lotId).Select(l => (int?)l.SownCount).FirstOrDefaultAsync();

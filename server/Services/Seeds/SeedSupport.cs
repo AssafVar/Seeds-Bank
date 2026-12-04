@@ -63,6 +63,10 @@ internal sealed class SeedRow
     public string? FatherTag { get; init; }
 }
 
+// GLOBAL LOCK ORDER for every write that takes more than one lock (sowing in
+// PR 2 follows it too): the project row (UPDATE projects, LockProjectAsync),
+// then the pollination row / the lot rows (in id order), then the line
+// counters (in line-id order), then the plants. Never take them the other way round.
 internal static class SeedQueries
 {
     // Every pollination of the project, once per lot, or once with no lot. All
@@ -174,6 +178,12 @@ internal static class SeedAssembler
 
     // What the seedlings would be: the planner's own answer for these parents,
     // with no line chosen. Null when a parent was removed.
+    // PROVISIONAL until T-4 (PlacementPlanner): the line info is built from one
+    // query of the project's lines (id, name, founders, successor) so a page stays
+    // at 4 commands. ForkedFromLineId, HasPlants/HasOrigin and the sibling lines are
+    // not loaded; they only change the answer for a cross between different lines
+    // (PR 5) or an explicit line choice. SeedPlacementTests pins the parity with
+    // PlantService.PreviewAsync for a founder self, an F1 self and a successor line.
     private static SeedPlacementDto? PlacementFor(Pollination po, Dictionary<string, ParentPlace> parents, Dictionary<int, LineInfo> lines)
     {
         if (po.MotherPlantId is null || po.FatherPlantId is null) return null;
@@ -220,9 +230,11 @@ internal static class SeedAssembler
             Remaining = lot?.SeedCount is { } count ? count - lot.SownCount : null,
             Status = SeedRules.StatusOf(lot),
             Storage = lot?.StorageLocation,
-            Note = lot is null ? po.Note : lot.Note,
+            Note = lot?.Note,
+            PollinationNote = po.Note,
             CanDelete = lot is not null && lot.SownCount == 0,
-            Version = lot?.RowVersion ?? po.RowVersion,
+            Version = lot?.RowVersion,
+            PollinationVersion = po.RowVersion,
             Becomes = becomes,
             CreatedAt = lot?.CreatedAt ?? po.CreatedAt,
         };

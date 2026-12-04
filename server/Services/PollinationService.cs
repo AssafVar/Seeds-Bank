@@ -56,7 +56,9 @@ public class PollinationService : IPollinationService
             if (existing.Count > 0)
             {
                 var liveMothers = existing.Where(p => p.MotherPlantId is not null).Select(p => p.MotherPlantId!).ToList();
-                if (existing.Count != ids.Count || liveMothers.Any(m => !seen.Contains(m)))
+                // A retry says the same thing: the same plants and, when it names one, the same date.
+                if (existing.Count != ids.Count || liveMothers.Any(m => !seen.Contains(m))
+                    || (request.PollinatedOn is not null && existing.Any(p => p.PollinatedOn != on)))
                 {
                     throw PedigreeException.Conflict(null, PedigreeCodes.BatchMismatch,
                         "That request id was already used for a different set of plants.");
@@ -173,6 +175,7 @@ public class PollinationService : IPollinationService
         if (status is not ("all" or "awaitingHarvest" or "harvested")) throw Invalid("status", "The status is all, awaitingHarvest or harvested.");
         if (sort is not ("date" or "created" or "parent")) throw Invalid("sort", "Sort by date, created or parent.");
         var search = InputRules.ValidateSearch(query.Q);
+        if (query.PlantId is { Length: > 255 }) throw Invalid("plantId", "A plant id is at most 255 characters.");
         var (page, pageSize, skip) = InputRules.ClampPaging(query.Page, query.PageSize);
 
         var rows = from po in _db.Pollinations.AsNoTracking()
@@ -234,18 +237,32 @@ public class PollinationService : IPollinationService
         var on = SeedRules.Date(request.PollinatedOn, "pollinatedOn");
         var note = SeedRules.Text(request.Note, Pollination.MaxNoteLength, "note", "A note");
 
-        var found = await ServiceWrites.RunAsync(_db, 1, () => ServiceWrites.VersionConflict("pollination"), async () =>
+        var found = await ServiceWrites.RunAsync(_db, WriteAttempts, ServiceWrites.WriteConflict, async () =>
         {
             var po = await _db.Pollinations.FirstOrDefaultAsync(p => p.ProjectId == projectId && p.Id == id);
             if (po is null) return false;
             if (po.RowVersion != request.Version) throw ServiceWrites.VersionConflict("pollination");
+
+            // No harvest may come before the pollination.
+            var earliest = await _db.SeedLots.Where(l => l.ProjectId == projectId && l.PollinationId == id && l.HarvestedOn != null)
+                .MinAsync(l => l.HarvestedOn);
+            if (earliest is { } first && on > first)
+                throw Invalid("pollinatedOn", "The pollination cannot be later than a harvest of its seed.");
 
             _db.Entry(po).Property(p => p.RowVersion).OriginalValue = request.Version.Value;
             po.RowVersion = request.Version.Value + 1;
             po.PollinatedOn = on;
             po.Note = note;
             await ServiceWrites.TouchProjectAsync(_db, projectId, DateTime.UtcNow);
-            await _db.SaveChangesAsync();
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Someone saved first: a real version mismatch (other failures stay write_conflict).
+                throw ServiceWrites.VersionConflict("pollination");
+            }
             return true;
         });
         return found ? await GetAsync(projectId, id) : null;
@@ -321,6 +338,8 @@ public class PollinationService : IPollinationService
             await SeedQueries.LockProjectAsync(_db, projectId, DateTime.UtcNow);
             var po = await SeedQueries.LockPollinationAsync(_db, projectId, pollinationId);
             if (po is null) return (long?)null;
+            if (harvested is { } day && day < po.PollinatedOn)
+                throw Invalid("harvestedOn", "The harvest cannot be before the pollination.");
 
             if (await _db.SeedLots.CountAsync(l => l.ProjectId == projectId && l.PollinationId == pollinationId) >= _options.MaxLotsPerPollination)
                 throw SeedRules.Quota($"A pollination can have up to {_options.MaxLotsPerPollination} seed lots.");

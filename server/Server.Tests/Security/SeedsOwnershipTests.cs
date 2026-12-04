@@ -163,20 +163,31 @@ public class SeedsOwnershipTests
     }
 
     [Fact]
-    public async Task The_seed_services_are_never_reachable_through_an_admin_only_route()
+    public void The_seed_services_are_never_reachable_through_an_admin_only_route()
     {
-        // No code behind an AdminOnly policy mentions the seed tables or services.
-        var controllers = typeof(SeedsBank.Server.Controllers.PollinationsController).Assembly.GetTypes()
+        // No controller with an AdminOnly route takes the seed services, and none
+        // takes a service that is built on the database context except the ones listed.
+        var admin = typeof(SeedsBank.Server.Controllers.PollinationsController).Assembly.GetTypes()
             .Where(t => typeof(Microsoft.AspNetCore.Mvc.ControllerBase).IsAssignableFrom(t))
             .Where(t => t.GetCustomAttributes(true).OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().Any(a => a.Policy == "AdminOnly")
-                || t.GetMethods().Any(m => m.GetCustomAttributes(true).OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().Any(a => a.Policy == "AdminOnly")));
-        foreach (var type in controllers)
+                || t.GetMethods().Any(m => m.GetCustomAttributes(true).OfType<Microsoft.AspNetCore.Authorization.AuthorizeAttribute>().Any(a => a.Policy == "AdminOnly")))
+            .ToList();
+        Assert.NotEmpty(admin);
+
+        var injected = admin.SelectMany(t => t.GetConstructors().SelectMany(c => c.GetParameters()).Select(p => p.ParameterType)).Distinct().ToList();
+        Assert.DoesNotContain(typeof(IPollinationService), injected);
+        Assert.DoesNotContain(typeof(ISeedLotService), injected);
+        Assert.DoesNotContain(typeof(ISelectionService), injected);
+        Assert.DoesNotContain(typeof(SeedsBank.Server.Data.AppDbContext), injected);
+
+        // The injected types, pinned: a new dependency on an admin controller has to be looked at here.
+        var allowed = new[]
         {
-            var uses = type.GetConstructors().SelectMany(c => c.GetParameters()).Select(p => p.ParameterType);
-            Assert.DoesNotContain(typeof(IPollinationService), uses);
-            Assert.DoesNotContain(typeof(ISeedLotService), uses);
-            Assert.DoesNotContain(typeof(SeedsBank.Server.Data.AppDbContext), uses);
-        }
-        await Task.CompletedTask;
+            typeof(IAuthService), typeof(IVegetableVarietyService), typeof(IWorkerService), typeof(ISiteContentService),
+            typeof(INewsService), typeof(IFieldService), typeof(IFieldWorkLogService), typeof(IProjectsService),
+            typeof(IHomeService), typeof(IFieldBoardService), typeof(IJwtTokenService),
+        };
+        var unexpected = injected.Where(t => !allowed.Contains(t) && !t.Namespace!.StartsWith("Microsoft")).Select(t => t.Name).ToList();
+        Assert.True(unexpected.Count == 0, "Admin controllers now depend on: " + string.Join(", ", unexpected));
     }
 }

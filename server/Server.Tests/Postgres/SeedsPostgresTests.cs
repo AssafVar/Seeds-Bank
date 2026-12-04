@@ -306,6 +306,44 @@ public class SeedsPostgresTests
     }
 
     [PostgresFact]
+    public async Task Deleting_a_plant_while_it_is_being_marked_selfed_retries_and_never_leaves_a_dangling_parent()
+    {
+        for (var round = 0; round < 8; round++)
+        {
+            using var pg = TestDbContextFactory.CreatePostgres();
+            var f = await NewAsync(pg, count: 2);
+            var plant = f.Plants[0];
+
+            var mark = Task.Run(async () =>
+            {
+                try { await Another(f).SelfAsync("p1", f.Pop, new[] { plant }); return "ok"; }
+                catch (PedigreeException ex) { return ex.Code; }
+            });
+            var delete = Task.Run(async () =>
+            {
+                // The delete itself must never fail: it re-reads the plant's pollinations on every attempt.
+                return (await Another(f).Plants.DeleteAsync("p1", plant.PlantId, confirm: true)).Status;
+            });
+            var marked = await mark;
+            Assert.Equal(DeletePlantStatus.Deleted, await delete);
+
+            Assert.Contains(marked, new[] { "ok", PedigreeCodes.ParentNotFound, PedigreeCodes.NotKept, PedigreeCodes.WriteConflict });
+            await using var db = pg.NewContext();
+            Assert.Equal(0L, await db.Database.SqlQueryRaw<long>($"SELECT count(*) AS \"Value\" FROM project_items WHERE plant_id = '{plant.PlantId}'").SingleAsync());
+            // Whatever was recorded keeps the tag as text and points at nothing.
+            var rows = await db.Pollinations.AsNoTracking().ToListAsync();
+            Assert.Equal(marked == "ok" ? 1 : 0, rows.Count);
+            Assert.All(rows, r =>
+            {
+                Assert.Null(r.MotherPlantId);
+                Assert.Null(r.FatherPlantId);
+                Assert.Equal(plant.Tag, r.MotherRemovedTag);
+                Assert.Equal(plant.Tag, r.FatherRemovedTag);
+            });
+        }
+    }
+
+    [PostgresFact]
     public async Task Counts_against_a_count_edit_of_the_same_lot_one_wins_and_the_other_is_told()
     {
         using var pg = TestDbContextFactory.CreatePostgres();

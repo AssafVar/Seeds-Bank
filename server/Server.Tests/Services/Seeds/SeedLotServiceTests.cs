@@ -12,7 +12,8 @@ public class SeedLotServiceTests
     private static async Task<(PollinationServiceTests.Fixture F, List<PollinationDto> Pols)> NewAsync(int count = 3)
     {
         var f = await PollinationServiceTests.NewAsync(count);
-        var pols = (await f.S.SelfAsync(P, f.Pop, f.Plants)).Pollinations;
+        // Pollinated before every harvest date the tests use.
+        var pols = (await f.S.SelfAsync(P, f.Pop, f.Plants, on: new DateOnly(2026, 5, 1))).Pollinations;
         return (f, pols);
     }
 
@@ -240,4 +241,83 @@ public class SeedLotServiceTests
         Assert.Equal((1, 0, 0, 0), (other.SelfedCount, other.LotCount, other.SeedCount, other.SownCount));
         Assert.Equal(2, (await f.S.Selection.GetKeptPlantsAsync(P, f.Pop)).Single(i => i.PlantId == f.Plants[0].PlantId).SelfedCount);
     }
+}
+
+public class SeedDatesAndLastUpdateTests
+{
+    private const string P = "p1";
+
+    [Fact]
+    public async Task A_harvest_before_the_pollination_is_refused_everywhere_and_a_pollination_cannot_move_past_a_harvest()
+    {
+        var f = await PollinationServiceTests.NewAsync();
+        var po = (await f.S.SelfAsync(P, f.Pop, f.Plants, on: new DateOnly(2026, 5, 10))).Pollinations[0];
+
+        await TestServices.Rejects(() => f.S.Pollinations.AddLotAsync(P, po.Id, new SeedLotRequest { HarvestedOn = new DateOnly(2026, 5, 9) }), PedigreeCodes.InvalidInput);
+        var ex = await TestServices.Rejects(() => f.S.Pollinations.AddLotAsync(P, po.Id, new SeedLotRequest { HarvestedOn = new DateOnly(2026, 5, 1) }), PedigreeCodes.InvalidInput, 400);
+        Assert.Equal("harvestedOn", ex.Field);
+        var lot = (await f.S.Pollinations.AddLotAsync(P, po.Id, new SeedLotRequest { HarvestedOn = new DateOnly(2026, 5, 10), SeedCount = 5 }))!;
+        var other = (await f.S.Pollinations.AddLotAsync(P, po.Id, new SeedLotRequest { SeedCount = 5 }))!;
+
+        var update = await TestServices.Rejects(() => f.S.SeedLots.UpdateAsync(P, lot.LotId!.Value, new SeedLotUpdateRequest { HarvestedOn = new DateOnly(2026, 4, 1), SeedCount = 5, Version = lot.Version }), PedigreeCodes.InvalidInput);
+        Assert.Equal("harvestedOn", update.Field);
+        var bulk = await TestServices.Rejects(() => f.S.SeedLots.SetCountsAsync(P, new BulkCountsRequest { Items = new()
+            { new BulkCountItem { LotId = other.LotId, SeedCount = 9, HarvestedOn = new DateOnly(2026, 1, 1), Version = other.Version } } }), PedigreeCodes.InvalidInput);
+        Assert.Equal("items[0].harvestedOn", bulk.Field);
+        Assert.Equal(5, (await f.S.SeedLots.GetAsync(P, other.LotId!.Value))!.SeedCount);
+
+        // Moving the pollination later than the harvest is refused; earlier or equal is fine.
+        var later = await TestServices.Rejects(() => f.S.Pollinations.UpdateAsync(P, po.Id, new PollinationUpdateRequest { PollinatedOn = new DateOnly(2026, 5, 11), Version = po.Version }), PedigreeCodes.InvalidInput);
+        Assert.Equal("pollinatedOn", later.Field);
+        var ok = await f.S.Pollinations.UpdateAsync(P, po.Id, new PollinationUpdateRequest { PollinatedOn = new DateOnly(2026, 5, 10), Version = po.Version });
+        Assert.NotNull(ok);
+    }
+
+    [Fact]
+    public async Task Every_lot_write_moves_the_projects_last_update()
+    {
+        var f = await PollinationServiceTests.NewAsync();
+        var po = (await f.S.SelfAsync(P, f.Pop, f.Plants)).Pollinations[0];
+        var lot = (await f.S.Pollinations.AddLotAsync(P, po.Id, new SeedLotRequest { SeedCount = 5 }))!;
+
+        async Task<DateTime> Stamp()
+        {
+            f.S.Db.ChangeTracker.Clear();
+            return (await f.S.Db.Projects.AsNoTracking().SingleAsync(p => p.ProjectId == P)).LastUpdate;
+        }
+        async Task Moved(Func<Task> write)
+        {
+            var before = await Stamp();
+            await Task.Delay(15);
+            await write();
+            Assert.True(await Stamp() > before);
+        }
+
+        await Moved(() => f.S.Pollinations.AddLotAsync(P, po.Id, new SeedLotRequest()));
+        await Moved(() => f.S.SeedLots.UpdateAsync(P, lot.LotId!.Value, new SeedLotUpdateRequest { SeedCount = 6, Version = lot.Version }));
+        var now = (await f.S.SeedLots.GetAsync(P, lot.LotId!.Value))!;
+        await Moved(() => f.S.SeedLots.SetCountsAsync(P, new BulkCountsRequest { Items = new() { new BulkCountItem { LotId = lot.LotId, SeedCount = 7, Version = now.Version } } }));
+        await Moved(() => f.S.SeedLots.DeleteAsync(P, lot.LotId!.Value));
+    }
+
+    [Fact]
+    public async Task Replay_with_a_different_date_is_a_mismatch_and_a_long_plant_filter_is_refused()
+    {
+        var f = await PollinationServiceTests.NewAsync();
+        var id = Guid.NewGuid();
+        await f.S.SelfAsync(P, f.Pop, f.Plants, id, on: new DateOnly(2026, 5, 10));
+
+        Assert.True((await f.S.SelfAsync(P, f.Pop, f.Plants, id, on: new DateOnly(2026, 5, 10))).Replayed);
+        Assert.True((await f.S.SelfAsync(P, f.Pop, f.Plants, id)).Replayed);   // no date named: the same request
+        await TestServices.Rejects(() => f.S.SelfAsync(P, f.Pop, f.Plants, id, on: new DateOnly(2026, 5, 11)), PedigreeCodes.BatchMismatch, 409);
+
+        var plantId = new string('x', 256);
+        await TestServices.Rejects(() => f.S.SeedLots.GetInventoryAsync(P, new SeedLotQuery { PlantId = plantId }), PedigreeCodes.InvalidInput);
+        await TestServices.Rejects(() => f.S.Pollinations.GetPageAsync(P, new PollinationQuery { PlantId = plantId }), PedigreeCodes.InvalidInput);
+        Assert.False(Valid(new SeedLotQuery { PlantId = plantId }));
+        Assert.False(Valid(new PollinationQuery { PlantId = plantId }));
+    }
+
+    private static bool Valid(object o) =>
+        System.ComponentModel.DataAnnotations.Validator.TryValidateObject(o, new System.ComponentModel.DataAnnotations.ValidationContext(o), new List<System.ComponentModel.DataAnnotations.ValidationResult>(), true);
 }

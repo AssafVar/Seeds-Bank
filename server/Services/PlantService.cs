@@ -435,25 +435,30 @@ public class PlantService : IPlantService
     public async Task<DeletePlantResult> DeleteAsync(string projectId, string plantId, bool confirm)
     {
         var scope = new ProjectScope(_db, projectId);
-        var plant = await scope.FindPlantAsync(plantId, track: true);
-        if (plant is null) return new DeletePlantResult(DeletePlantStatus.NotFound, 0);
 
-        // Children are looked up inside this project only.
-        var children = await _db.ProjectItems
-            .Where(i => i.ProjectId == projectId && i.PlantId != plantId
-                && (i.MotherPlantId == plantId || i.FatherPlantId == plantId))
-            .ToListAsync();
-        // Pollinations that use this plant as a parent (a foreign key refuses the delete otherwise).
-        var pollinations = await _db.Pollinations
-            .Where(p => p.ProjectId == projectId && (p.MotherPlantId == plantId || p.FatherPlantId == plantId))
-            .ToListAsync();
-        if (children.Count > 0 && !confirm)
+        // Everything is read inside the retry body, so a pollination recorded
+        // for this plant while we work (the database then refuses the delete)
+        // is found on the next attempt instead of ending in a conflict.
+        return await ServiceWrites.RunAsync(_db, TagRetries, ServiceWrites.WriteConflict, async () =>
         {
-            return new DeletePlantResult(DeletePlantStatus.HasChildren, children.Count);
-        }
+            var plant = await scope.FindPlantAsync(plantId, track: true);
+            if (plant is null) return new DeletePlantResult(DeletePlantStatus.NotFound, 0);
 
-        await ServiceWrites.RunAsync(_db, 1, ServiceWrites.WriteConflict, async () =>
-        {
+            // Children are looked up inside this project only.
+            var children = await _db.ProjectItems
+                .Where(i => i.ProjectId == projectId && i.PlantId != plantId
+                    && (i.MotherPlantId == plantId || i.FatherPlantId == plantId))
+                .ToListAsync();
+            if (children.Count > 0 && !confirm)
+            {
+                return new DeletePlantResult(DeletePlantStatus.HasChildren, children.Count);
+            }
+
+            // Pollinations that use this plant as a parent (a foreign key refuses the delete otherwise).
+            var pollinations = await _db.Pollinations
+                .Where(p => p.ProjectId == projectId && (p.MotherPlantId == plantId || p.FatherPlantId == plantId))
+                .ToListAsync();
+
             // One SaveChanges: the children lose the link and keep the tag it
             // had, then the plant goes. Empty populations stay.
             foreach (var child in children)
@@ -497,10 +502,8 @@ public class PlantService : IPlantService
             _db.ProjectItems.Remove(plant);
             await TouchProjectAsync(projectId, DateTime.UtcNow);
             await _db.SaveChangesAsync();
-            return true;
+            return new DeletePlantResult(DeletePlantStatus.Deleted, children.Count);
         });
-
-        return new DeletePlantResult(DeletePlantStatus.Deleted, children.Count);
     }
 
     // ---- planning (shared by preview, create and edit parents) ----

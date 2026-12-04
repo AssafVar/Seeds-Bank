@@ -224,7 +224,7 @@ public class PollinationServiceTests
     public async Task Lots_several_per_pollination_count_later_and_the_cap()
     {
         var f = await NewAsync(options: new PedigreeOptions { MaxLotsPerPollination = 3, MaxLotsPerProject = 4 });
-        var list = (await f.S.SelfAsync(P, f.Pop, f.Plants)).Pollinations;
+        var list = (await f.S.SelfAsync(P, f.Pop, f.Plants, on: new DateOnly(2026, 5, 1))).Pollinations;
         var id = list[0].Id;
 
         var later = await f.S.Pollinations.AddLotAsync(P, id, new SeedLotRequest { HarvestedOn = new DateOnly(2026, 8, 1), Storage = " Fridge 2 " });
