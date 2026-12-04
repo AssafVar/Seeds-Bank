@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -31,6 +31,10 @@ export default function ScorePlantsPage() {
   const initialLineId = rawLine && /^[1-9]\d{0,8}$/.test(rawLine) ? Number(rawLine) : null;
   const backTo = location.state?.from ?? `/app/projects/${projectId}/lines`;
   const exit = () => navigate(backTo);
+  const populationNames = useMemo(
+    () => Object.fromEntries(overview.lines.flatMap((l) => (l.populations ?? []).map((p) => [p.id, p.name]))),
+    [overview.lines]
+  );
 
   let body;
   if (overview.status === "loading" || traits.status === "loading") {
@@ -65,7 +69,7 @@ export default function ScorePlantsPage() {
       </Alert>
     );
   } else if (session) {
-    body = <ScoreSession userId={userId} projectId={projectId} {...session} onExit={exit} />;
+    body = <ScoreSession userId={userId} projectId={projectId} {...session} populationNames={populationNames} onExit={exit} />;
   } else {
     body = (
       <ScoreSetup
