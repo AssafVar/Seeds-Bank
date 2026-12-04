@@ -15,12 +15,16 @@ public class PlantService : IPlantService
     private readonly AppDbContext _db;
     private readonly ILineService _lines;
     private readonly PedigreeOptions _options;
+    private readonly PlacementPlanner _planner;
+    private readonly PlantCreator _creator;
 
     public PlantService(AppDbContext db, ILineService lines, IOptions<PedigreeOptions> options)
     {
         _db = db;
         _lines = lines;
         _options = options.Value;
+        _planner = new PlacementPlanner(db);
+        _creator = new PlantCreator(db, _planner);
     }
 
     // ---- reads ----
@@ -118,7 +122,7 @@ public class PlantService : IPlantService
 
         // Nothing here saves or adds: no row, no counter change, no
         // population created or adopted.
-        var plan = await PlanAsync(scope, input, track: false);
+        var plan = await _planner.PlanAsync(scope, input, track: false);
         var placement = plan.Placement;
 
         string code;
@@ -132,12 +136,12 @@ public class PlantService : IPlantService
         }
         else
         {
-            code = LineCodes.From(placement.NewLineName, await TakenCodesAsync(projectId));
+            code = LineCodes.From(placement.NewLineName, await _planner.TakenCodesAsync(projectId));
             isFounders = false;
             startSeq = 1;
         }
 
-        var taken = await TakenTagsAsync(projectId, code);
+        var taken = await _planner.TakenTagsAsync(projectId, code);
         var (tag, _) = TagFormatter.NextFree(code, isFounders, placement.Kind, placement.Generation, startSeq, taken.Contains);
 
         var plantCount = plan.Population is null
@@ -187,15 +191,14 @@ public class PlantService : IPlantService
         return ServiceWrites.RunAsync(_db, TagRetries, ServiceWrites.WriteConflict, async () =>
         {
             var scope = new ProjectScope(_db, projectId);
-            var plan = await PlanAsync(scope, input, track: true);
-            var placement = plan.Placement;
+            var plan = await _planner.PlanAsync(scope, input, track: true);
 
             var existing = await _db.ProjectItems.CountAsync(i => i.ProjectId == projectId);
             if (existing + request.Count > _options.MaxPlantsPerProject)
             {
-                throw Quota($"This project is at its limit of {_options.MaxPlantsPerProject} plants.");
+                throw PlacementPlanner.Quota($"This project is at its limit of {_options.MaxPlantsPerProject} plants.");
             }
-            await EnsureStructureQuotaAsync(projectId, plan);
+            await _planner.EnsureStructureQuotaAsync(projectId, plan, _options);
 
             if (customTag is not null && await TagExistsAsync(projectId, customTag))
             {
@@ -203,84 +206,8 @@ public class PlantService : IPlantService
                     $"The tag {customTag} is already used in this project.");
             }
 
-            var (line, population) = Materialize(projectId, plan,
-                plan.Line is null ? await TakenCodesAsync(projectId) : Array.Empty<string>());
-
-            var taken = await TakenTagsAsync(projectId, line.Code);
-
-            // Generated tags on an existing line: reserve the whole number
-            // range with one atomic UPDATE inside the transaction. Concurrent
-            // creates then queue on the line's row lock instead of failing an
-            // optimistic check. (The in-memory provider has neither
-            // transactions nor ExecuteUpdate, so tests take the tracked
-            // fallback below.)
-            var atomic = _db.Database.IsRelational() && plan.Line is not null && customTag is null;
-            await using var transaction = atomic ? await _db.Database.BeginTransactionAsync() : null;
-            int seq;
-            if (atomic)
-            {
-                var lineId = plan.Line!.Id;
-                var count = request.Count;
-                await _db.Lines.Where(l => l.ProjectId == projectId && l.Id == lineId)
-                    .ExecuteUpdateAsync(u => u.SetProperty(l => l.NextSeq, l => l.NextSeq + count));
-                var after = await _db.Lines.AsNoTracking()
-                    .Where(l => l.ProjectId == projectId && l.Id == lineId)
-                    .Select(l => l.NextSeq).SingleAsync();
-                seq = after - count;
-            }
-            else
-            {
-                seq = line.NextSeq;
-            }
-            var reservedEnd = seq + request.Count;
-            var now = DateTime.UtcNow;
-            var created = new List<ProjectItem>(request.Count);
-            for (var n = 0; n < request.Count; n++)
-            {
-                string tag;
-                if (customTag is not null)
-                {
-                    tag = customTag;
-                }
-                else
-                {
-                    var next = TagFormatter.NextFree(line.Code, line.IsFounders, placement.Kind, placement.Generation, seq, taken.Contains);
-                    tag = next.Tag;
-                    seq = next.Seq + 1;
-                    taken.Add(tag);
-                }
-
-                created.Add(new ProjectItem
-                {
-                    PlantId = Guid.NewGuid().ToString("N"),
-                    ProjectId = projectId,
-                    Tag = tag,
-                    Population = population,
-                    MotherPlantId = plan.Mother?.PlantId,
-                    FatherPlantId = plan.Father?.PlantId,
-                    RowVersion = 1,
-                    CreatedAt = now,
-                });
-            }
-
-            if (customTag is null && !atomic) line.NextSeq = seq;
-            _db.ProjectItems.AddRange(created);
-            await TouchProjectAsync(projectId, now);
-            await _db.SaveChangesAsync();
-
-            if (atomic)
-            {
-                // Skipped numbers (custom tags that look generated) used more
-                // than the reserved range: move the counter past them.
-                if (seq > reservedEnd)
-                {
-                    var lineId = line.Id;
-                    var end = seq;
-                    await _db.Lines.Where(l => l.ProjectId == projectId && l.Id == lineId && l.NextSeq < end)
-                        .ExecuteUpdateAsync(u => u.SetProperty(l => l.NextSeq, end));
-                }
-                await transaction!.CommitAsync();
-            }
+            var (line, population, created) = await _creator.CreateAsync(projectId, plan,
+                new[] { new PlantSegment(plan.Mother, plan.Father, request.Count) }, customTag, callerOwnsTransaction: false);
 
             // Built from what was just written: no re-read of the new plants and
             // no lookup of parents or children (a new plant has none).
@@ -345,16 +272,16 @@ public class PlantService : IPlantService
         var descendants = 0;
         var response = await ServiceWrites.RunAsync(_db, 1, ServiceWrites.VersionConflict, async () =>
         {
-            var plan = await PlanAsync(scope, input, track: true);
+            var plan = await _planner.PlanAsync(scope, input, track: true);
 
             var edges = await scope.LoadParentEdgesAsync();
             PedigreeRules.EnsureNotDescendant(plantId, plan.Mother!, plan.Father!, edges,
                 _options.MaxAncestorDepth, _options.MaxAncestorNodes);
             descendants = CountDescendants(edges, plantId);
 
-            await EnsureStructureQuotaAsync(projectId, plan);
-            var (line, population) = Materialize(projectId, plan,
-                plan.Line is null ? await TakenCodesAsync(projectId) : Array.Empty<string>());
+            await _planner.EnsureStructureQuotaAsync(projectId, plan, _options);
+            var (line, population) = _planner.Materialize(projectId, plan,
+                plan.Line is null ? await _planner.TakenCodesAsync(projectId) : Array.Empty<string>());
 
             // A decision belongs to the plant in its population: when the plant
             // moves, its decisions for the old population go first (the database
@@ -383,7 +310,7 @@ public class PlantService : IPlantService
             plant.MotherRemovedTag = null;
             plant.FatherRemovedTag = null;
             Bump(plant, request.Version);
-            await TouchProjectAsync(projectId, DateTime.UtcNow);
+            await ServiceWrites.TouchProjectAsync(_db, projectId, DateTime.UtcNow);
             await _db.SaveChangesAsync();
             if (transaction is not null) await transaction.CommitAsync();
             return line.Id;
@@ -500,275 +427,22 @@ public class PlantService : IPlantService
                 _db.SelectionDecisions.RemoveRange(_db.SelectionDecisions.Where(d => d.ProjectId == projectId && d.PlantId == plantId));
             }
             _db.ProjectItems.Remove(plant);
-            await TouchProjectAsync(projectId, DateTime.UtcNow);
+            await ServiceWrites.TouchProjectAsync(_db, projectId, DateTime.UtcNow);
             await _db.SaveChangesAsync();
             return new DeletePlantResult(DeletePlantStatus.Deleted, children.Count);
         });
     }
 
-    // ---- planning (shared by preview, create and edit parents) ----
-
-    private sealed record PlanInput(
-        string? MotherId, string? FatherId, int? LineId, bool StartNewLine, string? NewLineName,
-        string? Season, short? Year, int? FieldId, int? PopulationId,
-        string? EditingPlantId = null, bool EditingInFounders = false);
-
-    private sealed class Plan
-    {
-        public PlacementResult Placement { get; init; } = null!;
-        public ParentInfo? Mother { get; init; }
-        public ParentInfo? Father { get; init; }
-
-        // The existing target line, or null when the placement starts a new one.
-        public Line? Line { get; init; }
-
-        // The existing population to join (or an empty placeholder to adopt).
-        public Population? Population { get; init; }
-        public string? Season { get; init; }
-        public short? Year { get; init; }
-        public int? FieldId { get; init; }
-        public string? FieldName { get; init; }
-    }
-
-    private async Task<Plan> PlanAsync(ProjectScope scope, PlanInput input, bool track)
-    {
-        var projectId = scope.ProjectId;
-
-        // A name that was sent is checked even when the plan ends up joining a
-        // sibling line and does not use it.
-        if (!string.IsNullOrWhiteSpace(input.NewLineName)) InputRules.ValidateLineName(input.NewLineName);
-
-        // Every id is looked up with the project: a foreign id and an unknown
-        // id give the same answer.
-        var field = input.FieldId is null ? null : await scope.RequireFieldAsync(input.FieldId);
-        var requested = input.PopulationId is null ? null : await scope.RequirePopulationAsync(input.PopulationId, track);
-
-        var lines = await LineInfoLoader.LoadAsync(_db, projectId);
-        var mother = await ResolveParentAsync(scope, input.MotherId);
-        var father = await ResolveParentAsync(scope, input.FatherId);
-
-        var siblings = await FindSiblingsAsync(projectId, mother, father, lines, input.EditingPlantId);
-
-        var placement = PedigreeRules.Place(
-            new PlacementRequest(input.MotherId, input.FatherId, mother, father, input.LineId, input.StartNewLine,
-                input.NewLineName, input.EditingPlantId, input.EditingInFounders, siblings),
-            lines);
-
-        Line? line = null;
-        Population? population = null;
-        var season = input.Season;
-        var year = input.Year;
-        var fieldId = field?.Id;
-
-        if (placement.LineId is { } lineId)
-        {
-            line = await scope.RequireLineAsync(lineId, track);
-            char kind = placement.Kind;
-
-            if (requested is not null && requested.LineId == line.Id
-                && (requested.Kind is null || (requested.Kind == kind && requested.Generation == placement.Generation)))
-            {
-                population = requested;
-            }
-            else
-            {
-                population = await FindPopulationAsync(projectId, line.Id, kind, placement.Generation, season, year, fieldId, track)
-                    ?? await FindPopulationAsync(projectId, line.Id, null, null, season, year, fieldId, track);
-            }
-
-            if (population is not null)
-            {
-                season = population.Season;
-                year = population.Year;
-                fieldId = population.FieldId;
-            }
-        }
-
-        string? fieldName = fieldId is null ? null
-            : field is not null && field.Id == fieldId ? field.Name
-            : (await scope.FindFieldAsync(fieldId))?.Name;
-
-        return new Plan
-        {
-            Placement = placement,
-            Mother = mother,
-            Father = father,
-            Line = line,
-            Population = population,
-            Season = season,
-            Year = year,
-            FieldId = fieldId,
-            FieldName = fieldName,
-        };
-    }
-
-    // Lines that already hold this cross (design section 2, "Sibling lines").
-    // Project-scoped queries only; a same-line pair needs none of this.
-    private async Task<IReadOnlyList<SiblingCandidate>> FindSiblingsAsync(
-        string projectId, ParentInfo? mother, ParentInfo? father, Dictionary<int, LineInfo> lines, string? editingPlantId)
-    {
-        if (mother is null || father is null) return Array.Empty<SiblingCandidate>();
-        if (!lines.TryGetValue(mother.LineId, out var motherLine) || !lines.TryGetValue(father.LineId, out var fatherLine))
-        {
-            return Array.Empty<SiblingCandidate>();
-        }
-        if (!motherLine.IsFounders && !fatherLine.IsFounders && mother.LineId == father.LineId) return Array.Empty<SiblingCandidate>();
-
-        var key = PairKey.Of(
-            SiblingLines.KeyOf(motherLine.IsFounders, mother.LineId, mother.Label, mother.Tag),
-            SiblingLines.KeyOf(fatherLine.IsFounders, father.LineId, father.Label, father.Tag),
-            mother.PlantId == father.PlantId);
-
-        var origins = (await _db.LineOrigins.AsNoTracking()
-                .Where(o => o.Line.ProjectId == projectId && o.Role != LineOrigin.RoleForkedFrom)
-                .Select(o => new { o.LineId, o.Role, o.SourceLineId, o.SourceLabel, o.SourcePlantTag })
-                .ToListAsync())
-            .Select(o => new SiblingOriginRow(o.LineId, o.Role, o.SourceLineId, o.SourceLabel, o.SourcePlantTag));
-
-        var populations = await _db.Populations.AsNoTracking()
-            .Where(p => p.ProjectId == projectId && p.Kind != null && p.Generation != null)
-            .Select(p => new { p.Id, p.LineId, Kind = p.Kind!.Value, Generation = p.Generation!.Value })
-            .ToDictionaryAsync(p => p.Id);
-        var plants = (await _db.ProjectItems.AsNoTracking()
-                .Where(i => i.ProjectId == projectId)
-                .Select(i => new { i.PlantId, i.Tag, i.PopulationId, i.MotherPlantId, i.FatherPlantId })
-                .ToListAsync())
-            .Where(i => populations.ContainsKey(i.PopulationId))
-            .Select(i =>
-            {
-                var p = populations[i.PopulationId];
-                return new SiblingPlantRow(i.PlantId, i.Tag, p.LineId, p.Generation, TagFormatter.Label(p.Kind, p.Generation), i.MotherPlantId, i.FatherPlantId);
-            });
-
-        return SiblingLines.Find(key, lines, origins, plants, editingPlantId);
-    }
-
-    private async Task<ParentInfo?> ResolveParentAsync(ProjectScope scope, string? plantId)
-    {
-        var plant = await scope.FindPlantAsync(plantId);
-        if (plant is null) return null;
-        var population = await scope.FindPopulationAsync(plant.PopulationId);
-        if (population is null) return null;
-        return new ParentInfo(plant.PlantId, plant.Tag, population.LineId, population.Generation ?? 0, LabelOf(population));
-    }
-
-    private Task<Population?> FindPopulationAsync(
-        string projectId, int lineId, char? kind, int? generation, string? season, short? year, int? fieldId, bool track)
-    {
-        var query = track ? _db.Populations : _db.Populations.AsNoTracking();
-        return query
-            .Where(p => p.ProjectId == projectId && p.LineId == lineId && p.Kind == kind && p.Generation == generation
-                && p.Season == season && p.Year == year && p.FieldId == fieldId)
-            .OrderBy(p => p.Id)
-            .FirstOrDefaultAsync();
-    }
-
-    // Adds what the plan needs that does not exist yet (a new line with its
-    // origin rows, a population, or fills an empty one). The project always
-    // comes from the plan's own project, never from a request.
-    private (Line Line, Population Population) Materialize(string projectId, Plan plan, IEnumerable<string> takenCodes)
-    {
-        var placement = plan.Placement;
-        var line = plan.Line;
-        if (line is null)
-        {
-            line = new Line
-            {
-                ProjectId = projectId,
-                Name = placement.NewLineName!,
-                Code = LineCodes.From(placement.NewLineName, takenCodes),
-            };
-            _db.Lines.Add(line);
-        }
-
-        foreach (var origin in placement.Origins)
-        {
-            _db.LineOrigins.Add(new LineOrigin
-            {
-                Line = line,
-                Role = origin.Role,
-                SourceLineId = origin.SourceLineId,
-                SourceLineName = origin.SourceLineName,
-                SourceLabel = origin.SourceLabel,
-                SourcePlantTag = origin.SourcePlantTag,
-            });
-        }
-
-        var population = plan.Population;
-        if (population is null)
-        {
-            population = new Population
-            {
-                ProjectId = projectId,
-                Line = line,
-                Kind = placement.Kind,
-                Generation = placement.Generation,
-                Season = plan.Season,
-                Year = plan.Year,
-                FieldId = plan.FieldId,
-            };
-            _db.Populations.Add(population);
-        }
-        else if (population.Kind is null)
-        {
-            population.Kind = placement.Kind;
-            population.Generation = placement.Generation;
-        }
-
-        return (line, population);
-    }
-
-    private async Task EnsureStructureQuotaAsync(string projectId, Plan plan)
-    {
-        if (plan.Line is null)
-        {
-            if (await _db.Lines.CountAsync(l => l.ProjectId == projectId) >= _options.MaxLinesPerProject)
-            {
-                throw Quota($"This project is at its limit of {_options.MaxLinesPerProject} lines.");
-            }
-        }
-        else if (plan.Population is null
-            && await _db.Populations.CountAsync(p => p.ProjectId == projectId && p.LineId == plan.Line.Id) >= _options.MaxPopulationsPerLine)
-        {
-            throw Quota($"This line is at its limit of {_options.MaxPopulationsPerLine} populations.");
-        }
-    }
-
-    private static PedigreeException Quota(string message) =>
-        new(null, PedigreeCodes.QuotaExceeded, message);
-
     // ---- helpers ----
 
     private static string? Id(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
-    private static string LabelOf(Population population) =>
-        TagFormatter.Label(population.Kind ?? 'F', population.Generation ?? 0);
+    private static string LabelOf(Population population) => PlacementPlanner.LabelOf(population);
 
     private Task<bool> TagExistsAsync(string projectId, string tag)
     {
         var lower = tag.ToLower();
         return _db.ProjectItems.AnyAsync(i => i.ProjectId == projectId && i.Tag.ToLower() == lower);
-    }
-
-    // Tags in this project that start with the line code (a custom tag can
-    // look generated, so generation skips these).
-    private async Task<HashSet<string>> TakenTagsAsync(string projectId, string lineCode)
-    {
-        var prefix = lineCode + "-";
-        var tags = await _db.ProjectItems.AsNoTracking()
-            .Where(i => i.ProjectId == projectId && i.Tag.StartsWith(prefix))
-            .Select(i => i.Tag)
-            .ToListAsync();
-        return new HashSet<string>(tags, StringComparer.OrdinalIgnoreCase);
-    }
-
-    private async Task<List<string>> TakenCodesAsync(string projectId) =>
-        await _db.Lines.AsNoTracking().Where(l => l.ProjectId == projectId).Select(l => l.Code).ToListAsync();
-
-    private async Task TouchProjectAsync(string projectId, DateTime now)
-    {
-        var project = await _db.Projects.FirstOrDefaultAsync(p => p.ProjectId == projectId);
-        if (project is not null) project.LastUpdate = now;
     }
 
     private async Task<List<PlantDto>> LoadDtosAsync(string projectId, IReadOnlyCollection<string> plantIds)

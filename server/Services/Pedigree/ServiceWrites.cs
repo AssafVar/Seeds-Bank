@@ -70,6 +70,22 @@ public static class PopulationNames
 // Loads the project's lines in the shape the pure rules want.
 internal static class LineInfoLoader
 {
+    // One query: what placement needs when no line is chosen (a line's name,
+    // founders flag, successor and the line it was forked from). HasPlants and
+    // HasOrigin only matter for an explicit line choice and are not loaded.
+    public static async Task<Dictionary<int, LineInfo>> LoadForPlacementAsync(AppDbContext db, string projectId)
+    {
+        var rows = await (from l in db.Lines.AsNoTracking()
+                          where l.ProjectId == projectId
+                          from o in db.LineOrigins.Where(o => o.LineId == l.Id && o.Role == Models.LineOrigin.RoleForkedFrom && o.SourceLineId != null).DefaultIfEmpty()
+                          select new { l.Id, l.Name, l.IsFounders, l.SuccessorLineId, Forked = (int?)o.SourceLineId })
+            .ToListAsync();
+        return rows.GroupBy(r => r.Id).ToDictionary(
+            g => g.Key,
+            g => new LineInfo(g.Key, g.First().Name, g.First().IsFounders, g.First().SuccessorLineId,
+                g.Select(r => r.Forked).FirstOrDefault(f => f is not null), true, true));
+    }
+
     public static async Task<Dictionary<int, LineInfo>> LoadAsync(AppDbContext db, string projectId)
     {
         var lines = await db.Lines.AsNoTracking()
