@@ -199,12 +199,25 @@ public class SeedLotService : ISeedLotService
             await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync() : null;
 
             // Every lot, with the project, in one query; a foreign id is an unknown id.
-            var known = (await _db.SeedLots.AsNoTracking()
-                    .Where(l => l.ProjectId == projectId && ids.Contains(l.Id)).Select(l => l.Id).ToListAsync())
-                .ToHashSet();
+            var known = await _db.SeedLots.AsNoTracking()
+                .Where(l => l.ProjectId == projectId && ids.Contains(l.Id))
+                .Select(l => new { l.Id, l.RowVersion, l.SownCount })
+                .ToDictionaryAsync(l => l.Id);
             for (var i = 0; i < items.Count; i++)
             {
-                if (!known.Contains(ids[i])) throw PedigreeException.LotNotFound($"items[{i}].lotId");
+                if (!known.ContainsKey(ids[i])) throw PedigreeException.LotNotFound($"items[{i}].lotId");
+            }
+
+            // The rules, checked for every item before the first write, so the
+            // answer names the first item that fails. The conditional UPDATEs
+            // below still decide under concurrency.
+            for (var i = 0; i < items.Count; i++)
+            {
+                var lot = known[ids[i]];
+                if (lot.RowVersion != items[i].Version)
+                    throw PedigreeException.Conflict($"items[{i}].version", PedigreeCodes.VersionConflict, "This seed lot was changed elsewhere. Reload to see the latest.");
+                if (lot.SownCount > items[i].SeedCount)
+                    throw PedigreeException.Conflict($"items[{i}].seedCount", PedigreeCodes.BelowSown, $"{SeedRules.Seeds(lot.SownCount)} {(lot.SownCount == 1 ? "was" : "were")} already sown.");
             }
 
             // In lot-id order, so two requests with the same lots cannot deadlock.

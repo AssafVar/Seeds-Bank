@@ -19,6 +19,8 @@ public sealed class TestServices
         Traits = new TraitService(db);
         Observations = new ObservationService(db);
         Selection = new SelectionService(db);
+        Pollinations = new PollinationService(db, Microsoft.Extensions.Options.Options.Create(Options));
+        SeedLots = new SeedLotService(db);
         Projects = new ProjectsService(db, Lines);
         Home = new HomeService(db);
         Fields = new FieldService(db);
@@ -33,6 +35,8 @@ public sealed class TestServices
     public TraitService Traits { get; }
     public ObservationService Observations { get; }
     public SelectionService Selection { get; }
+    public PollinationService Pollinations { get; }
+    public SeedLotService SeedLots { get; }
     public ProjectsService Projects { get; }
     public HomeService Home { get; }
     public FieldService Fields { get; }
@@ -99,6 +103,23 @@ public sealed class TestServices
             NewLineName = newLineName,
             LineId = lineId,
             Count = count,
+        });
+
+    // Marks plants kept in their population, then selfs them in one batch.
+    public async Task KeepAsync(string projectId, int populationId, params PlantDto[] plants)
+    {
+        foreach (var plant in plants)
+            await Selection.SetDecisionAsync(projectId, populationId, plant.PlantId, new SetDecisionRequest { Decision = "keep" });
+    }
+
+    public Task<SelfBatchResultDto> SelfAsync(string projectId, int populationId, IEnumerable<PlantDto> plants, Guid? batchId = null, bool repeat = false, DateOnly? on = null) =>
+        Pollinations.SelfBatchAsync(projectId, new SelfBatchRequest
+        {
+            PlantIds = plants.Select(p => p.PlantId).ToList(),
+            ClientBatchId = batchId ?? Guid.NewGuid(),
+            ExpectKeepInPopulationId = populationId,
+            AllowRepeat = repeat,
+            PollinatedOn = on,
         });
 
     // Asserts the exception's code and returns it.
