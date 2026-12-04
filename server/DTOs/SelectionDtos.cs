@@ -64,6 +64,13 @@ public class KeptPlantDto
 
     [JsonConverter(typeof(UtcDateTimeConverter))]
     public DateTime DecidedAt { get; set; }
+
+    // Self pollinations recorded for this plant, their seed lots, the counted
+    // seed in them and how much of it was sown.
+    public int SelfedCount { get; set; }
+    public int LotCount { get; set; }
+    public int SeedCount { get; set; }
+    public int SownCount { get; set; }
 }
 
 public class RankingDecisionCountsDto

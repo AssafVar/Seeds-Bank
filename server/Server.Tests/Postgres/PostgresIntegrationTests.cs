@@ -35,7 +35,7 @@ public class PostgresIntegrationTests
 
         Assert.Empty(db.Database.GetPendingMigrations());
         Assert.Equal(
-            new[] { "20261128151711_InitialPostgres", "20261128194157_AddHomeSummaryIndexes", "20261130170115_AddFieldWorkLogNote", "20261130200745_AddUserSecurityStamp", "20261201152958_AddTraitsAndObservations", "20261201173934_DropLegacyTraitColumns", "20261202152749_AddSelectionTargetsAndDecisions" },
+            new[] { "20261128151711_InitialPostgres", "20261128194157_AddHomeSummaryIndexes", "20261130170115_AddFieldWorkLogNote", "20261130200745_AddUserSecurityStamp", "20261201152958_AddTraitsAndObservations", "20261201173934_DropLegacyTraitColumns", "20261202152749_AddSelectionTargetsAndDecisions", "20261204170732_AddPollinationsAndSeedLots" },
             db.Database.GetAppliedMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
     }

@@ -34,6 +34,21 @@ public class RateLimitOptions
 
     [Range(1, 86_400)]
     public int DecisionWriteWindowSeconds { get; set; } = 60;
+
+    // Seeds (pollinations, lots, sowing), per signed-in user, two budgets. Heavy
+    // calls (Mark selfed, bulk counts, later sow, sow preview and undo) and light
+    // calls (every other write).
+    [Range(1, 100_000)]
+    public int SeedHeavyPermitLimit { get; set; } = 20;
+
+    [Range(1, 86_400)]
+    public int SeedHeavyWindowSeconds { get; set; } = 60;
+
+    [Range(1, 100_000)]
+    public int SeedLightPermitLimit { get; set; } = 120;
+
+    [Range(1, 86_400)]
+    public int SeedLightWindowSeconds { get; set; } = 60;
 }
 
 // Per-account backoff for failed logins, on top of the per-IP limit. Section "LoginThrottle".

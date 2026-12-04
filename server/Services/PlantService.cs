@@ -443,6 +443,10 @@ public class PlantService : IPlantService
             .Where(i => i.ProjectId == projectId && i.PlantId != plantId
                 && (i.MotherPlantId == plantId || i.FatherPlantId == plantId))
             .ToListAsync();
+        // Pollinations that use this plant as a parent (a foreign key refuses the delete otherwise).
+        var pollinations = await _db.Pollinations
+            .Where(p => p.ProjectId == projectId && (p.MotherPlantId == plantId || p.FatherPlantId == plantId))
+            .ToListAsync();
         if (children.Count > 0 && !confirm)
         {
             return new DeletePlantResult(DeletePlantStatus.HasChildren, children.Count);
@@ -465,6 +469,23 @@ public class PlantService : IPlantService
                     child.FatherRemovedTag = plant.Tag;
                 }
                 child.RowVersion++;
+            }
+
+            // Pollinations keep the tag as text, in the same save as the delete
+            // (EF orders these updates before the plant's DELETE).
+            foreach (var pollination in pollinations)
+            {
+                if (pollination.MotherPlantId == plantId)
+                {
+                    pollination.MotherPlantId = null;
+                    pollination.MotherRemovedTag = plant.Tag;
+                }
+                if (pollination.FatherPlantId == plantId)
+                {
+                    pollination.FatherPlantId = null;
+                    pollination.FatherRemovedTag = plant.Tag;
+                }
+                pollination.RowVersion++;
             }
 
             // The database cascades the plant's decisions; the in-memory test

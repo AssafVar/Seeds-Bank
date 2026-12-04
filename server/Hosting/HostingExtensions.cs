@@ -56,6 +56,10 @@ public static class HostingExtensions
         services.AddScoped<SelectionRateLimitFilter>();
         services.AddSingleton<DecisionWriteRateLimiter>();
         services.AddScoped<DecisionWriteRateLimitFilter>();
+        services.AddSingleton<SeedHeavyRateLimiter>();
+        services.AddScoped<SeedHeavyRateLimitFilter>();
+        services.AddSingleton<SeedLightRateLimiter>();
+        services.AddScoped<SeedLightRateLimitFilter>();
         services.AddHealthChecks();
         services.AddRateLimiter(options =>
         {
