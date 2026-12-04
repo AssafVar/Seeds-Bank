@@ -29,6 +29,9 @@ internal sealed class Plan
 // One pair of parents and where its seedlings go (the batched answer).
 internal sealed record PairPlacement(ParentInfo Mother, ParentInfo Father, PlacementResult Placement);
 
+internal sealed record BatchPlacement(
+    Dictionary<(string Mother, string Father), PairPlacement> Pairs, IReadOnlyDictionary<int, LineInfo> Lines);
+
 // The ONE place that decides where a plant goes: line, kind, generation, then
 // the population (season and place) and what has to be created for it. Shared
 // by create, preview, edit parents, sowing and the Inventory's "Becomes".
@@ -129,13 +132,14 @@ internal sealed class PlacementPlanner
     // some pair is not a same-line pair and the project has a line besides
     // Founders, the sibling data (two). A pair with a parent that is not in
     // the project has no entry. Nothing is tracked or written.
-    public async Task<Dictionary<(string Mother, string Father), PairPlacement>> PlaceManyAsync(
+    public async Task<BatchPlacement> PlaceManyAsync(
         string projectId, IEnumerable<(string Mother, string Father)> pairs,
         int? lineId = null, bool startNewLine = false, string? newLineName = null)
     {
         var distinct = pairs.Distinct().ToList();
         var result = new Dictionary<(string Mother, string Father), PairPlacement>();
-        if (distinct.Count == 0) return result;
+        var noLines = new Dictionary<int, LineInfo>();
+        if (distinct.Count == 0) return new BatchPlacement(result, noLines);
 
         var plantIds = distinct.SelectMany(p => new[] { p.Mother, p.Father }).Distinct().ToList();
         var parents = (await _db.ProjectItems.AsNoTracking()
@@ -146,7 +150,7 @@ internal sealed class PlacementPlanner
                 i => new ParentInfo(i.PlantId, i.Tag, i.LineId, i.Generation ?? 0, TagFormatter.Label(i.Kind ?? 'F', i.Generation ?? 0)),
                 StringComparer.Ordinal);
         distinct = distinct.Where(p => parents.ContainsKey(p.Mother) && parents.ContainsKey(p.Father)).ToList();
-        if (distinct.Count == 0) return result;
+        if (distinct.Count == 0) return new BatchPlacement(result, noLines);
 
         var lines = lineId is null
             ? await LineInfoLoader.LoadForPlacementAsync(_db, projectId)
@@ -173,7 +177,7 @@ internal sealed class PlacementPlanner
                 lines);
             result[(motherId, fatherId)] = new PairPlacement(mother, father, placement);
         }
-        return result;
+        return new BatchPlacement(result, lines);
     }
 
     // ---- siblings ----

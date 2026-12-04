@@ -58,4 +58,51 @@ public class SeedPlacementTests
         var row = (await s.SeedLots.GetInventoryAsync(P, new SeedLotQuery())).Items.Single();
         Assert.Equal("Roma Classic", row.Becomes!.LineName);
     }
+
+    // The founder self whose cross already exists in a line joins that line
+    // (a sibling line), as the preview says; the old stub started a new line.
+    [Fact]
+    public async Task A_founder_self_that_already_has_a_sibling_line_joins_it_like_the_preview()
+    {
+        var s = TestServices.Create();
+        await s.ProjectAsync("u1", P);
+        var founder = await s.FounderAsync(P);
+        var first = await s.Plants.CreateAsync(P, new CreatePlantsRequest
+        {
+            MotherPlantId = founder.PlantId, FatherPlantId = founder.PlantId, NewLineName = "Roma",
+        });
+        await AssertSameAsPreviewAsync(s, founder, founder.PopulationId);
+        var row = (await s.SeedLots.GetInventoryAsync(P, new SeedLotQuery())).Items.Single();
+        Assert.False(row.Becomes!.StartsNewLine);
+        Assert.Equal("Roma", row.Becomes.LineName);
+        Assert.Equal(first.Line.Id, (await s.Plants.PreviewAsync(P, new PlacementPreviewQuery
+            { MotherPlantId = founder.PlantId, FatherPlantId = founder.PlantId })).Line.Id);
+    }
+
+    [Fact]
+    public async Task Several_parents_are_placed_in_one_batch_with_the_same_answers_as_one_by_one()
+    {
+        var s = TestServices.Create();
+        await s.ProjectAsync("u1", P);
+        var a = await s.FounderAsync(P);
+        var b = await s.FounderAsync(P);
+        var f1 = await s.CrossAsync(P, a, b, "Roma", count: 2);
+        var planner = new PlacementPlanner(s.Db);
+
+        var batch = await planner.PlaceManyAsync(P, new[]
+        {
+            (a.PlantId, a.PlantId), (b.PlantId, b.PlantId), (f1.Plants[0].PlantId, f1.Plants[0].PlantId),
+            (f1.Plants[0].PlantId, f1.Plants[1].PlantId), (a.PlantId, "missing"),
+        });
+
+        Assert.Equal(4, batch.Pairs.Count);
+        foreach (var ((m, f), pair) in batch.Pairs)
+        {
+            var preview = await s.Plants.PreviewAsync(P, new PlacementPreviewQuery { MotherPlantId = m, FatherPlantId = f });
+            Assert.Equal(preview.Label, TagFormatter.Label(pair.Placement.Kind, pair.Placement.Generation));
+            Assert.Equal(preview.StartsNewLine, pair.Placement.StartsNewLine);
+            Assert.Equal(preview.Line.Id, pair.Placement.LineId);
+        }
+        Assert.False(batch.Pairs.ContainsKey((a.PlantId, "missing")));
+    }
 }
