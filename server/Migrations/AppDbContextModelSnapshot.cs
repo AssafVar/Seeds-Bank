@@ -452,6 +452,94 @@ namespace SeedsBank.Server.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SeedsBank.Server.Models.Pollination", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<Guid?>("BatchId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("batch_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now() at time zone 'utc'");
+
+                    b.Property<string>("FatherPlantId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("father_plant_id");
+
+                    b.Property<string>("FatherRemovedTag")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("father_removed_tag");
+
+                    b.Property<bool>("IsSelf")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_self");
+
+                    b.Property<string>("MotherPlantId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("mother_plant_id");
+
+                    b.Property<string>("MotherRemovedTag")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("mother_removed_tag");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<DateOnly>("PollinatedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("pollinated_on");
+
+                    b.Property<string>("ProjectId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("project_id");
+
+                    b.Property<int>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("row_version");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "BatchId");
+
+                    b.HasIndex("ProjectId", "FatherPlantId");
+
+                    b.HasIndex("ProjectId", "MotherPlantId");
+
+                    b.HasIndex("ProjectId", "PollinatedOn", "Id")
+                        .IsDescending(false, true, true);
+
+                    b.ToTable("pollinations", t =>
+                        {
+                            t.HasCheckConstraint("CK_pollinations_father", "(father_plant_id IS NOT NULL) <> (father_removed_tag IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_pollinations_mother", "(mother_plant_id IS NOT NULL) <> (mother_removed_tag IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_pollinations_note_length", "note IS NULL OR char_length(note) <= 500");
+
+                            t.HasCheckConstraint("CK_pollinations_self_same_parent", "NOT is_self OR mother_plant_id IS NOT DISTINCT FROM father_plant_id");
+                        });
+                });
+
             modelBuilder.Entity("SeedsBank.Server.Models.Population", b =>
                 {
                     b.Property<int>("Id")
@@ -617,6 +705,88 @@ namespace SeedsBank.Server.Migrations
                     b.ToTable("project_items", t =>
                         {
                             t.HasCheckConstraint("CK_project_items_tag_length", "char_length(tag) <= 40");
+                        });
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.SeedLot", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now() at time zone 'utc'");
+
+                    b.Property<DateOnly?>("HarvestedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("harvested_on");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("note");
+
+                    b.Property<long>("PollinationId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("pollination_id");
+
+                    b.Property<string>("ProjectId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("project_id");
+
+                    b.Property<int>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("row_version");
+
+                    b.Property<int?>("SeedCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("seed_count");
+
+                    b.Property<int>("SownCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("sown_count");
+
+                    b.Property<string>("StorageLocation")
+                        .HasColumnType("citext")
+                        .HasColumnName("storage_location");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("ProjectId", "Id");
+
+                    b.HasIndex("ProjectId", "PollinationId");
+
+                    b.HasIndex("ProjectId", "CreatedAt", "Id");
+
+                    b.HasIndex("ProjectId", "HarvestedOn", "Id")
+                        .IsDescending(false, true, true);
+
+                    NpgsqlIndexBuilderExtensions.HasNullSortOrder(b.HasIndex("ProjectId", "HarvestedOn", "Id"), new[] { NullSortOrder.NullsLast, NullSortOrder.NullsLast, NullSortOrder.NullsLast });
+
+                    b.ToTable("seed_lots", t =>
+                        {
+                            t.HasCheckConstraint("CK_seed_lots_note_length", "note IS NULL OR char_length(note) <= 500");
+
+                            t.HasCheckConstraint("CK_seed_lots_seed_count", "seed_count IS NULL OR seed_count BETWEEN 0 AND 100000");
+
+                            t.HasCheckConstraint("CK_seed_lots_sown_count", "sown_count >= 0");
+
+                            t.HasCheckConstraint("CK_seed_lots_sown_within_count", "(seed_count IS NULL AND sown_count = 0) OR (seed_count IS NOT NULL AND sown_count <= seed_count)");
+
+                            t.HasCheckConstraint("CK_seed_lots_storage_length", "storage_location IS NULL OR char_length(storage_location) <= 100");
                         });
                 });
 
@@ -1081,6 +1251,27 @@ namespace SeedsBank.Server.Migrations
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
+            modelBuilder.Entity("SeedsBank.Server.Models.Pollination", b =>
+                {
+                    b.HasOne("SeedsBank.Server.Models.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SeedsBank.Server.Models.ProjectItem", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "FatherPlantId")
+                        .HasPrincipalKey("ProjectId", "PlantId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("SeedsBank.Server.Models.ProjectItem", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "MotherPlantId")
+                        .HasPrincipalKey("ProjectId", "PlantId")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
             modelBuilder.Entity("SeedsBank.Server.Models.Population", b =>
                 {
                     b.HasOne("SeedsBank.Server.Models.Field", "Field")
@@ -1132,6 +1323,24 @@ namespace SeedsBank.Server.Migrations
                     b.Navigation("Population");
                 });
 
+            modelBuilder.Entity("SeedsBank.Server.Models.SeedLot", b =>
+                {
+                    b.HasOne("SeedsBank.Server.Models.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SeedsBank.Server.Models.Pollination", "Pollination")
+                        .WithMany("Lots")
+                        .HasForeignKey("ProjectId", "PollinationId")
+                        .HasPrincipalKey("ProjectId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Pollination");
+                });
+
             modelBuilder.Entity("SeedsBank.Server.Models.SelectionDecision", b =>
                 {
                     b.HasOne("SeedsBank.Server.Models.Population", null)
@@ -1170,6 +1379,11 @@ namespace SeedsBank.Server.Migrations
                     b.Navigation("Origins");
 
                     b.Navigation("Populations");
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.Pollination", b =>
+                {
+                    b.Navigation("Lots");
                 });
 
             modelBuilder.Entity("SeedsBank.Server.Models.TraitDefinition", b =>

@@ -48,9 +48,11 @@ internal static class ServiceWrites
         PedigreeException.Conflict(null, PedigreeCodes.WriteConflict,
             "That could not be saved because of a simultaneous change. Try again.");
 
-    public static PedigreeException VersionConflict() =>
+    public static PedigreeException VersionConflict() => VersionConflict("plant");
+
+    public static PedigreeException VersionConflict(string record) =>
         PedigreeException.Conflict(null, PedigreeCodes.VersionConflict,
-            "This plant was changed elsewhere. Reload to see the latest.");
+            $"This {record} was changed elsewhere. Reload to see the latest.");
 }
 
 // "Spring 2026 · North field", "No field yet", "Unspecified season".

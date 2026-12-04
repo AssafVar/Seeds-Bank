@@ -30,6 +30,8 @@ builder.Services.AddScoped<IPlantService, PlantService>();
 builder.Services.AddScoped<ITraitService, TraitService>();
 builder.Services.AddScoped<IObservationService, ObservationService>();
 builder.Services.AddScoped<ISelectionService, SelectionService>();
+builder.Services.AddScoped<IPollinationService, PollinationService>();
+builder.Services.AddScoped<ISeedLotService, SeedLotService>();
 builder.Services.AddScoped<ISiteContentService, SiteContentService>();
 builder.Services.AddScoped<INewsService, NewsService>();
 builder.Services.AddScoped<IFieldService, FieldService>();

@@ -70,6 +70,9 @@ public abstract class OwnedResourceControllerBase : ControllerBase
 
     // Pedigree rule violations: { message, field, code } with the exception's
     // status (400, or 409 for conflicts). Nothing else leaves the server.
+    // plantIds is added only when the rule names plants.
     protected IActionResult PedigreeError(PedigreeException ex) =>
-        StatusCode(ex.StatusCode, new { message = ex.Message, field = ex.Field, code = ex.Code });
+        ex.PlantIds is null
+            ? StatusCode(ex.StatusCode, new { message = ex.Message, field = ex.Field, code = ex.Code })
+            : StatusCode(ex.StatusCode, new { message = ex.Message, field = ex.Field, code = ex.Code, plantIds = ex.PlantIds });
 }

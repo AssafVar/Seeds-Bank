@@ -58,6 +58,51 @@ public sealed class DecisionWriteRateLimiter : IDisposable
     public void Dispose() => _limiter.Dispose();
 }
 
+// The seed write limits: two per-user budgets, separate from the login,
+// account and selection ones. Heavy: Mark selfed, bulk counts (and sowing).
+public sealed class SeedHeavyRateLimiter : IDisposable
+{
+    private readonly PartitionedRateLimiter<string> _limiter;
+
+    public SeedHeavyRateLimiter(IOptions<RateLimitOptions> options)
+    {
+        var o = options.Value;
+        _limiter = PartitionedRateLimiter.Create<string, string>(userId =>
+            RateLimitPartition.GetFixedWindowLimiter(userId, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = o.SeedHeavyPermitLimit,
+                Window = TimeSpan.FromSeconds(o.SeedHeavyWindowSeconds),
+                QueueLimit = 0,
+            }));
+    }
+
+    public RateLimitLease Acquire(string userId) => _limiter.AttemptAcquire(userId);
+
+    public void Dispose() => _limiter.Dispose();
+}
+
+// Light: every other seed write.
+public sealed class SeedLightRateLimiter : IDisposable
+{
+    private readonly PartitionedRateLimiter<string> _limiter;
+
+    public SeedLightRateLimiter(IOptions<RateLimitOptions> options)
+    {
+        var o = options.Value;
+        _limiter = PartitionedRateLimiter.Create<string, string>(userId =>
+            RateLimitPartition.GetFixedWindowLimiter(userId, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = o.SeedLightPermitLimit,
+                Window = TimeSpan.FromSeconds(o.SeedLightWindowSeconds),
+                QueueLimit = 0,
+            }));
+    }
+
+    public RateLimitLease Acquire(string userId) => _limiter.AttemptAcquire(userId);
+
+    public void Dispose() => _limiter.Dispose();
+}
+
 public abstract class UserRateLimitFilterBase : IActionFilter
 {
     private readonly Func<string, RateLimitLease> _acquire;
@@ -93,4 +138,14 @@ public class SelectionRateLimitFilter : UserRateLimitFilterBase
 public class DecisionWriteRateLimitFilter : UserRateLimitFilterBase
 {
     public DecisionWriteRateLimitFilter(DecisionWriteRateLimiter limiter) : base(limiter.Acquire) { }
+}
+
+public class SeedHeavyRateLimitFilter : UserRateLimitFilterBase
+{
+    public SeedHeavyRateLimitFilter(SeedHeavyRateLimiter limiter) : base(limiter.Acquire) { }
+}
+
+public class SeedLightRateLimitFilter : UserRateLimitFilterBase
+{
+    public SeedLightRateLimitFilter(SeedLightRateLimiter limiter) : base(limiter.Acquire) { }
 }

@@ -328,11 +328,45 @@ public class SelectionService : ISelectionService
         var query = KeptQuery(projectId, populationId);
         var total = await query.CountAsync();
         var rows = await query.Skip((int)((long)(p - 1) * size)).Take(size).ToListAsync();
+        await AddSeedCountsAsync(projectId, rows);
         return new PagedResultDto<KeptPlantDto> { Items = rows, TotalCount = total, Page = p, PageSize = size };
     }
 
-    public async Task<IReadOnlyList<KeptPlantDto>> GetKeptPlantsAsync(string projectId, int populationId) =>
-        await KeptQuery(projectId, populationId).ToListAsync();
+    public async Task<IReadOnlyList<KeptPlantDto>> GetKeptPlantsAsync(string projectId, int populationId)
+    {
+        var rows = await KeptQuery(projectId, populationId).ToListAsync();
+        await AddSeedCountsAsync(projectId, rows);
+        return rows;
+    }
+
+    // One grouped query for the whole page: how often each plant was selfed
+    // and what came of it. Only this project's pollinations and lots.
+    private async Task AddSeedCountsAsync(string projectId, List<KeptPlantDto> rows)
+    {
+        if (rows.Count == 0) return;
+        var ids = rows.Select(r => r.PlantId).ToList();
+        var perPollination = await (
+                from po in _db.Pollinations.AsNoTracking()
+                where po.ProjectId == projectId && po.IsSelf && po.MotherPlantId != null && ids.Contains(po.MotherPlantId)
+                join l in _db.SeedLots.AsNoTracking().Where(x => x.ProjectId == projectId) on po.Id equals l.PollinationId into lots
+                select new
+                {
+                    Plant = po.MotherPlantId!,
+                    Lots = lots.Count(),
+                    Seed = lots.Sum(x => x.SeedCount ?? 0),
+                    Sown = lots.Sum(x => x.SownCount),
+                })
+            .ToListAsync();
+        var byPlant = perPollination.GroupBy(x => x.Plant, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList());
+        foreach (var row in rows)
+        {
+            if (!byPlant.TryGetValue(row.PlantId, out var list)) continue;
+            row.SelfedCount = list.Count;
+            row.LotCount = list.Sum(x => x.Lots);
+            row.SeedCount = list.Sum(x => x.Seed);
+            row.SownCount = list.Sum(x => x.Sown);
+        }
+    }
 
     // ---- rules ----
 
