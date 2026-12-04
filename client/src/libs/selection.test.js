@@ -70,6 +70,9 @@ describe("traits and empty states", () => {
     expect(rankingUses(ranking({ scoredTraitCount: 2 }))).toBe("Ranking uses 2 traits.");
     expect(rankingUses(ranking({ scoredTraitCount: 1, traits: [tr(), tr({ traitId: 2, state: "cut_only" })] }))).toBe("Ranking uses 1 trait and cuts on 1.");
     expect(rankingUses(ranking({ scoredTraitCount: 0 }))).toBe("");
+    // the Traits tab's own count wins when given
+    expect(rankingUses(ranking({ scoredTraitCount: 2 }), 2)).toBe("Ranking uses 2 traits and cuts on 2.");
+    expect(rankingUses(ranking({ scoredTraitCount: 2, traits: [tr({ state: "cut_only" })] }), 0)).toBe("Ranking uses 2 traits.");
   });
   it("sorts scored traits heaviest first", () => {
     const r = ranking({ traits: [tr({ traitId: 1, weight: 1 }), tr({ traitId: 2, weight: 5 }), tr({ traitId: 3, state: "same_for_all" })] });
@@ -81,7 +84,10 @@ describe("traits and empty states", () => {
     expect(emptyReason(ranking({ scoredTraitCount: 0, traits: [] }))).toBe("no-targets");
     expect(emptyReason(ranking({ scoredTraitCount: 0, traits: [tr({ state: "cut_only" })] }))).toBe("no-targets");
     expect(emptyReason(ranking({ scoredTraitCount: 0, traits: [tr({ state: "no_values" })] }))).toBe("no-measurements");
-    expect(emptyReason(ranking({ scoredTraitCount: 0, traits: [tr({ state: "no_values" }), tr({ traitId: 2, state: "same_for_all" })] }))).toBe("cannot-tell");
+    // any counting trait still waiting for values wins over the other "cannot tell" causes
+    expect(emptyReason(ranking({ scoredTraitCount: 0, traits: [tr({ state: "no_values" }), tr({ traitId: 2, state: "same_for_all" })] }))).toBe("no-measurements");
+    expect(emptyReason(ranking({ scoredTraitCount: 0, traits: [tr({ state: "no_direction" }), tr({ traitId: 2, state: "no_values" })] }))).toBe("no-measurements");
+    expect(emptyReason(ranking({ scoredTraitCount: 0, traits: [tr({ state: "same_for_all" }), tr({ traitId: 2, state: "no_direction" })] }))).toBe("cannot-tell");
     expect(emptyReason(ranking({ scoredTraitCount: 0, traits: [tr({ state: "no_direction" })] }))).toBe("cannot-tell");
     expect(emptyReason(ranking())).toBeNull();
     expect(isManualMode(ranking({ scoredTraitCount: 0 }))).toBe(true);

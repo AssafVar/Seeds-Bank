@@ -7,10 +7,10 @@ import Typography from "@mui/material/Typography";
 import { rankingUses, traitNotice } from "../../libs/selection";
 
 // Traits that do not take part in the ranking, or the plain "Ranking uses" line when all is well.
-export default function RankingNotice({ ranking, targetsTo, targetsState, scoreTo, hide }) {
+export default function RankingNotice({ ranking, cuts, targetsTo, targetsState, scoreTo, hide }) {
   const [open, setOpen] = useState(false);
   const notice = traitNotice(ranking.traits);
-  const uses = rankingUses(ranking);
+  const uses = rankingUses(ranking, cuts);
   if (hide) return null;
   if (notice.count === 0) {
     if (!uses) return null;

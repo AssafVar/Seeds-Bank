@@ -110,12 +110,13 @@ export function traitNotice(traits = []) {
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-// "Ranking uses 2 traits and cuts on 1." The server only says which traits
-// cut without scoring (cut_only), so a scored trait's own limit is not counted.
-export function rankingUses(ranking) {
+// "Ranking uses 2 traits and cuts on 1." `cuts` is the Traits tab's own count
+// (cuttingCount of the project's traits), so both screens agree. Without it
+// (traits not loaded) only cut_only traits are counted.
+export function rankingUses(ranking, cuts) {
   const scored = ranking?.scoredTraitCount ?? 0;
   if (scored === 0) return "";
-  const cuts = (ranking.traits ?? []).filter((t) => t.state === "cut_only").length;
+  if (cuts === undefined || cuts === null) cuts = (ranking.traits ?? []).filter((t) => t.state === "cut_only").length;
   return `Ranking uses ${plural(scored, "trait", "traits")}${cuts > 0 ? ` and cuts on ${cuts}` : ""}.`;
 }
 
@@ -138,7 +139,7 @@ export function emptyReason(ranking) {
   if (!isManualMode(ranking)) return null;
   const counting = (ranking.traits ?? []).filter((t) => t.state !== "cut_only");
   if (counting.length === 0) return "no-targets";
-  if (counting.every((t) => t.state === "no_values")) return "no-measurements";
+  if (counting.some((t) => t.state === "no_values")) return "no-measurements";
   return "cannot-tell";
 }
 

@@ -6,11 +6,11 @@ import { BOTTOM_NAV_HEIGHT } from "../../shell/constants";
 
 // A short confirmation after something is saved or deleted, for when the panel
 // that did it has already closed. Errors use severity "error", stay longer and
-// are announced assertively. `toast.action` ({ label, onClick }) adds a button such as Undo.
+// are announced assertively. `duration` (ms) overrides the default. `toast.action` ({ label, onClick }) adds a button such as Undo.
 export function useToast() {
   const [toast, setToast] = useState(null);
-  const showToast = useCallback((message, severity = "success", action = null) => {
-    setToast({ message, severity, action, key: Date.now() });
+  const showToast = useCallback((message, severity = "success", action = null, duration = null) => {
+    setToast({ message, severity, action, duration, key: Date.now() });
   }, []);
   const closeToast = useCallback(() => setToast(null), []);
   return { toast, showToast, closeToast };
@@ -22,7 +22,7 @@ export default function Toast({ toast, onClose }) {
     <Snackbar
       key={toast?.key ?? "none"}
       open={Boolean(toast)}
-      autoHideDuration={isError || toast?.action ? 8000 : 4000}
+      autoHideDuration={toast?.duration ?? (isError || toast?.action ? 8000 : 4000)}
       onClose={(e, reason) => {
         if (reason !== "clickaway") onClose();
       }}

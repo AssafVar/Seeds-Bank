@@ -10,14 +10,14 @@ import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import StarOutlineIcon from "@mui/icons-material/StarOutline";
 import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
 
-export default function SelectHeader({ isMobile, projectId, projectName, subtitle, onBack, targetsTo, targetsState, onSuggest, suggestDisabled, suggestHint, suggestRef }) {
+export default function SelectHeader({ isMobile, projectId, projectName, subtitle, onBack, targetsTo, targetsState, onSuggest, suggestDisabled, suggestHint, suggestRef, hideActions }) {
   const suggest = (
     <Tooltip title={suggestDisabled ? suggestHint : ""}>
-      <span>
+      <Box component="span" sx={{ display: { xs: "block", sm: "inline-block" }, flexBasis: { xs: "100%", sm: "auto" } }}>
         <Button ref={suggestRef} variant="outlined" disabled={suggestDisabled} startIcon={<StarOutlineIcon />} onClick={onSuggest} sx={{ minHeight: 44, width: { xs: "100%", sm: "auto" } }}>
           Suggest best plants
         </Button>
-      </span>
+      </Box>
     </Tooltip>
   );
   return (
@@ -41,10 +41,12 @@ export default function SelectHeader({ isMobile, projectId, projectName, subtitl
         <Typography component="h1" variant="h1" noWrap sx={{ minWidth: 0 }}>Select plants</Typography>
       </Box>
       {subtitle && <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{subtitle}</Typography>}
-      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, justifyContent: { sm: "space-between" } }}>
-        <Button component={RouterLink} to={targetsTo} state={targetsState} startIcon={<TuneOutlinedIcon />} sx={{ minHeight: 44 }}>Edit targets</Button>
-        {suggest}
-      </Box>
+      {!hideActions && (
+        <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 1, justifyContent: { sm: "space-between" } }}>
+          <Button component={RouterLink} to={targetsTo} state={targetsState} startIcon={<TuneOutlinedIcon />} sx={{ minHeight: 44 }}>Edit targets</Button>
+          {suggest}
+        </Box>
+      )}
     </Box>
   );
 }

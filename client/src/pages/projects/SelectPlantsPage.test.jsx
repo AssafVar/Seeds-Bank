@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Route, Routes, useLocation } from "react-router-dom";
+import { targetSummary } from "../../libs/targets";
 import { buildAuthValue, renderWithProviders } from "../../test-utils/renderWithProviders.jsx";
 import { setViewport } from "../../test-utils/mockMatchMedia";
 import { line, population, trait } from "../../test-utils/pedigreeFixtures.js";
@@ -47,6 +48,7 @@ const press = (card, tag, label) => click(within(decisionGroup(card, tag)).getBy
 
 beforeEach(() => {
   jest.resetAllMocks();
+  window.scrollTo = jest.fn();
   api.getProjectOverview.mockResolvedValue({
     projectHeaders: { project_name: "Heirloom" },
     lines: [line({ populations: [population({ id: 10, name: "Spring 2026 · North field", plantCount: 3 })] })],
@@ -190,6 +192,50 @@ describe("Select page on a phone", () => {
     expect(screen.getByRole("button", { name: /To review/ })).toHaveTextContent("0");
   });
 
+  it("shows a save error right under the decision buttons, above the open Why this score", async () => {
+    load();
+    api.putDecision.mockRejectedValueOnce(httpError(500));
+    renderPage();
+    const card = await cardOf("P-001");
+    await click(within(card).getByRole("button", { name: "Why this score" }));
+    await within(card).findByText("counts 3 of 5");
+    await press(card, "P-001", "Keep");
+    await within(card).findByText(/Could not save Keep for P-001/);
+    const order = within(card).getAllByRole("button").map((b) => b.textContent);
+    expect(order.indexOf("Retry")).toBeGreaterThan(order.indexOf("Discard"));
+    expect(order.indexOf("Retry")).toBeLessThan(order.indexOf("Why this score"));
+  });
+
+  it("keeps focus on the pressed button after a save and moves it to Keep after Clear", async () => {
+    load();
+    renderPage();
+    const card = await cardOf("P-001");
+    const keep = within(decisionGroup(card, "P-001")).getByRole("button", { name: "Keep" });
+    await press(card, "P-001", "Maybe");
+    const maybe = within(decisionGroup(card, "P-001")).getByRole("button", { name: "Maybe" });
+    await waitFor(() => expect(maybe).toHaveAttribute("aria-pressed", "true"));
+    await act(async () => { maybe.focus(); });
+    expect(maybe).toHaveFocus();
+    await click(within(card).getByRole("button", { name: "Clear decision" }));
+    await waitFor(() => expect(keep).toHaveFocus());
+  });
+
+  it("does not let a second tap through while a plant is saving, and keeps focus", async () => {
+    load();
+    let release;
+    api.putDecision.mockImplementationOnce(() => new Promise((r) => { release = () => r({ plantId: "pl-1", decision: "keep", note: null, decidedAt: "2026-12-03T09:00:00Z" }); }));
+    renderPage();
+    const card = await cardOf("P-001");
+    const group = decisionGroup(card, "P-001");
+    await press(card, "P-001", "Keep");
+    const discard = within(group).getByRole("button", { name: "Discard" });
+    expect(discard).toHaveAttribute("aria-disabled", "true");
+    expect(discard).not.toBeDisabled();
+    await click(discard);
+    expect(api.putDecision).toHaveBeenCalledTimes(1);
+    await act(async () => { release(); });
+  });
+
   it("opens Why this score with each trait's value and bar", async () => {
     load([rankedItem(1, { incomplete: true, missing: [{ traitId: 2, name: "Blight" }] })]);
     renderPage();
@@ -237,6 +283,29 @@ describe("Select page on a phone", () => {
     expect(api.getPopulationRanking).not.toHaveBeenCalled();
   });
 
+  it("announces a single loaded plant in the singular", async () => {
+    const first = Array.from({ length: 25 }, (_, i) => rankedItem(i + 1));
+    api.getPopulationRanking
+      .mockResolvedValueOnce(rankingResponse(first, { plantCount: 26, rankedCount: 26, items: { totalCount: 26 } }))
+      .mockResolvedValueOnce(rankingResponse([rankedItem(26)], { plantCount: 26, rankedCount: 26, items: { totalCount: 26, page: 2 } }));
+    renderPage();
+    await cardOf("P-001");
+    await click(screen.getByRole("button", { name: "Show 1 more (1 left)" }));
+    await screen.findByRole("heading", { name: "P-0026" });
+    expect(await screen.findByText("1 plant loaded.")).toBeInTheDocument();
+  });
+
+  it("says the same cut count as the Traits tab", async () => {
+    const t = (id, name, target) => trait({ id, name, unit: "g", direction: "higher", target: { weight: 0, desiredOptionId: null, cutMin: null, cutMax: null, cutOptionId: null, cutBool: null, ...target } });
+    const traits = [t(1, "Fruit weight", { weight: 3, cutMin: 45 }), t(2, "Days", { cutMax: 90 }), t(3, "Height", { cutMin: 20 })];
+    api.getProjectTraits.mockResolvedValue(traits);
+    load(items3(), { traits: [rankedTrait()] });
+    renderPage();
+    const expected = targetSummary(traits).headline;
+    expect(expected).toBe("Ranking uses 1 trait and cuts on 3.");
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+  });
+
   it("loads more plants and appends them", async () => {
     const first = Array.from({ length: 25 }, (_, i) => rankedItem(i + 1));
     const second = Array.from({ length: 5 }, (_, i) => rankedItem(i + 26));
@@ -280,10 +349,12 @@ describe("Select page on a phone", () => {
     expect(await screen.findByText("You are going a bit fast. Wait a moment, then try again.")).toBeInTheDocument();
   });
 
-  it("shows not found with a way back", async () => {
+  it("shows not found with a way back and no header actions", async () => {
     api.getPopulationRanking.mockRejectedValue(httpError(404));
     renderPage();
     expect(await screen.findByText("This population was not found in this project.")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Edit targets" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Suggest best plants" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Back to Lines" })).toHaveAttribute("href", "/app/projects/p1/lines");
   });
 
@@ -311,6 +382,13 @@ describe("Select page empty states", () => {
     expect(screen.queryByLabelText("Sort")).not.toBeInTheDocument();
     await press(card, "P-001", "Keep");
     await waitFor(() => expect(api.putDecision).toHaveBeenCalled());
+  });
+
+  it("hides the missing chip in manual mode, where nothing is ranked", async () => {
+    load([rankedItem(1, { incomplete: true, missing: [{ traitId: 2, name: "Blight" }] })], { scoredTraitCount: 0, traits: [rankedTrait({ state: "no_values" })] });
+    renderPage();
+    const card = await cardOf("P-001");
+    expect(within(card).queryByText(/missing:/)).not.toBeInTheDocument();
   });
 
   it("says there are no measurements yet", async () => {
@@ -397,6 +475,37 @@ describe("Select page on a desktop", () => {
     expect(within(row).getByRole("img", { name: "Fruit weight: 90 out of 100" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Fruit weight" })).toBeInTheDocument();
     expect(screen.getByRole("navigation", { name: "Breadcrumb" })).toHaveTextContent("Heirloom");
+  });
+
+  it("shows only as many trait columns as fit and the rest in the details", async () => {
+    const six = Array.from({ length: 5 }, (_, i) => rankedTrait({ traitId: i + 1, name: `Trait ${i + 1}`, weight: 5 - i }));
+    const spy = jest.spyOn(Element.prototype, "clientWidth", "get").mockImplementation(function width() { return this.classList.contains("MuiTableContainer-root") ? 1000 : 0; });
+    load([rankedItem(1, { contributions: six.map((t) => ({ traitId: t.traitId, weight: t.weight, score: 50, value: 1, optionLabel: null })) })], { scoredTraitCount: 5, traits: six });
+    renderPage();
+    await rowOf("P-001");
+    await waitFor(() => expect(screen.getAllByRole("columnheader", { name: /^Trait \d$/ })).toHaveLength(3));
+    await click(screen.getByRole("button", { name: "Why this score for P-001" }));
+    expect(screen.getAllByText(/counts \d of 5/)).toHaveLength(5);
+    spy.mockRestore();
+  });
+
+  it("moves focus to the first row checkbox after a bulk apply", async () => {
+    load();
+    renderPage();
+    await tick("P-002");
+    await click(within(screen.getByRole("region", { name: "Bulk actions" })).getByRole("button", { name: "Keep" }));
+    await screen.findByText("1 plant marked Keep.");
+    await waitFor(() => expect(within(screen.getByRole("table")).getAllByRole("checkbox")[1]).toHaveFocus());
+  });
+
+  it("returns focus to the first decision button after Clear in a row", async () => {
+    load([rankedItem(1, { decision: decisionOf("maybe") })]);
+    renderPage();
+    const row = await rowOf("P-001");
+    await act(async () => { within(row).getByRole("button", { name: "Maybe" }).focus(); });
+    await act(async () => { userEvent.keyboard("c"); });
+    await waitFor(() => expect(api.deleteDecision).toHaveBeenCalled());
+    await waitFor(() => expect(within(row).getByRole("button", { name: "Keep" })).toHaveFocus());
   });
 
   it("saves from a row and from the keyboard", async () => {

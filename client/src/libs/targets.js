@@ -49,6 +49,9 @@ export function targetStatus(trait) {
   return { id: "unused", label: "Not used", needsInput: false };
 }
 
+// How many traits have a limit that applies (the number in "cuts on N").
+export const cuttingCount = (traits) => traits.filter(isCutting).length;
+
 // Counts toward the ranking.
 export const isCounting = (trait) => targetStatus(trait).id === "counts";
 // A limit that actually applies (a scale limit needs a direction).

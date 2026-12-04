@@ -62,9 +62,9 @@ export default function PlantCard({ item, ranking, units, manual, cutTab, state,
           )}
         </Box>
 
-        {(item.incomplete || decision) && (
+        {((item.incomplete && !manual) || decision) && (
           <Box sx={{ display: "flex", flexWrap: "wrap", gap: 0.75 }}>
-            {item.incomplete && <MissingChip missing={item.missing} />}
+            {item.incomplete && !manual && <MissingChip missing={item.missing} />}
             <DecisionChip decision={decision} />
             {decision?.rankingChanged && <NewDataChip />}
           </Box>
@@ -80,6 +80,8 @@ export default function PlantCard({ item, ranking, units, manual, cutTab, state,
         <Box ref={groupRef}>
           <DecisionButtons tag={item.tag} current={current} saving={busy ? state.decision : null} onPick={(d) => onDecide(item, d)} />
         </Box>
+
+        <RowStatus state={state} item={item} onRetry={onRetry} onDismiss={onDismiss} />
 
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
           {(!manual || cutTab) && (
@@ -156,7 +158,6 @@ export default function PlantCard({ item, ranking, units, manual, cutTab, state,
         )}
 
         <ReviewBlock item={item} busy={busy} onReview={onReview} />
-        <RowStatus state={state} item={item} onRetry={onRetry} onDismiss={onDismiss} />
       </Box>
     </Paper>
   );

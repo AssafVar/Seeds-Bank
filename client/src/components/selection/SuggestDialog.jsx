@@ -132,7 +132,7 @@ export default function SuggestDialog({ open, userId, projectId, populationId, o
           <CloseIcon />
         </IconButton>
       </DialogTitle>
-      <DialogContent dividers sx={{ display: "grid", gap: 2, alignContent: "start" }}>
+      <DialogContent dividers sx={{ display: "grid", gap: 1, alignContent: "start" }}>
         {load.status === "loading" && (
           <Box role="status" aria-label="Loading" sx={{ display: "grid", gap: 1 }}>
             <Skeleton variant="rounded" height={48} />
@@ -148,33 +148,36 @@ export default function SuggestDialog({ open, userId, projectId, populationId, o
         {load.status === "ready" && rankedCount === 0 && <Typography>There are no ranked plants to suggest from.</Typography>}
         {load.status === "ready" && rankedCount > 0 && (
           <>
+            <Typography variant="body2" color="text.secondary">These plants will be marked Keep. Cut plants are never included.</Typography>
             <FormControl disabled={busy}>
-              <FormLabel id="suggest-pick">Pick the best</FormLabel>
-              <RadioGroup aria-labelledby="suggest-pick" value={mode} onChange={changeMode}>
-                <FormControlLabel value="count" control={<Radio />} label="Top number of plants" sx={{ minHeight: 44 }} />
-                <FormControlLabel value="percent" control={<Radio />} label="Top share of plants" sx={{ minHeight: 44 }} />
+              <FormLabel id="suggest-pick" sx={{ fontSize: 13 }}>Pick the best</FormLabel>
+              <RadioGroup row aria-labelledby="suggest-pick" value={mode} onChange={changeMode}>
+                <FormControlLabel value="count" control={<Radio size="small" />} label="Top number of plants" sx={{ minHeight: 44, mr: 2 }} />
+                <FormControlLabel value="percent" control={<Radio size="small" />} label="Top share of plants" sx={{ minHeight: 44 }} />
               </RadioGroup>
             </FormControl>
-            <TextField
-              label={FIELD_LABEL[mode]}
-              value={text}
-              disabled={busy}
-              onChange={(e) => {
-                setText(e.target.value);
-                setUnticked(new Set());
-              }}
-              error={Boolean(parsed.error)}
-              helperText={parsed.error || " "}
-              inputProps={{ inputMode: "numeric" }}
-              sx={{ maxWidth: 260, "& .MuiInputBase-root": { minHeight: 44 } }}
-            />
-            <FormControlLabel
-              disabled={busy}
-              control={<Checkbox checked={includeDecided} onChange={(e) => { setIncludeDecided(e.target.checked); setUnticked(new Set()); }} sx={{ width: 44, height: 44 }} />}
-              label="Also change plants I already decided"
-              sx={{ minHeight: 44 }}
-            />
-            <Typography variant="body2" color="text.secondary">These plants will be marked Keep. Cut plants are never included.</Typography>
+            <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "flex-start", columnGap: 2 }}>
+              <TextField
+                label={FIELD_LABEL[mode]}
+                value={text}
+                disabled={busy}
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setUnticked(new Set());
+                }}
+                error={Boolean(parsed.error)}
+                helperText={parsed.error || undefined}
+                inputProps={{ inputMode: "numeric" }}
+                size="small"
+                sx={{ width: 220, "& .MuiInputBase-root": { minHeight: 44 } }}
+              />
+              <FormControlLabel
+                disabled={busy}
+                control={<Checkbox checked={includeDecided} onChange={(e) => { setIncludeDecided(e.target.checked); setUnticked(new Set()); }} sx={{ width: 44, height: 44 }} />}
+                label="Also change plants I already decided"
+                sx={{ minHeight: 44 }}
+              />
+            </Box>
 
             {selection && (
               <>

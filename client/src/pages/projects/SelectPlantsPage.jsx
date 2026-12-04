@@ -34,6 +34,7 @@ import useDocumentTitle from "../../hooks/useDocumentTitle";
 import useProjectOverview from "../../hooks/useProjectOverview";
 import useProjectTraits from "../../hooks/useProjectTraits";
 import useRanking from "../../hooks/useRanking";
+import { cuttingCount } from "../../libs/targets";
 import { bulkDecisions, deleteDecision, getPopulationRanking, putDecision } from "../../services/serverCalls";
 import {
   DEFAULT_ROWS, PHONE_PAGE_SIZE, applyDecisionLocally, bulkUndoItems, decisionLabel, describeBulkError, describeSaveError,
@@ -41,6 +42,7 @@ import {
 } from "../../libs/selection";
 import { srOnlySx } from "../../styles/selectionStyle";
 
+const UNDO_MS = 10000;
 const plantsWord = (n) => `${n} ${n === 1 ? "plant" : "plants"}`;
 const FILTER_WORDS = { any: "all plants", keep: "Keep", maybe: "Maybe", discard: "Discard", undecided: "Undecided", review: "To review" };
 
@@ -84,6 +86,7 @@ function SelectPlants({ populationId }) {
   const headingRef = useRef(null);
   const summaryRef = useRef(null);
   const suggestRef = useRef(null);
+  const listRef = useRef(null);
   const viewChanged = useRef(false);
   const sawRefresh = useRef(false);
   const lengthBefore = useRef(null);
@@ -97,6 +100,10 @@ function SelectPlants({ populationId }) {
   const linkState = { from: here };
   const targetsTo = `/app/projects/${encodeURIComponent(projectId)}/traits?view=targets`;
   const scoreTo = `/app/projects/${encodeURIComponent(projectId)}/score`;
+
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, []);
 
   useEffect(() => {
     const map = timers.current;
@@ -132,7 +139,7 @@ function SelectPlants({ populationId }) {
     if (!data.loadingMore && lengthBefore.current !== null && items.length > lengthBefore.current) {
       const first = items[lengthBefore.current];
       document.getElementById(`plant-${first.plantId}`)?.focus();
-      setPolite(`${items.length - lengthBefore.current} more plants loaded.`);
+      setPolite(`${plantsWord(items.length - lengthBefore.current)} loaded.`);
       lengthBefore.current = null;
     }
   }, [data.loadingMore, items]);
@@ -238,11 +245,12 @@ function SelectPlants({ populationId }) {
       patchMany(changes);
       setSelected(new Set());
       setBulk({ busy: false, error: "", retry: null });
+      setTimeout(() => listRef.current?.querySelector('tbody input[type="checkbox"]')?.focus(), 0);
       if (kind === "review") {
         showToast(`${plantsWord(targets.length)} marked as reviewed.`);
       } else {
         setPolite(`${plantsWord(targets.length)} marked ${decisionLabel(decision)}. Undo is available.`);
-        showToast(`${plantsWord(targets.length)} marked ${decisionLabel(decision)}.`, "success", { label: "Undo", onClick: () => undoBulk(changes) });
+        showToast(`${plantsWord(targets.length)} marked ${decisionLabel(decision)}.`, "success", { label: "Undo", onClick: () => undoBulk(changes) }, UNDO_MS);
       }
     } catch (err) {
       setBulk({ busy: false, error: describeBulkError(err), retry: () => runBulk(kind, decision) });
@@ -275,7 +283,7 @@ function SelectPlants({ populationId }) {
           showToast("Could not undo. Nothing was changed. Try again from the list.", "error");
         }
       },
-    });
+    }, UNDO_MS);
   };
 
   // ---- mark every flagged plant as reviewed ----
@@ -383,7 +391,7 @@ function SelectPlants({ populationId }) {
           ))}
         </Box>
       ) : (
-        <>
+        <Box ref={listRef}>
           <PlantsTable
             items={items}
             ranking={ranking}
@@ -414,7 +422,7 @@ function SelectPlants({ populationId }) {
               onRetry={() => bulk.retry?.()}
             />
           )}
-        </>
+        </Box>
       )
     );
 
@@ -435,7 +443,7 @@ function SelectPlants({ populationId }) {
 
     body = (
       <Box sx={{ display: "grid", gap: 2 }}>
-        <RankingNotice ranking={ranking} targetsTo={targetsTo} targetsState={linkState} scoreTo={scoreTo} hide={Boolean(reason)} />
+        <RankingNotice ranking={ranking} cuts={projectTraits.status === "ready" ? cuttingCount(projectTraits.traits) : undefined} targetsTo={targetsTo} targetsState={linkState} scoreTo={scoreTo} hide={Boolean(reason)} />
         {reason !== "no-plants" && <DecisionTiles ranking={ranking} show={view.show} onShow={(show) => setView({ show })} isMobile={isMobile} />}
         {data.refreshing && <LinearProgress aria-label="Loading" />}
         {manualPanel}
@@ -508,6 +516,7 @@ function SelectPlants({ populationId }) {
         suggestDisabled={suggestDisabled}
         suggestHint="No ranked plants to suggest from."
         suggestRef={suggestRef}
+        hideActions={data.status === "error"}
       />
       {body}
 

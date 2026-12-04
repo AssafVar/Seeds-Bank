@@ -27,7 +27,7 @@ export default function DecisionButtons({ tag, current, saving = null, disabled 
     <Box
       role="group"
       aria-label={`Decision for ${tag}`}
-      sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 1, ...(compact ? { width: 276 } : {}) }}
+      sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 1, ...(compact ? { width: 240, "& .MuiSvgIcon-root": { display: { xs: "none", xl: "block" } } } : {}) }}
     >
       {DECISIONS.map((d, i) => {
         const pressed = current === d;
@@ -39,16 +39,16 @@ export default function DecisionButtons({ tag, current, saving = null, disabled 
             }}
             aria-pressed={pressed}
             tabIndex={roving ? (active === i ? 0 : -1) : undefined}
-            disabled={disabled || (busy && saving !== d)}
+            aria-disabled={disabled || (busy && saving !== d) ? "true" : undefined}
             onFocus={() => roving && setActive(i)}
             onKeyDown={(e) => move(e, i)}
-            onClick={() => !pressed && !busy && onPick(d)}
+            onClick={() => !pressed && !busy && !disabled && onPick(d)}
             sx={(theme) => {
               const tone = decisionTone(theme, d);
               return {
                 minHeight: compact ? 44 : 48,
                 minWidth: 0,
-                px: 1,
+                px: compact ? 0.5 : 1,
                 gap: 0.5,
                 borderRadius: 2,
                 border: 1,
@@ -58,7 +58,7 @@ export default function DecisionButtons({ tag, current, saving = null, disabled 
                 fontWeight: pressed ? 700 : 500,
                 fontSize: "0.875rem",
                 flexDirection: compact ? "row" : { xs: "column", sm: "row" },
-                "&.Mui-disabled": { opacity: 0.55, color: pressed ? tone.fg : "text.primary" },
+                "&[aria-disabled=\"true\"]": { opacity: 0.55, cursor: "default" },
               };
             }}
           >
