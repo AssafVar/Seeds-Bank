@@ -6,7 +6,7 @@ import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import { rankingUses, traitNotice } from "../../libs/selection";
 
-// Traits that do not take part in the ranking, or the plain "Ranking uses" line when all is well.
+// The "Ranking uses" line, plus the traits that do not take part in the ranking when there are any.
 export default function RankingNotice({ ranking, cuts, targetsTo, targetsState, scoreTo, hide }) {
   const [open, setOpen] = useState(false);
   const notice = traitNotice(ranking.traits);
@@ -31,7 +31,8 @@ export default function RankingNotice({ ranking, cuts, targetsTo, targetsState, 
         </Button>
       }
     >
-      {`${notice.count} ${notice.count === 1 ? "trait" : "traits"} not part of this ranking.`}
+      {uses && <Typography variant="body2">{uses}</Typography>}
+      <Typography variant="body2">{`${notice.count} ${notice.count === 1 ? "trait" : "traits"} not part of this ranking.`}</Typography>
       {open && (
         <Box id="ranking-notice-lines" component="ul" sx={{ m: 0, mt: 0.5, pl: 2.5 }}>
           {notice.lines.map((l) => (

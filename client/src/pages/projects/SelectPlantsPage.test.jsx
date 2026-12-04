@@ -446,6 +446,7 @@ describe("Select page empty states", () => {
     load(items3(), { traits: [rankedTrait(), rankedTrait({ traitId: 2, name: "Blight", state: "no_values" }), rankedTrait({ traitId: 3, name: "Shape", state: "no_desired_value" })] });
     renderPage();
     expect(await screen.findByText("2 traits not part of this ranking.")).toBeInTheDocument();
+    expect(screen.getByText("Ranking uses 1 trait.")).toBeInTheDocument();
     await click(screen.getByRole("button", { name: "Details" }));
     expect(screen.getByText("Blight: no plant has a value yet. Score plants to add some.")).toBeInTheDocument();
     expect(screen.getByText("Shape: no wanted value set. Pick one in Targets.")).toBeInTheDocument();

@@ -3,7 +3,6 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
-import IconButton from "@mui/material/IconButton";
 import Typography from "@mui/material/Typography";
 import CheckIcon from "@mui/icons-material/Check";
 import CloseIcon from "@mui/icons-material/Close";
@@ -43,7 +42,17 @@ export function DecisionChip({ decision }) {
 }
 
 export function NewDataChip() {
-  return <Chip size="small" variant="outlined" color="secondary" icon={<UpdateIcon />} label="New data since you decided" sx={{ color: "text.primary", maxWidth: "100%" }} />;
+  // The label wraps rather than being cut off in a narrow table column.
+  return (
+    <Chip
+      size="small"
+      variant="outlined"
+      color="secondary"
+      icon={<UpdateIcon />}
+      label="New data since you decided"
+      sx={{ color: "text.primary", maxWidth: "100%", height: "auto", minHeight: 24, "& .MuiChip-label": { whiteSpace: "normal", py: 0.25 } }}
+    />
+  );
 }
 
 export function RankBadge({ rank, cut }) {
@@ -92,21 +101,15 @@ export function RowStatus({ state, onRetry, onDismiss, item }) {
   if (!state) return <Box aria-live="polite" />;
   if (state.status === "error" && state.kind === "note") return null; // shown in the note editor
   if (state.status === "error") {
+    // Retry and Dismiss sit on their own row under the message, so it keeps the
+    // full width of a phone card instead of wrapping beside the buttons.
     return (
-      <Alert
-        severity="error"
-        role="alert"
-        action={
-          <Box sx={{ display: "flex", alignItems: "center" }}>
-            <Button color="inherit" size="small" onClick={() => onRetry(item)} sx={{ minHeight: 44 }}>Retry</Button>
-            <IconButton color="inherit" size="small" aria-label="Dismiss" onClick={() => onDismiss(item)} sx={{ width: 44, height: 44 }}>
-              <CloseIcon fontSize="small" />
-            </IconButton>
-          </Box>
-        }
-        sx={{ alignItems: "center" }}
-      >
+      <Alert severity="error" role="alert" sx={{ "& .MuiAlert-message": { flex: 1, minWidth: 0 } }}>
         {state.message}
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 0.5, ml: -1 }}>
+          <Button color="inherit" size="small" onClick={() => onRetry(item)} sx={{ minHeight: 44 }}>Retry</Button>
+          <Button color="inherit" size="small" startIcon={<CloseIcon fontSize="small" />} onClick={() => onDismiss(item)} sx={{ minHeight: 44 }}>Dismiss</Button>
+        </Box>
       </Alert>
     );
   }
