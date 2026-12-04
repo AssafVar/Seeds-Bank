@@ -49,6 +49,19 @@ public static class PedigreeCodes
 
     // Selection decisions (step 4).
     public const string PlantNotInPopulation = "plant_not_in_population";
+
+    // Pollinations, seed lots and sowing (step 5).
+    public const string AlreadySelfed = "already_selfed";
+    public const string NotKept = "not_kept";
+    public const string HasLots = "has_lots";
+    public const string HasSowings = "has_sowings";
+    public const string BelowSown = "below_sown";
+    public const string LotNotCounted = "lot_not_counted";
+    public const string OverSown = "over_sown";
+    public const string UndoBlocked = "undo_blocked";
+    public const string ParentRemoved = "parent_removed";
+    public const string LotNotFound = "lot_not_found";
+    public const string BatchMismatch = "batch_mismatch";
 }
 
 // Which request field an error belongs to (the client puts the message under
@@ -62,6 +75,7 @@ public static class PedigreeFields
     public const string Line = "line";
     public const string FieldId = "fieldId";
     public const string PopulationId = "populationId";
+    public const string PlantIds = "plantIds";
 }
 
 // A rule violation with the response shape { message, field, code }. The
@@ -81,6 +95,10 @@ public sealed class PedigreeException : Exception
     public string Code { get; }
     public int StatusCode { get; }
 
+    // Plant ids the error is about (already_selfed, not_kept). Only ids the
+    // caller sent that resolved inside the caller's project; emitted as plantIds.
+    public IReadOnlyList<string>? PlantIds { get; init; }
+
     public static PedigreeException Conflict(string? field, string code, string message) =>
         new(field, code, message, 409);
 
@@ -88,6 +106,9 @@ public sealed class PedigreeException : Exception
     // fixed text and echo only what the caller sent.
     public static PedigreeException ParentNotFound(string field, string? sentId) =>
         new(field, PedigreeCodes.ParentNotFound, $"There is no plant {Echo(sentId)} in this project.");
+
+    public static PedigreeException LotNotFound(string field) =>
+        new(field, PedigreeCodes.LotNotFound, "There is no such seed lot in this project.");
 
     public static PedigreeException LineNotFound() =>
         new(PedigreeFields.Line, PedigreeCodes.LineNotFound, "There is no such line in this project.");

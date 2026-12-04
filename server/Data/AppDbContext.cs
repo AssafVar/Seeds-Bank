@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
+using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 using SeedsBank.Server.Models;
 
 namespace SeedsBank.Server.Data;
@@ -27,6 +28,8 @@ public class AppDbContext : DbContext
     public DbSet<TraitOption> TraitOptions => Set<TraitOption>();
     public DbSet<PlantObservation> PlantObservations => Set<PlantObservation>();
     public DbSet<SelectionDecision> SelectionDecisions => Set<SelectionDecision>();
+    public DbSet<Pollination> Pollinations => Set<Pollination>();
+    public DbSet<SeedLot> SeedLots => Set<SeedLot>();
 
     // Every DateTime is a UTC wall-clock value or a calendar date, stored
     // without a zone (the server never converts between zones). Reads come
@@ -100,6 +103,7 @@ public class AppDbContext : DbContext
         ConfigureBreeding(modelBuilder);
         ConfigureTraits(modelBuilder);
         ConfigureSelection(modelBuilder);
+        ConfigureSeeds(modelBuilder);
     }
 
     // Lines, populations, plants. Everything inside a project's tree cascades
@@ -296,6 +300,71 @@ public class AppDbContext : DbContext
             {
                 t.HasCheckConstraint("CK_selection_decisions_decision", $"decision IN ({SqlList(Models.SelectionDecisions.All)})");
                 t.HasCheckConstraint("CK_selection_decisions_note_length", "note IS NULL OR char_length(note) <= 500");
+            });
+        });
+    }
+
+    // Pollinations and seed lots. Everything cascades from the project, but a
+    // lot never cascades from its pollination (NO ACTION): the services delete
+    // lots explicitly, under a lock, so a lot can never vanish silently. A
+    // pollination's parents are tied to its own project by composite foreign
+    // keys to project_items (NO ACTION, MATCH SIMPLE: a removed parent has a
+    // null id and is not checked). A plant delete must therefore null the id
+    // first; PlantService.DeleteAsync does it in the same save.
+    private static void ConfigureSeeds(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Pollination>(e =>
+        {
+            e.HasOne<Project>().WithMany().HasForeignKey(p => p.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ProjectItem>().WithMany()
+                .HasForeignKey(p => new { p.ProjectId, p.MotherPlantId })
+                .HasPrincipalKey(i => new { i.ProjectId, i.PlantId })
+                .OnDelete(DeleteBehavior.NoAction);
+            e.HasOne<ProjectItem>().WithMany()
+                .HasForeignKey(p => new { p.ProjectId, p.FatherPlantId })
+                .HasPrincipalKey(i => new { i.ProjectId, i.PlantId })
+                .OnDelete(DeleteBehavior.NoAction);
+            e.HasAlternateKey(p => new { p.ProjectId, p.Id });
+            e.HasIndex(p => new { p.ProjectId, p.MotherPlantId });
+            e.HasIndex(p => new { p.ProjectId, p.FatherPlantId });
+            e.HasIndex(p => new { p.ProjectId, p.PollinatedOn, p.Id }).IsDescending(false, true, true);
+            e.HasIndex(p => new { p.ProjectId, p.BatchId });
+            e.Property(p => p.RowVersion).HasDefaultValue(1).IsConcurrencyToken();
+            e.Property(p => p.CreatedAt).HasDefaultValueSql("now() at time zone 'utc'");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_pollinations_self_same_parent", "NOT is_self OR mother_plant_id IS NOT DISTINCT FROM father_plant_id");
+                t.HasCheckConstraint("CK_pollinations_mother", "(mother_plant_id IS NOT NULL) <> (mother_removed_tag IS NOT NULL)");
+                t.HasCheckConstraint("CK_pollinations_father", "(father_plant_id IS NOT NULL) <> (father_removed_tag IS NOT NULL)");
+                t.HasCheckConstraint("CK_pollinations_note_length", "note IS NULL OR char_length(note) <= 500");
+            });
+        });
+
+        modelBuilder.Entity<SeedLot>(e =>
+        {
+            e.HasOne<Project>().WithMany().HasForeignKey(l => l.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(l => l.Pollination).WithMany(p => p.Lots)
+                .HasForeignKey(l => new { l.ProjectId, l.PollinationId })
+                .HasPrincipalKey(p => new { p.ProjectId, p.Id })
+                .OnDelete(DeleteBehavior.NoAction);
+            e.HasAlternateKey(l => new { l.ProjectId, l.Id });
+            e.HasIndex(l => new { l.ProjectId, l.PollinationId });
+            e.HasIndex(l => new { l.ProjectId, l.HarvestedOn, l.Id })
+                .IsDescending(false, true, true)
+                .HasNullSortOrder(NullSortOrder.NullsLast, NullSortOrder.NullsLast, NullSortOrder.NullsLast);
+            e.HasIndex(l => new { l.ProjectId, l.CreatedAt, l.Id });
+            e.Property(l => l.RowVersion).HasDefaultValue(1).IsConcurrencyToken();
+            e.Property(l => l.SownCount).HasDefaultValue(0);
+            e.Property(l => l.CreatedAt).HasDefaultValueSql("now() at time zone 'utc'");
+            e.Property(l => l.StorageLocation).HasColumnType("citext");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_seed_lots_seed_count", "seed_count IS NULL OR seed_count BETWEEN 0 AND 100000");
+                t.HasCheckConstraint("CK_seed_lots_sown_count", "sown_count >= 0");
+                t.HasCheckConstraint("CK_seed_lots_sown_within_count",
+                    "(seed_count IS NULL AND sown_count = 0) OR (seed_count IS NOT NULL AND sown_count <= seed_count)");
+                t.HasCheckConstraint("CK_seed_lots_storage_length", "storage_location IS NULL OR char_length(storage_location) <= 100");
+                t.HasCheckConstraint("CK_seed_lots_note_length", "note IS NULL OR char_length(note) <= 500");
             });
         });
     }
