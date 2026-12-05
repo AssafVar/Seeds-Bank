@@ -428,7 +428,9 @@ public class SeedsPostgresTests
             Assert.Equal(501, page!.TotalCount);
             return counter.Count;
         }
+        var t0 = System.Diagnostics.Stopwatch.StartNew();
         var keptBefore = await KeptCommandsAsync();
+        Console.WriteLine($"TIMING kept1 {t0.ElapsedMilliseconds}");
 
         // 20,000 pollinations over the 500 plants, half of them with one lot.
         await setup.Database.ExecuteSqlAsync($@"INSERT INTO pollinations (project_id, mother_plant_id, father_plant_id, is_self, pollinated_on)
@@ -438,7 +440,9 @@ public class SeedsPostgresTests
         Assert.Equal(10000L, await Count(setup, "seed_lots"));
 
         // The seed totals are one grouped query whatever the number of pollinations.
+        t0.Restart();
         Assert.Equal(keptBefore, await KeptCommandsAsync());
+        Console.WriteLine($"TIMING kept2 {t0.ElapsedMilliseconds}");
 
         foreach (var query in new[]
         {
@@ -449,7 +453,9 @@ public class SeedsPostgresTests
         {
             var counter = new CommandCounter();
             await using var db = Counted(pg, counter);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
             var page = await new SeedLotService(db).GetInventoryAsync("p1", query);
+            Console.WriteLine($"TIMING {query.Sort}/{query.Status}/{query.Q}/{query.PlantId}: {sw.ElapsedMilliseconds} ms, {counter.Count} cmds");
             Assert.InRange(page.Items.Count, 1, 100);
             Assert.True(counter.Count <= 4, $"{counter.Count} commands for {query.Sort}/{query.Status}/{query.Q}");
         }
