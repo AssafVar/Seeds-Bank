@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SeedsBank.Server.Data;
 using SeedsBank.Server.Models;
+using SeedsBank.Server.Services.Seeds;
 
 namespace SeedsBank.Server.Services.Pedigree;
 
@@ -45,6 +46,9 @@ internal sealed class PlantCreator
         // fallback below.)
         var atomic = _db.Database.IsRelational() && plan.Line is not null && customTag is null;
         await using var transaction = atomic && !callerOwnsTransaction ? await _db.Database.BeginTransactionAsync() : null;
+        // The global lock order starts at the project row (this save touches it anyway):
+        // taking it before the counter keeps a create and a sowing from waiting on each other.
+        if (transaction is not null) await SeedQueries.LockProjectAsync(_db, projectId, DateTime.UtcNow);
         int seq;
         if (atomic)
         {

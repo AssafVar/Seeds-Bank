@@ -19,7 +19,7 @@ internal static class ServiceWrites
             {
                 return await body();
             }
-            catch (Exception ex) when (ex is DbUpdateException or System.Data.Common.DbException) // includes concurrency, lock wait timeout, deadlock
+            catch (Exception ex) when (IsDatabaseFailure(ex)) // includes concurrency, lock wait timeout, deadlock
             {
                 db.ChangeTracker.Clear();
                 if (attempt >= attempts) throw onExhausted();
@@ -35,6 +35,12 @@ internal static class ServiceWrites
             }
         }
     }
+
+    // A failed command. A deadlock or serialization failure is "transient" to
+    // EF, which then wraps it (SaveChanges) in an InvalidOperationException.
+    private static bool IsDatabaseFailure(Exception ex) =>
+        ex is DbUpdateException or System.Data.Common.DbException
+        || (ex is InvalidOperationException { InnerException: DbUpdateException or System.Data.Common.DbException });
 
     // A write to a project's content moves its "last update" (the same touch
     // plant writes make). Saved by the caller's SaveChanges.
