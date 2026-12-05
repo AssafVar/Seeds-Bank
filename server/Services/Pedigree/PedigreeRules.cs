@@ -234,7 +234,13 @@ public static class PedigreeRules
             return name;
         }
 
-        var baseName = Clean(isSelf ? $"{mother.Tag} selfed" : $"{mother.Tag} x {father.Tag}");
+        return UniqueLineName(Clean(isSelf ? $"{mother.Tag} selfed" : $"{mother.Tag} x {father.Tag}"), taken);
+    }
+
+    // baseName, or baseName " 2", " 3"... (cut to the length cap) when taken
+    // holds it. taken must compare ignoring case.
+    public static string UniqueLineName(string baseName, IReadOnlySet<string> taken)
+    {
         var candidate = baseName;
         for (var n = 2; taken.Contains(candidate); n++)
         {

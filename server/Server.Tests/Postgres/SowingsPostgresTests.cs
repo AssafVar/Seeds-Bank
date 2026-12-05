@@ -355,6 +355,50 @@ public class SowingsPostgresTests
     [PostgresFact] public Task Undo_against_a_child_never_loses_the_child() => RaceUndoAgainstAsync("child");
     [PostgresFact] public Task Undo_against_a_pollination_never_loses_the_pollination() => RaceUndoAgainstAsync("pollination");
 
+    // Undo deletes the population it created once it is empty, and that delete cascades to plants.
+    // A plant added to that population by another writer whose transaction is still open when undo
+    // runs (it holds only a key-share lock on the population) must never go with it. This forces that
+    // order: the insert is open, undo starts and waits on it, then the insert commits. Undo must then
+    // see the plant and keep the population. (Undo first is the plain case: the insert then finds
+    // no population and is refused.) Without undo's row locks this test loses the plant.
+    [PostgresFact]
+    public async Task Undo_waiting_on_a_plant_being_added_to_its_new_population_keeps_the_plant_and_the_population()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        var w = await NewAsync(pg);
+        var made = await w.S.Sowings.SowAsync("p1", Req((w.Lots[0], 3)));
+        var population = Assert.Single(made.Populations);
+        Assert.True(population.Created);
+
+        await using var other = pg.NewContext();
+        await using var open = await other.Database.BeginTransactionAsync();
+        await other.Database.ExecuteSqlAsync($@"INSERT INTO project_items (plant_id, project_id, tag, population_id)
+            VALUES ('hand1', 'p1', 'HAND-1', {population.Id})");
+
+        var undo = Task.Run(async () => await Another(w).Sowings.UndoAsync("p1", made.Id));
+
+        // Wait until undo is blocked on the open insert's lock, then let the insert commit.
+        await using (var watch = pg.NewContext())
+        {
+            var waited = false;
+            for (var i = 0; i < 200 && !waited; i++)
+            {
+                waited = await Scalar(watch, "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") > 0;
+                if (!waited) await Task.Delay(50);
+            }
+            Assert.True(waited, "undo never waited on the open insert");
+        }
+        await open.CommitAsync();
+
+        Assert.True(await undo);
+        await using var db = pg.NewContext();
+        Assert.Equal(0L, await Scalar(db, "SELECT count(*) FROM project_items WHERE sowing_item_id IS NOT NULL"));
+        Assert.Equal(1L, await Scalar(db, "SELECT count(*) FROM project_items WHERE plant_id = 'hand1'"));
+        Assert.Equal(1L, await Scalar(db, $"SELECT count(*) FROM populations WHERE id = {population.Id}"));
+        Assert.Equal(0L, await Count(db, "sowings"));
+        await AssertBalancedAsync(pg);
+    }
+
     // ---- lock order ----
 
     [PostgresFact]

@@ -204,20 +204,87 @@ public class SowingServiceTests
     }
 
     [Fact]
-    public async Task Two_founder_selfs_in_one_sowing_would_start_two_lines_and_are_refused()
+    public async Task Several_founder_selfs_in_one_sowing_start_one_new_line_each_and_undo_removes_them()
+    {
+        var (s, founders, lots) = await FounderLotsAsync(3);
+        var linesBefore = await s.Db.Lines.CountAsync();
+        var request = TestServices.SowRequest((lots[0], 2), (lots[1], 3), (lots[2], 1));
+
+        var preview = await s.Sowings.PreviewAsync(P, request);
+        var result = await s.Sowings.SowAsync(P, request);
+
+        Assert.Equal(3, result.Populations.Count);
+        Assert.All(result.Populations, p => { Assert.True(p.CreatedLine); Assert.True(p.Created); Assert.Equal("S1", p.Label); });
+        Assert.Equal(3, result.Populations.Select(p => p.LineId).Distinct().Count());
+        Assert.Equal(founders.Select(f => $"{f.Tag} selfed").OrderBy(n => n), result.Populations.Select(p => p.LineName).OrderBy(n => n));
+        Assert.Equal(new[] { 2, 3, 1 }, result.Populations.Select(p => p.PlantCount));
+        Assert.Equal(linesBefore + 3, await s.Db.Lines.CountAsync());
+        var codes = await s.Db.Lines.Select(l => l.Code).ToListAsync();
+        Assert.Equal(codes.Count, codes.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+
+        // Each seedling's parents are its own founder, and the preview said what the sowing did.
+        foreach (var (founder, index) in founders.Select((f, i) => (f, i)))
+        {
+            var population = result.Populations.Single(p => p.LineName == $"{founder.Tag} selfed");
+            var seedlings = await s.Db.ProjectItems.AsNoTracking().Where(i => i.PopulationId == population.Id).ToListAsync();
+            Assert.All(seedlings, p => { Assert.Equal(founder.PlantId, p.MotherPlantId); Assert.Equal(founder.PlantId, p.FatherPlantId); });
+            var group = preview.Groups.Single(g => g.LineName == population.LineName);
+            Assert.True(group.StartsNewLine);
+            Assert.Equal(population.FirstTag, group.FirstTag);
+            Assert.Equal(population.LastTag, group.LastTag);
+            Assert.Equal(new[] { lots[index] }, group.LotIds);
+        }
+
+        Assert.True(await s.Sowings.UndoAsync(P, result.Id));
+        Assert.Equal(linesBefore, await s.Db.Lines.CountAsync());
+        Assert.Equal(0, await s.Db.ProjectItems.CountAsync(i => i.SowingItemId != null));
+    }
+
+    [Fact]
+    public async Task A_typed_line_name_fits_one_new_line_so_several_founder_selfs_with_a_name_are_refused()
+    {
+        var (s, _, lots) = await FounderLotsAsync(2);
+        var request = TestServices.SowRequest((lots[0], 1), (lots[1], 1));
+        request.NewLineName = "My line";
+
+        var ex = await Rejects(() => s.Sowings.SowAsync(P, request), PedigreeCodes.InvalidInput, 400);
+
+        Assert.Equal("newLineName", ex.Field);
+        Assert.Equal(0, await s.Db.Sowings.CountAsync());
+        Assert.Equal(0, await SownAsync(s, lots[0]));
+    }
+
+    [Fact]
+    public async Task Several_new_lines_count_against_the_line_cap_together_and_nothing_is_written()
+    {
+        var (s, _, lots) = await FounderLotsAsync(3);
+        var lines = await s.Db.Lines.CountAsync();
+        // Room for two more lines, not three.
+        var capped = new TestServices(s.Db, new PedigreeOptions { MaxLinesPerProject = lines + 2 });
+
+        await Rejects(() => capped.Sowings.SowAsync(P, TestServices.SowRequest((lots[0], 1), (lots[1], 1), (lots[2], 1))),
+            PedigreeCodes.QuotaExceeded);
+
+        Assert.Equal(lines, await s.Db.Lines.CountAsync());
+        Assert.Equal(0, await s.Db.Sowings.CountAsync());
+    }
+
+    // `count` kept founders, each selfed, each with a lot of 9 counted seeds.
+    private static async Task<(TestServices S, List<PlantDto> Founders, List<long> Lots)> FounderLotsAsync(int count)
     {
         var f = await PollinationServiceTests.NewAsync();
         var s = f.S;
-        var a = await s.FounderAsync(P);
-        var b = await s.FounderAsync(P);
-        await s.KeepAsync(P, a.PopulationId, a, b);
-        var pols = (await s.SelfAsync(P, a.PopulationId, new[] { a, b }, on: new DateOnly(2026, 5, 1))).Pollinations;
+        var founders = new List<PlantDto>();
+        for (var n = 0; n < count; n++) founders.Add(await s.FounderAsync(P));
+        await s.KeepAsync(P, founders[0].PopulationId, founders.ToArray());
+        var pols = (await s.SelfAsync(P, founders[0].PopulationId, founders, on: new DateOnly(2026, 5, 1))).Pollinations;
         var lots = new List<long>();
-        foreach (var pol in pols) lots.Add((await s.Pollinations.AddLotAsync(P, pol.Id, new SeedLotRequest { SeedCount = 9 }))!.LotId!.Value);
-
-        await Rejects(() => s.Sowings.SowAsync(P, TestServices.SowRequest((lots[0], 1), (lots[1], 1))), PedigreeCodes.InvalidInput, 400);
-        Assert.Equal(0, await s.Db.Sowings.CountAsync());
-        Assert.Equal(0, await SownAsync(s, lots[0]));
+        foreach (var founder in founders)
+        {
+            var pol = pols.Single(x => x.Mother!.PlantId == founder.PlantId);
+            lots.Add((await s.Pollinations.AddLotAsync(P, pol.Id, new SeedLotRequest { SeedCount = 9 }))!.LotId!.Value);
+        }
+        return (s, founders, lots);
     }
 
     // ---- over-sowing and state errors ----
@@ -434,7 +501,38 @@ public class SowingServiceTests
         day.ClientRequestId = request.ClientRequestId;
         day.SownOn = new DateOnly(2026, 1, 2);
         await Rejects(() => w.S.Sowings.SowAsync(P, day), PedigreeCodes.BatchMismatch, 409);
+
+        // The line options and the field count too, though the sowing does not store them.
+        foreach (var change in new Action<SowingRequest>[]
+        {
+            r => r.FieldId = 999,
+            r => r.LineId = 12345,
+            r => r.StartNewLine = true,
+            r => { r.StartNewLine = true; r.NewLineName = "Other line"; },
+        })
+        {
+            var changed = TestServices.SowRequest((w.Lots[0], 3));
+            changed.ClientRequestId = request.ClientRequestId;
+            change(changed);
+            await Rejects(() => w.S.Sowings.SowAsync(P, changed), PedigreeCodes.BatchMismatch, 409);
+        }
         Assert.Equal(3, await SownAsync(w.S, w.Lots[0]));
+        Assert.Equal(1, await w.S.Db.Sowings.CountAsync());
+    }
+
+    [Fact]
+    public async Task A_retry_of_a_sowing_that_started_a_named_line_replays()
+    {
+        var w = await NewAsync();
+        var request = TestServices.SowRequest((w.Lots[0], 2));
+        request.StartNewLine = true;
+        request.NewLineName = "Roma selfs";
+        var first = await w.S.Sowings.SowAsync(P, request);
+
+        var again = await w.S.Sowings.SowAsync(P, request);
+
+        Assert.True(again.Replayed);
+        Assert.Equal(first.Id, again.Id);
     }
 
     [Fact]

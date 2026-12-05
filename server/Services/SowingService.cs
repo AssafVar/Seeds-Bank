@@ -11,7 +11,9 @@ namespace SeedsBank.Server.Services;
 // Sowing: seed from lots becomes seedlings, through the same planner and tag
 // code as a plain create. Lock order for every write here, the same as the
 // rest of the seed code (see SeedQueries): the project row, then the lot rows
-// (id order), then the line counters (line id order), then the plants.
+// (id order), then the line counters (line id order), then the plants. Undo:
+// the project row, the sowing, the lots, the seedlings, then the lines and
+// populations it created (id order).
 public class SowingService : ISowingService
 {
     private const int WriteAttempts = 3;
@@ -72,7 +74,7 @@ public class SowingService : ISowingService
 
     private sealed class Group
     {
-        public PairPlacement First { get; init; } = null!;
+        public PairPlacement First { get; set; } = null!;
         public List<int> ItemIndexes { get; } = new();
         public Plan Plan { get; set; } = null!;
     }
@@ -109,15 +111,17 @@ public class SowingService : ISowingService
         var pairs = input.Items.Select(i => (lots[i.LotId].Po.MotherPlantId!, lots[i.LotId].Po.FatherPlantId!)).ToList();
         var batch = await _planner.PlaceManyAsync(projectId, pairs, input.LineId, input.StartNewLine, input.NewLineName);
 
-        var groups = new Dictionary<(int Line, char Kind, int Generation), Group>();
-        var newLinePairs = new HashSet<(string, string)>();
+        // A group per (line, kind, generation). Seed that starts a new line
+        // (a founder self, a first cross) gets a new line per pair of parents.
+        var groups = new Dictionary<(int Line, char Kind, int Generation, string? Mother, string? Father), Group>();
         for (var i = 0; i < input.Items.Count; i++)
         {
             if (!batch.Pairs.TryGetValue(pairs[i], out var pair)) throw ParentRemoved(i);
             var placement = pair.Placement;
-            if (placement.LineId is null) newLinePairs.Add(pairs[i]);
 
-            var key = (placement.LineId ?? int.MaxValue, placement.Kind, placement.Generation);
+            var key = placement.LineId is { } lineId
+                ? (lineId, placement.Kind, placement.Generation, (string?)null, (string?)null)
+                : (int.MaxValue, placement.Kind, placement.Generation, pairs[i].Item1, pairs[i].Item2);
             if (!groups.TryGetValue(key, out var group))
             {
                 group = new Group { First = pair };
@@ -125,13 +129,30 @@ public class SowingService : ISowingService
             }
             group.ItemIndexes.Add(i);
         }
-        if (newLinePairs.Count > 1)
-        {
-            throw Invalid("startNewLine", "These seeds would start more than one new line. Sow the seed of one pair of parents at a time.");
-        }
 
-        // Existing lines first, in line-id order (the order the counters are locked in), a new line last.
+        // Existing lines first, in line-id order (the order the counters are locked in), new lines last.
         var ordered = groups.OrderBy(g => g.Key.Line).ThenBy(g => g.Key.Kind).ThenBy(g => g.Key.Generation).Select(g => g.Value).ToList();
+
+        var newLineGroups = ordered.Where(g => g.First.Placement.LineId is null).ToList();
+        if (newLineGroups.Count > 1)
+        {
+            // A name the breeder typed fits one new line only.
+            if (!string.IsNullOrWhiteSpace(input.NewLineName))
+            {
+                throw Invalid("newLineName", "These seeds start one new line per pair of parents. Leave the name blank, or sow one pair of parents at a time.");
+            }
+            // Default names are unique against the project's lines; make them unique within this sowing too.
+            var taken = new HashSet<string>(batch.Lines.Values.Select(l => l.Name), StringComparer.OrdinalIgnoreCase);
+            foreach (var group in newLineGroups)
+            {
+                var name = PedigreeRules.UniqueLineName(group.First.Placement.NewLineName!, taken);
+                taken.Add(name);
+                if (name != group.First.Placement.NewLineName)
+                {
+                    group.First = group.First with { Placement = group.First.Placement with { NewLineName = name } };
+                }
+            }
+        }
 
         // 4. The line and population each group lands in. Every id is looked up with the project.
         var field = input.FieldId is null ? null : await scope.RequireFieldAsync(input.FieldId);
@@ -206,6 +227,7 @@ public class SowingService : ISowingService
         var state = new Dictionary<int, (int Seq, HashSet<string> Taken)>();
         var takenCodes = plan.Groups.Any(g => g.Plan.Line is null) ? await _planner.TakenCodesAsync(projectId) : new List<string>();
         var groups = new List<SowingPreviewGroupDto>();
+        var newLineKey = 0;
         foreach (var group in plan.Groups)
         {
             var placement = group.Plan.Placement;
@@ -219,7 +241,9 @@ public class SowingService : ISowingService
             }
             else
             {
-                code = LineCodes.From(placement.NewLineName, takenCodes); founders = false; key = -1;
+                // Each new line has its own code (made in this order by the sowing) and its own numbering.
+                code = LineCodes.From(placement.NewLineName, takenCodes); founders = false; key = --newLineKey;
+                takenCodes.Add(code);
             }
             if (!state.TryGetValue(key, out var lineState))
             {
@@ -411,9 +435,14 @@ public class SowingService : ISowingService
             var populations = await (from sp in _db.SowingPopulations.AsNoTracking()
                                      where sp.ProjectId == projectId && sp.SowingId == sowingId
                                      join p in _db.Populations.AsNoTracking().Where(x => x.ProjectId == projectId) on sp.PopulationId equals p.Id
-                                     select new { p.Season, p.Year, p.FieldId }).ToListAsync();
-            same = populations.All(p => p.Season == input.Season && p.Year == input.Year
-                && (p.FieldId is null || p.FieldId == input.FieldId));
+                                     join l in _db.Lines.AsNoTracking().Where(x => x.ProjectId == projectId) on p.LineId equals l.Id
+                                     select new { p.Season, p.Year, p.FieldId, p.LineId, LineName = l.Name, sp.CreatedLine }).ToListAsync();
+            // The line options are not stored, so they are checked against what the sowing made.
+            same = populations.All(p => p.Season == input.Season && p.Year == input.Year && p.FieldId == input.FieldId)
+                && (input.LineId is null || populations.Any(p => p.LineId == input.LineId))
+                && (!input.StartNewLine || populations.Any(p => p.CreatedLine))
+                && (string.IsNullOrWhiteSpace(input.NewLineName)
+                    || populations.Any(p => p.CreatedLine && string.Equals(p.LineName, input.NewLineName.Trim(), StringComparison.OrdinalIgnoreCase)));
         }
         if (!same)
         {
@@ -665,6 +694,21 @@ public class SowingService : ISowingService
 
         if (_db.Database.IsRelational())
         {
+            // Lock the rows first, in their own statements (lines, then populations, id order).
+            // A plant or population added at the same moment holds a key-share lock
+            // on its population or line until it commits, so this waits for it, and the
+            // DELETEs below (each with a fresh snapshot) then see it and keep the row.
+            // Without this, a DELETE's "nothing left in it" check could miss that new
+            // row, and the ON DELETE CASCADE would remove it.
+            var lineArray = lineIds.OrderBy(i => i).ToArray();
+            var populationArray = createdPopulations.OrderBy(i => i).ToArray();
+            await _db.Database
+                .SqlQuery<int>($"SELECT id AS \"Value\" FROM lines WHERE project_id = {projectId} AND id = ANY({lineArray}) ORDER BY id FOR UPDATE")
+                .ToListAsync();
+            await _db.Database
+                .SqlQuery<int>($"SELECT id AS \"Value\" FROM populations WHERE project_id = {projectId} AND id = ANY({populationArray}) ORDER BY id FOR UPDATE")
+                .ToListAsync();
+
             await _db.Populations.Where(p => p.ProjectId == projectId && createdPopulations.Contains(p.Id)
                     && !_db.ProjectItems.Any(i => i.PopulationId == p.Id)
                     && !_db.SowingPopulations.Any(s => s.PopulationId == p.Id))
