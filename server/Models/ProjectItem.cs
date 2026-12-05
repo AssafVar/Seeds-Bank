@@ -47,6 +47,11 @@ public class ProjectItem
     [MaxLength(40)]
     public string? FatherRemovedTag { get; set; }
 
+    // The sowing item this seedling was made by (null for every other plant).
+    // Set when the plant is created and never changed.
+    [Column("sowing_item_id")]
+    public long? SowingItemId { get; set; }
+
     // Optimistic concurrency: +1 on every update, including parent edits.
     [Column("row_version")]
     public int RowVersion { get; set; } = 1;

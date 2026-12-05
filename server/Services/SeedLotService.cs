@@ -87,6 +87,45 @@ public class SeedLotService : ISeedLotService
     public Task<SeedLotDto?> GetAsync(string projectId, long lotId) =>
         SeedAssembler.OneLotAsync(_db, projectId, lotId);
 
+    // ---- the lot's sowings ----
+
+    public async Task<PagedResultDto<LotSowingDto>?> GetSowingsAsync(string projectId, long lotId, SowingHistoryQuery query)
+    {
+        var (page, pageSize, skip) = InputRules.ClampPaging(query.Page, query.PageSize);
+        if (!await _db.SeedLots.AnyAsync(l => l.ProjectId == projectId && l.Id == lotId)) return null;
+
+        var rows = from i in _db.SowingItems.AsNoTracking()
+                   where i.ProjectId == projectId && i.LotId == lotId
+                   join s in _db.Sowings.AsNoTracking().Where(x => x.ProjectId == projectId) on i.SowingId equals s.Id
+                   select new { s.Id, s.SownOn, s.Total, i.Quantity, s.CreatedAt };
+        var total = await rows.CountAsync();
+        var pageRows = await rows.OrderByDescending(r => r.CreatedAt).ThenByDescending(r => r.Id)
+            .Skip((int)skip).Take(pageSize).ToListAsync();
+
+        var ids = pageRows.Select(r => r.Id).ToList();
+        var populations = ids.Count == 0
+            ? new Dictionary<long, List<string>>()
+            : (await (from sp in _db.SowingPopulations.AsNoTracking()
+                      where sp.ProjectId == projectId && ids.Contains(sp.SowingId)
+                      join p in _db.Populations.AsNoTracking().Where(x => x.ProjectId == projectId) on sp.PopulationId equals p.Id
+                      join f0 in _db.Fields.AsNoTracking().Where(x => x.ProjectId == projectId) on p.FieldId equals f0.Id into fg
+                      from f in fg.DefaultIfEmpty()
+                      orderby sp.Id
+                      select new { sp.SowingId, p.Season, p.Year, FieldName = f.Name }).ToListAsync())
+                .GroupBy(x => x.SowingId)
+                .ToDictionary(g => g.Key, g => g.Select(x => PopulationNames.Name(x.Season, x.Year, x.FieldName)).Distinct().ToList());
+
+        return new PagedResultDto<LotSowingDto>
+        {
+            Items = pageRows.Select(r => new LotSowingDto
+            {
+                SowingId = r.Id, SownOn = r.SownOn, Quantity = r.Quantity, Total = r.Total, CreatedAt = r.CreatedAt,
+                Populations = populations.GetValueOrDefault(r.Id) ?? new List<string>(),
+            }).ToList(),
+            TotalCount = total, Page = page, PageSize = pageSize,
+        };
+    }
+
     // ---- edit one lot ----
 
     public async Task<SeedLotDto?> UpdateAsync(string projectId, long lotId, SeedLotUpdateRequest request)

@@ -129,86 +129,44 @@ internal static class SeedQueries
 // Builds the response shapes from rows with a constant number of queries.
 internal static class SeedAssembler
 {
-    private sealed record ParentPlace(string PlantId, string Tag, int LineId, int Generation, string Label);
-
-    // Lots (and not-harvested pollinations) as Inventory rows. At most two
-    // extra queries (the parents' placement and the project's lines), none per row.
+    // Lots (and not-harvested pollinations) as Inventory rows. "Becomes" comes
+    // from the planner, batched per distinct parent pair: the number of extra
+    // queries does not depend on the number of rows.
     public static async Task<List<SeedLotDto>> LotsAsync(AppDbContext db, string projectId, IReadOnlyList<SeedRow> rows)
     {
-        var parentIds = rows
-            .SelectMany(r => new[] { r.Po.MotherPlantId, r.Po.FatherPlantId })
-            .Where(id => id is not null).Select(id => id!).Distinct().ToList();
+        var pairs = rows
+            .Where(r => r.Po.MotherPlantId is not null && r.Po.FatherPlantId is not null)
+            .Select(r => (r.Po.MotherPlantId!, r.Po.FatherPlantId!));
+        var batch = await new PlacementPlanner(db).PlaceManyAsync(projectId, pairs);
+        var placements = batch.Pairs;
 
-        var parents = new Dictionary<string, ParentPlace>(StringComparer.Ordinal);
-        Dictionary<int, LineInfo>? lines = null;
-        if (parentIds.Count > 0)
-        {
-            parents = (await db.ProjectItems.AsNoTracking()
-                    .Where(i => i.ProjectId == projectId && parentIds.Contains(i.PlantId))
-                    .Select(i => new { i.PlantId, i.Tag, i.Population.LineId, i.Population.Kind, i.Population.Generation })
-                    .ToListAsync())
-                .ToDictionary(i => i.PlantId,
-                    i => new ParentPlace(i.PlantId, i.Tag, i.LineId, i.Generation ?? 0, TagFormatter.Label(i.Kind ?? 'P', i.Generation ?? 0)),
-                    StringComparer.Ordinal);
-            lines = (await db.Lines.AsNoTracking().Where(l => l.ProjectId == projectId)
-                    .Select(l => new { l.Id, l.Name, l.IsFounders, l.SuccessorLineId }).ToListAsync())
-                .ToDictionary(l => l.Id, l => new LineInfo(l.Id, l.Name, l.IsFounders, l.SuccessorLineId, null, true, true));
-        }
-
-        var becomes = new Dictionary<(string?, string?), SeedPlacementDto?>();
         var result = new List<SeedLotDto>(rows.Count);
         foreach (var r in rows)
         {
-            var key = (r.Po.MotherPlantId, r.Po.FatherPlantId);
-            if (!becomes.TryGetValue(key, out var placement))
+            SeedPlacementDto? becomes = null;
+            if (r.Po.MotherPlantId is not null && r.Po.FatherPlantId is not null
+                && placements.TryGetValue((r.Po.MotherPlantId, r.Po.FatherPlantId), out var pair))
             {
-                placement = lines is null ? null : PlacementFor(r.Po, parents, lines);
-                becomes[key] = placement;
+                becomes = ToPlacementDto(pair.Placement, batch.Lines);
             }
-            result.Add(ToDto(r, placement));
+            result.Add(ToDto(r, becomes));
         }
         return result;
     }
+
+    public static SeedPlacementDto ToPlacementDto(PlacementResult placement, IReadOnlyDictionary<int, LineInfo> lines) => new()
+    {
+        LineName = placement.LineId is { } id && lines.TryGetValue(id, out var line) ? line.Name : placement.NewLineName ?? string.Empty,
+        StartsNewLine = placement.StartsNewLine,
+        Kind = placement.Kind.ToString(),
+        Generation = placement.Generation,
+        Label = TagFormatter.Label(placement.Kind, placement.Generation),
+    };
 
     public static async Task<SeedLotDto?> OneLotAsync(AppDbContext db, string projectId, long lotId)
     {
         var row = await SeedQueries.Rows(db, projectId).Where(r => r.Lot!.Id == lotId).FirstOrDefaultAsync();
         return row is null ? null : (await LotsAsync(db, projectId, new[] { row }))[0];
-    }
-
-    // What the seedlings would be: the planner's own answer for these parents,
-    // with no line chosen. Null when a parent was removed.
-    // PROVISIONAL until T-4 (PlacementPlanner): the line info is built from one
-    // query of the project's lines (id, name, founders, successor) so a page stays
-    // at 4 commands. ForkedFromLineId, HasPlants/HasOrigin and the sibling lines are
-    // not loaded; they only change the answer for a cross between different lines
-    // (PR 5) or an explicit line choice. SeedPlacementTests pins the parity with
-    // PlantService.PreviewAsync for a founder self, an F1 self and a successor line.
-    private static SeedPlacementDto? PlacementFor(Pollination po, Dictionary<string, ParentPlace> parents, Dictionary<int, LineInfo> lines)
-    {
-        if (po.MotherPlantId is null || po.FatherPlantId is null) return null;
-        if (!parents.TryGetValue(po.MotherPlantId, out var mother) || !parents.TryGetValue(po.FatherPlantId, out var father)) return null;
-        try
-        {
-            var placement = PedigreeRules.Place(new PlacementRequest(
-                mother.PlantId, father.PlantId,
-                new ParentInfo(mother.PlantId, mother.Tag, mother.LineId, mother.Generation, mother.Label),
-                new ParentInfo(father.PlantId, father.Tag, father.LineId, father.Generation, father.Label),
-                null, false, null), lines);
-            var name = placement.LineId is { } id && lines.TryGetValue(id, out var line) ? line.Name : placement.NewLineName ?? string.Empty;
-            return new SeedPlacementDto
-            {
-                LineName = name,
-                StartsNewLine = placement.StartsNewLine,
-                Kind = placement.Kind.ToString(),
-                Generation = placement.Generation,
-                Label = TagFormatter.Label(placement.Kind, placement.Generation),
-            };
-        }
-        catch (PedigreeException)
-        {
-            return null;
-        }
     }
 
     private static SeedLotDto ToDto(SeedRow r, SeedPlacementDto? becomes)

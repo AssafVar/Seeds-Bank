@@ -19,7 +19,7 @@ internal static class ServiceWrites
             {
                 return await body();
             }
-            catch (Exception ex) when (ex is DbUpdateException or System.Data.Common.DbException) // includes concurrency, lock wait timeout, deadlock
+            catch (Exception ex) when (IsDatabaseFailure(ex)) // includes concurrency, lock wait timeout, deadlock
             {
                 db.ChangeTracker.Clear();
                 if (attempt >= attempts) throw onExhausted();
@@ -35,6 +35,12 @@ internal static class ServiceWrites
             }
         }
     }
+
+    // A failed command. A deadlock or serialization failure is "transient" to
+    // EF, which then wraps it (SaveChanges) in an InvalidOperationException.
+    private static bool IsDatabaseFailure(Exception ex) =>
+        ex is DbUpdateException or System.Data.Common.DbException
+        || (ex is InvalidOperationException { InnerException: DbUpdateException or System.Data.Common.DbException });
 
     // A write to a project's content moves its "last update" (the same touch
     // plant writes make). Saved by the caller's SaveChanges.
@@ -70,6 +76,22 @@ public static class PopulationNames
 // Loads the project's lines in the shape the pure rules want.
 internal static class LineInfoLoader
 {
+    // One query: what placement needs when no line is chosen (a line's name,
+    // founders flag, successor and the line it was forked from). HasPlants and
+    // HasOrigin only matter for an explicit line choice and are not loaded.
+    public static async Task<Dictionary<int, LineInfo>> LoadForPlacementAsync(AppDbContext db, string projectId)
+    {
+        var rows = await (from l in db.Lines.AsNoTracking()
+                          where l.ProjectId == projectId
+                          from o in db.LineOrigins.Where(o => o.LineId == l.Id && o.Role == Models.LineOrigin.RoleForkedFrom && o.SourceLineId != null).DefaultIfEmpty()
+                          select new { l.Id, l.Name, l.IsFounders, l.SuccessorLineId, Forked = (int?)o.SourceLineId })
+            .ToListAsync();
+        return rows.GroupBy(r => r.Id).ToDictionary(
+            g => g.Key,
+            g => new LineInfo(g.Key, g.First().Name, g.First().IsFounders, g.First().SuccessorLineId,
+                g.Select(r => r.Forked).FirstOrDefault(f => f is not null), true, true));
+    }
+
     public static async Task<Dictionary<int, LineInfo>> LoadAsync(AppDbContext db, string projectId)
     {
         var lines = await db.Lines.AsNoTracking()

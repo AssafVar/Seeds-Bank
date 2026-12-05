@@ -312,6 +312,13 @@ public class LineService : ILineService
             throw PedigreeException.Conflict(PedigreeFields.Line, PedigreeCodes.LineHasSuccessor,
                 "This line was continued as another line, so it cannot be deleted.");
         }
+        // A sowing's record points at the line's populations (a raw foreign key error would be a 500).
+        if (await _db.SowingPopulations.AnyAsync(sp => sp.ProjectId == projectId
+                && _db.Populations.Any(p => p.Id == sp.PopulationId && p.LineId == lineId)))
+        {
+            throw PedigreeException.Conflict(PedigreeFields.Line, PedigreeCodes.HasSowings,
+                "A sowing put seedlings in this line, so it cannot be deleted. Undo the sowing first.");
+        }
 
         return await ServiceWrites.RunAsync(_db, 1, ServiceWrites.WriteConflict, async () =>
         {
@@ -393,6 +400,11 @@ public class LineService : ILineService
         {
             throw PedigreeException.Conflict(PedigreeFields.PopulationId, PedigreeCodes.PopulationNotEmpty,
                 "This population has plants. Remove them first.");
+        }
+        if (await _db.SowingPopulations.AnyAsync(sp => sp.ProjectId == projectId && sp.PopulationId == populationId))
+        {
+            throw PedigreeException.Conflict(PedigreeFields.PopulationId, PedigreeCodes.HasSowings,
+                "A sowing put seedlings in this population, so it cannot be deleted. Undo the sowing first.");
         }
 
         return await ServiceWrites.RunAsync(_db, 1, ServiceWrites.WriteConflict, async () =>

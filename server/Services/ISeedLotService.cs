@@ -19,6 +19,9 @@ public interface ISeedLotService
     // All or nothing; null never (an unknown lot is a 400 lot_not_found).
     Task<BulkCountsResultDto> SetCountsAsync(string projectId, BulkCountsRequest request);
 
+    // The sowings that took seed from this lot, newest first. Null when the lot does not exist.
+    Task<PagedResultDto<LotSowingDto>?> GetSowingsAsync(string projectId, long lotId, SowingHistoryQuery query);
+
     // False when not found; refused with has_sowings once any seed was sown.
     Task<bool> DeleteAsync(string projectId, long lotId);
 }
