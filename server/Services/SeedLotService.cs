@@ -16,10 +16,10 @@ public class SeedLotService : ISeedLotService
 
     private readonly PedigreeOptions _options;
 
-    public SeedLotService(AppDbContext db, IOptions<PedigreeOptions>? options = null)
+    public SeedLotService(AppDbContext db, IOptions<PedigreeOptions> options)
     {
         _db = db;
-        _options = options?.Value ?? new PedigreeOptions();
+        _options = options.Value;
     }
 
     // ---- the Inventory ----

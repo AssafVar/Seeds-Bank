@@ -476,14 +476,14 @@ public class SeedsPostgresTests
         {
             var counter = new CommandCounter();
             await using var db = Counted(pg, counter);
-            var page = await new SeedLotService(db).GetInventoryAsync("p1", query);
+            var page = await new SeedLotService(db, Microsoft.Extensions.Options.Options.Create(new SeedsBank.Server.Services.Pedigree.PedigreeOptions())).GetInventoryAsync("p1", query);
             Assert.InRange(page.Items.Count, 1, 100);
             Assert.True(counter.Count <= 4, $"{counter.Count} commands for {query.Sort}/{query.Status}/{query.Q}");
         }
 
         // Paging covers every row once, in a stable order.
         await using var db2 = pg.NewContext();
-        var service = new SeedLotService(db2);
+        var service = new SeedLotService(db2, Microsoft.Extensions.Options.Options.Create(new SeedsBank.Server.Services.Pedigree.PedigreeOptions()));
         var seen = new HashSet<(long, long?)>();
         for (var page = 1; page <= 3; page++)
         {

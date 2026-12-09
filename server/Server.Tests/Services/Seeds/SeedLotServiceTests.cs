@@ -291,6 +291,22 @@ public class SeedLotServiceTests
     }
 
     [Fact]
+    public async Task Bulk_counts_refuse_new_lots_that_would_pass_the_cap_by_one_and_write_nothing()
+    {
+        var f = await PollinationServiceTests.NewAsync(3, options: new PedigreeOptions { MaxLotsPerProject = 2 });
+        var pols = (await f.S.SelfAsync(P, f.Pop, f.Plants, on: new DateOnly(2026, 5, 1))).Pollinations;
+        await f.S.Pollinations.AddLotAsync(P, pols[0].Id, new SeedLotRequest { SeedCount = 1 });
+        var before = await LotsSnapshotAsync(f);
+
+        // 1 existing + 2 new = cap + 1.
+        await TestServices.Rejects(() => f.S.SeedLots.SetCountsAsync(P, BulkReq(NewLotItem(pols[1].Id, 1), NewLotItem(pols[2].Id, 1))), PedigreeCodes.QuotaExceeded, 400);
+        Assert.Equal(before, await LotsSnapshotAsync(f));
+
+        // 1 existing + 1 new = the cap: allowed.
+        Assert.Single((await f.S.SeedLots.SetCountsAsync(P, BulkReq(NewLotItem(pols[1].Id, 1)))).Items);
+    }
+
+    [Fact]
     public async Task The_toCount_filter_is_countLater_and_notHarvested_together()
     {
         var (f, pols) = await NewAsync(count: 4);
