@@ -18,7 +18,12 @@ import RowMenu from "./RowMenu.jsx";
 import StatusChip from "./StatusChip.jsx";
 
 const num = { textAlign: "right", fontVariantNumeric: "tabular-nums" };
+// The app's sidebar takes ~270px of the viewport, so columns hide earlier than the
+// viewport alone suggests: Becomes from lg, Storage only from xl.
 const wide = { display: { xs: "none", lg: "table-cell" } };
+const widest = { display: { xs: "none", xl: "table-cell" } };
+// Tighter cells below lg so the row actions stay on screen at ~900px.
+const tableSx = { minWidth: 0, "& .MuiTableCell-root": { px: { xs: 1, lg: 2 } } };
 const n = (v) => (v === null || v === undefined ? "" : v.toLocaleString());
 
 // Desktop list of seed lots.
@@ -26,7 +31,7 @@ export default function SeedLotsTable({ items, actions, page, rowsPerPage, total
   return (
     <Paper variant="outlined" sx={{ borderRadius: 2, overflow: "hidden", opacity: busy ? 0.6 : 1 }}>
       <TableContainer>
-        <Table stickyHeader aria-busy={busy} sx={{ minWidth: 0 }}>
+        <Table stickyHeader aria-busy={busy} sx={tableSx}>
           <caption style={srOnlySx}>Seed lots</caption>
           <TableHead>
             <TableRow>
@@ -37,7 +42,7 @@ export default function SeedLotsTable({ items, actions, page, rowsPerPage, total
               <TableCell component="th" scope="col" sx={num}>Sown</TableCell>
               <TableCell component="th" scope="col" sx={num}>Left</TableCell>
               <TableCell component="th" scope="col" sx={wide}>Becomes</TableCell>
-              <TableCell component="th" scope="col" sx={wide}>Storage</TableCell>
+              <TableCell component="th" scope="col" sx={widest}>Storage</TableCell>
               <TableCell component="th" scope="col">Status</TableCell>
               <TableCell component="th" scope="col"><Box component="span" sx={srOnlySx}>Actions</Box></TableCell>
             </TableRow>
@@ -66,7 +71,7 @@ export default function SeedLotsTable({ items, actions, page, rowsPerPage, total
                   <TableCell sx={num}>{hasLot && row.seedCount !== null ? n(row.sownCount) : ""}</TableCell>
                   <TableCell sx={{ ...num, fontWeight: 700 }}>{n(row.remaining)}</TableCell>
                   <TableCell sx={wide}>{row.becomes ? row.becomes.label : "No line: a parent was removed"}</TableCell>
-                  <TableCell sx={{ ...wide, maxWidth: 160 }}>
+                  <TableCell sx={{ ...widest, maxWidth: 160 }}>
                     <Typography variant="body2" noWrap title={row.storage || undefined}>{hasLot ? row.storage || "No storage place" : ""}</Typography>
                   </TableCell>
                   <TableCell><StatusChip status={row.status} /></TableCell>
