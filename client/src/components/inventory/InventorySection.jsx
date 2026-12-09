@@ -305,7 +305,7 @@ export default function InventorySection() {
               />
             ))}
             {params.plantId && (
-              <Chip label={plantTag} onDelete={() => setParams({ plantId: "" })} deleteIcon={<ClearIcon aria-label="Remove plant filter" />} variant="outlined" sx={{ height: chipHeight, flex: "none" }} />
+              <Chip label={plantTag} aria-label={`${plantTag} (remove)`} onClick={() => setParams({ plantId: "" })} onDelete={() => setParams({ plantId: "" })} deleteIcon={<ClearIcon />} variant="outlined" sx={{ height: chipHeight, flex: "none" }} />
             )}
           </Box>
         </>

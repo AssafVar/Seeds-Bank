@@ -4,7 +4,7 @@ import Button from "@mui/material/Button";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 import AddOutlinedIcon from "@mui/icons-material/AddOutlined";
-import EditNoteOutlinedIcon from "@mui/icons-material/EditNoteOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import { parentLabel, shortDate } from "../../libs/seeds";
 import RowMenu from "./RowMenu.jsx";
 import StatusChip from "./StatusChip.jsx";
@@ -80,7 +80,7 @@ export default function SeedLotCard({ row, actions }) {
           <Button variant="outlined" fullWidth startIcon={<AddOutlinedIcon />} onClick={(e) => actions.onAdd(row, e.currentTarget)} sx={{ minHeight: 44 }}>Add harvest</Button>
         )}
         {row.status === "countLater" && (
-          <Button variant="outlined" color="secondary" fullWidth startIcon={<EditNoteOutlinedIcon />} onClick={(e) => actions.onEdit(row, e.currentTarget, true)} sx={{ minHeight: 44 }}>Enter count</Button>
+          <Button variant="outlined" color="secondary" fullWidth startIcon={<EditOutlinedIcon />} onClick={(e) => actions.onEdit(row, e.currentTarget, true)} sx={{ minHeight: 44 }}>Enter count</Button>
         )}
       </Box>
     </Paper>
