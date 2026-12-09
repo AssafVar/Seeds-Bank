@@ -8,6 +8,9 @@ import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import CloseIcon from "@mui/icons-material/Close";
 
+// Alert whose action buttons sit on their own row under the message.
+export const stackedAction = { flexWrap: "wrap", "& .MuiAlert-message": { flex: "1 1 100%" }, "& .MuiAlert-action": { flex: "1 1 100%", ml: 0, pl: 0, pt: 0, "& .MuiButton-root": { whiteSpace: "nowrap" } } };
+
 // The shell of the Mark selfed and Inventory forms: a bottom sheet on a phone, a
 // centred dialog (520px) on desktop. Focus is trapped, Esc and the backdrop close
 // it unless `busy`. `actions` sit in a footer that stays in view.

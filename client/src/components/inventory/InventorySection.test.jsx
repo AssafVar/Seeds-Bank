@@ -140,6 +140,13 @@ describe("Inventory on a desktop", () => {
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("status=countLater"));
   });
 
+  it("hides the seed total when nothing has seed yet", async () => {
+    setup({ strip: [], countLaterTotal: 2, notHarvestedTotal: 0 });
+    renderPage();
+    expect(await screen.findByText("2 lots to count")).toBeInTheDocument();
+    expect(screen.queryByText(/seeds left/)).not.toBeInTheDocument();
+  });
+
   it("says the strip is partial above 500 lots, and hides it when its reads fail", async () => {
     setup({ strip: [row(1)], stripTotal: 600 });
     const first = renderPage();
@@ -229,11 +236,11 @@ describe("Inventory on a phone", () => {
   });
 
   it("shows more with the totalCount", async () => {
-    api.getSeedLots.mockImplementation(async (u, p, params) => (params.pageSize <= 1 || params.pageSize === 500 ? page([]) : page([row(1)], { totalCount: 40 })));
+    api.getSeedLots.mockImplementation(async (u, p, params) => (params.pageSize <= 1 || params.pageSize === 500 ? page([]) : page(Array.from({ length: Math.min(25, 40 - (params.page - 1) * 25) }, (_, i) => row((params.page - 1) * 25 + i + 1)), { totalCount: 40 })));
     renderPage();
-    await click(await screen.findByRole("button", { name: "Show 25 more (39 left)" }));
-    expect(lastListCall()).toMatchObject({ page: 1, pageSize: 25 });
-    await waitFor(() => expect(api.getSeedLots.mock.calls.some((c) => c[2].page === 1 && c[2].pageSize === 25)).toBe(true));
+    await click(await screen.findByRole("button", { name: "Show 15 more (15 left)" }));
+    expect(await screen.findByRole("heading", { name: /RA-S2-040/ })).toBeInTheDocument();
+    expect(lastListCall()).toMatchObject({ page: 2, pageSize: 25 });
   });
 
   it("uses 44px status chips that say which one is pressed", async () => {
@@ -323,6 +330,7 @@ describe("Add harvest", () => {
     await openMenu("RA-S2-01", "Add another harvest");
     const dialog = await screen.findByRole("dialog", { name: "Add another harvest" });
     await waitFor(() => expect(api.getSeedLots).toHaveBeenCalledWith("u1", "p1", { pollinationId: 1, pageSize: 1 }));
+    expect(await within(dialog).findByText("This plant already has 3 lots.")).toBeInTheDocument();
     await click(within(dialog).getByRole("button", { name: "Save harvest" }));
     await waitFor(() => expect(api.addSeedLot).toHaveBeenCalledWith("u1", "p1", 1, { harvestedOn: localToday() }));
   });
@@ -343,6 +351,12 @@ describe("Edit harvest", () => {
     expect(within(dialog).getByText("Sown so far: 20 seeds · Left: 44")).toBeInTheDocument();
     expect(within(dialog).getByText("20 seeds are already sown, so the count cannot be lower.")).toBeInTheDocument();
     expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeDisabled();
+  });
+
+  it("hides Left when the lot has no count", async () => {
+    renderPage();
+    await click(within(await rowOf("RA-S2-02")).getByRole("button", { name: "Enter count" }));
+    expect(await screen.findByText("Sown so far: 0 seeds")).toBeInTheDocument();
   });
 
   it("sends every field and the version", async () => {

@@ -33,7 +33,7 @@ export default function SeedStrip({ strip, onFilter }) {
     <Box component="section" aria-labelledby="seed-strip-title" sx={{ display: "grid", gap: 1 }}>
       <Box sx={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 1, flexWrap: "wrap" }}>
         <Typography id="seed-strip-title" component="h3" variant="subtitle1" sx={{ fontWeight: 700 }}>Seed for next season</Typography>
-        <Typography sx={{ fontWeight: 700 }}>{`${data.partial ? "At least " : ""}${data.totalLeft.toLocaleString()} seeds left`}</Typography>
+        {(data.totalLeft > 0 || data.groups.length > 0 || data.cannotSow) && <Typography sx={{ fontWeight: 700 }}>{`${data.partial ? "At least " : ""}${data.totalLeft.toLocaleString()} seeds left`}</Typography>}
       </Box>
       <Box sx={{ display: "flex", gap: 1, overflowX: { xs: "auto", sm: "visible" }, flexWrap: { xs: "nowrap", sm: "wrap" }, pb: { xs: 0.5, sm: 0 } }}>
         {data.groups.map((g) => (

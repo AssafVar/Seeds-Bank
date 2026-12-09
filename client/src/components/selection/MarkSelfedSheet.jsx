@@ -9,7 +9,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { addDays, describeSeedError, localToday, plantsLabel, tagList } from "../../libs/seeds";
 import { selfBatch } from "../../services/serverCalls";
-import SeedSheet from "../seeds/SeedSheet.jsx";
+import SeedSheet, { stackedAction } from "../seeds/SeedSheet.jsx";
 
 const MAX_CHIPS = 12;
 const newId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
@@ -150,7 +150,7 @@ export default function MarkSelfedSheet({ open, plants, userId, projectId, popul
 
       {repeatNeeded && (
         <Alert severity="warning">
-          {`${tagList(repeatPlants.map((p) => p.tag))} ${repeatPlants.length === 1 ? "was" : "were"} already selfed. They get another pollination.`}
+          {`${tagList(repeatPlants.map((p) => p.tag))} ${repeatPlants.length === 1 ? "was" : "were"} already selfed. ${repeatPlants.length === 1 ? "It gets" : "They get"} another pollination.`}
         </Alert>
       )}
 
@@ -158,8 +158,9 @@ export default function MarkSelfedSheet({ open, plants, userId, projectId, popul
         <Alert
           severity="warning"
           role="alert"
+          sx={stackedAction}
           action={
-            <Box sx={{ display: "grid", gap: 0.5 }}>
+            <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
               <Button color="inherit" size="small" onClick={() => { setForceRepeat(true); submit(true); }} sx={{ minHeight: 44 }}>Record them again</Button>
               <Button color="inherit" size="small" onClick={() => { setProblem(null); onLeaveOut(problem.ids); }} sx={{ minHeight: 44 }}>Leave them out</Button>
             </Box>
@@ -169,18 +170,18 @@ export default function MarkSelfedSheet({ open, plants, userId, projectId, popul
         </Alert>
       )}
       {problem?.type === "notKept" && (
-        <Alert severity="error" role="alert" action={<Button color="inherit" size="small" onClick={() => { setProblem(null); onRefresh(problem.ids); }} sx={{ minHeight: 44 }}>Refresh the list</Button>}>
+        <Alert severity="error" role="alert" sx={stackedAction} action={<Button color="inherit" size="small" onClick={() => { setProblem(null); onRefresh(problem.ids); }} sx={{ minHeight: 44 }}>Refresh the list</Button>}>
           {`${problem.count === 1 ? "1 plant is" : `${problem.count} plants are`} no longer kept in this population: ${tagList(problem.tags)}. Nothing was saved.`}
         </Alert>
       )}
       {problem?.type === "gone" && (
-        <Alert severity="error" role="alert" action={<Button color="inherit" size="small" component={RouterLink} to={`/app/projects/${encodeURIComponent(projectId)}/lines`} sx={{ minHeight: 44 }}>Back to Lines</Button>}>
+        <Alert severity="error" role="alert" sx={stackedAction} action={<Button color="inherit" size="small" component={RouterLink} to={`/app/projects/${encodeURIComponent(projectId)}/lines`} sx={{ minHeight: 44 }}>Back to Lines</Button>}>
           This population was not found in this project. Go back to the project.
         </Alert>
       )}
       {problem?.type === "error" && <Alert severity="error" role="alert">{problem.message}</Alert>}
       {problem?.type === "retry" && (
-        <Alert severity={problem.severity} role="alert" action={<Button color="inherit" size="small" onClick={() => submit()} sx={{ minHeight: 44 }}>Try again</Button>}>
+        <Alert severity={problem.severity} role="alert" sx={stackedAction} action={<Button color="inherit" size="small" onClick={() => submit()} sx={{ minHeight: 44 }}>Try again</Button>}>
           {problem.message}
         </Alert>
       )}

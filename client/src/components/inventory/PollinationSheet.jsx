@@ -5,7 +5,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 import TextField from "@mui/material/TextField";
 import { NOTE_MAX, describeSeedError, isIsoDate, localToday, parentLabel } from "../../libs/seeds";
 import { updatePollination } from "../../services/serverCalls";
-import SeedSheet from "../seeds/SeedSheet.jsx";
+import SeedSheet, { stackedAction } from "../seeds/SeedSheet.jsx";
 
 // Edit a pollination's date and note (from an Inventory row).
 export default function PollinationSheet({ row, userId, projectId, onClose, onSaved, onGone }) {
@@ -67,18 +67,18 @@ export default function PollinationSheet({ row, userId, projectId, onClose, onSa
       }
     >
       {problem?.type === "conflict" && (
-        <Alert severity="warning" role="alert" action={<Button color="inherit" size="small" onClick={onGone} sx={{ minHeight: 44 }}>Refresh the list</Button>}>
+        <Alert severity="warning" role="alert" sx={stackedAction} action={<Button color="inherit" size="small" onClick={onGone} sx={{ minHeight: 44 }}>Refresh the list</Button>}>
           This pollination was changed somewhere else. Your edits were not saved.
         </Alert>
       )}
       {problem?.type === "gone" && (
-        <Alert severity="error" role="alert" action={<Button color="inherit" size="small" onClick={onGone} sx={{ minHeight: 44 }}>Refresh the list</Button>}>
+        <Alert severity="error" role="alert" sx={stackedAction} action={<Button color="inherit" size="small" onClick={onGone} sx={{ minHeight: 44 }}>Refresh the list</Button>}>
           This pollination was removed elsewhere.
         </Alert>
       )}
       {problem?.type === "error" && <Alert severity="error" role="alert">{problem.message}</Alert>}
       {problem?.type === "retry" && (
-        <Alert severity={problem.severity} role="alert" action={<Button color="inherit" size="small" onClick={submit} sx={{ minHeight: 44 }}>Try again</Button>}>
+        <Alert severity={problem.severity} role="alert" sx={stackedAction} action={<Button color="inherit" size="small" onClick={submit} sx={{ minHeight: 44 }}>Try again</Button>}>
           {problem.message}
         </Alert>
       )}

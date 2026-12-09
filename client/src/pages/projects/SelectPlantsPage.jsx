@@ -67,7 +67,7 @@ function SelectPlants({ populationId }) {
   const view = useMemo(() => parseView(searchParams), [searchParams]);
   const [rowsPerPage, setRowsPerPage] = useState(DEFAULT_ROWS);
   const pageSize = isMobile ? PHONE_PAGE_SIZE : rowsPerPage;
-  useDocumentTitle("Select plants");
+  useDocumentTitle(searchParams.get("mode") === "selfed" ? "Mark selfed" : "Select plants");
 
   const overview = useProjectOverview({ userId, projectId });
   const projectTraits = useProjectTraits({ userId, projectId });

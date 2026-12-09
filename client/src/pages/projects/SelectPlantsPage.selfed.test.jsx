@@ -224,7 +224,7 @@ describe("The Mark selfed sheet", () => {
     await tick("P-001");
     await tick("P-002");
     await openSheet();
-    expect(await screen.findByText("P-002 was already selfed. They get another pollination.")).toBeInTheDocument();
+    expect(await screen.findByText("P-002 was already selfed. It gets another pollination.")).toBeInTheDocument();
     await click(screen.getByRole("button", { name: "Mark 2 selfed" }));
     await waitFor(() => expect(api.selfBatch).toHaveBeenCalledWith("u1", "p1", expect.objectContaining({ allowRepeat: true })));
   });
@@ -283,6 +283,28 @@ describe("The Mark selfed sheet", () => {
     fireEvent.submit(screen.getByRole("button", { name: "Saving…" }));
     expect(api.selfBatch).toHaveBeenCalledTimes(1);
     await act(async () => finish(created()));
+  });
+});
+
+describe("Mark selfed bookkeeping", () => {
+  beforeEach(() => setViewport(1280));
+
+  it("sets the document title", async () => {
+    renderPage();
+    await screen.findByText("P-001");
+    expect(document.title).toContain("Mark selfed");
+  });
+
+  it("announces a ticked plant that is no longer kept after a refetch", async () => {
+    api.selfBatch.mockRejectedValueOnce(httpError(409, { message: "m", code: "already_selfed", plantIds: ["pl-3"] }));
+    renderPage();
+    await tick("P-001");
+    await tick("P-003");
+    api.getKeptPlants.mockResolvedValue(keptPage([kept(2), kept(3)]));
+    await openSheet();
+    await click(await screen.findByRole("button", { name: "Mark 2 selfed" }));
+    await click(await screen.findByRole("button", { name: "Leave them out" }));
+    expect(await screen.findByText("1 ticked plant is no longer kept and was unticked.", {}, { timeout: 4000 })).toBeInTheDocument();
   });
 });
 

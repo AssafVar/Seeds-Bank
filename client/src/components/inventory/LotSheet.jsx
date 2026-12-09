@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { NOTE_MAX, STORAGE_MAX, describeSeedError, lotsLabel, localToday, parentLabel, seedsLabel, shortDate, validateLotForm } from "../../libs/seeds";
 import { addSeedLot, getSeedLot, getSeedLots, updateSeedLot } from "../../services/serverCalls";
-import SeedSheet from "../seeds/SeedSheet.jsx";
+import SeedSheet, { stackedAction } from "../seeds/SeedSheet.jsx";
 
 const fromRow = (row, mode) =>
   mode === "edit"
@@ -108,10 +109,12 @@ export default function LotSheet({ mode, row, userId, projectId, focusCount, onC
   };
 
   const title = editing ? "Edit harvest" : mode === "another" ? "Add another harvest" : "Add harvest";
-  const subtitle = [
-    `${tag} · pollinated ${shortDate(row.pollinatedOn)}`,
-    mode === "another" && lotCount ? `This plant already has ${lotsLabel(lotCount)}.` : "",
-  ].filter(Boolean).join(" ");
+  const subtitle = (
+    <>
+      {`${tag} · pollinated ${shortDate(row.pollinatedOn)}`}
+      {mode === "another" && lotCount ? <Box component="span" sx={{ display: "block" }}>{`This plant already has ${lotsLabel(lotCount)}.`}</Box> : null}
+    </>
+  );
   const countHelper = errors.seedCount || (sown > 0 ? `${seedsLabel(sown)} ${sown === 1 ? "is" : "are"} already sown, so the count cannot be lower.` : "Leave empty if you have not counted yet. You can enter it later.");
   const counter = (text, from, max) => (text.length >= from ? `${text.length}/${max}` : "");
 
@@ -137,21 +140,23 @@ export default function LotSheet({ mode, row, userId, projectId, focusCount, onC
       }
     >
       {editing && (
-        <Typography variant="body2" color="text.secondary">{`Sown so far: ${seedsLabel(current.sownCount ?? 0)} · Left: ${(current.remaining ?? 0).toLocaleString()}`}</Typography>
+        <Typography variant="body2" color="text.secondary">
+          {`Sown so far: ${seedsLabel(current.sownCount ?? 0)}${current.seedCount === null || current.seedCount === undefined ? "" : ` · Left: ${(current.remaining ?? 0).toLocaleString()}`}`}
+        </Typography>
       )}
       {problem?.type === "conflict" && (
-        <Alert severity="warning" role="alert" action={<Button color="inherit" size="small" onClick={loadLatest} sx={{ minHeight: 44 }}>Load the latest</Button>}>
+        <Alert severity="warning" role="alert" sx={stackedAction} action={<Button color="inherit" size="small" onClick={loadLatest} sx={{ minHeight: 44 }}>Load the latest</Button>}>
           This lot was changed somewhere else. Your edits were not saved.
         </Alert>
       )}
       {problem?.type === "gone" && (
-        <Alert severity="error" role="alert" action={<Button color="inherit" size="small" onClick={onGone} sx={{ minHeight: 44 }}>Refresh the list</Button>}>
+        <Alert severity="error" role="alert" sx={stackedAction} action={<Button color="inherit" size="small" onClick={onGone} sx={{ minHeight: 44 }}>Refresh the list</Button>}>
           {editing ? "This lot was removed elsewhere." : "This pollination was removed elsewhere."}
         </Alert>
       )}
       {problem?.type === "error" && <Alert severity="error" role="alert">{problem.message}</Alert>}
       {problem?.type === "retry" && (
-        <Alert severity={problem.severity} role="alert" action={<Button color="inherit" size="small" onClick={submit} sx={{ minHeight: 44 }}>Try again</Button>}>
+        <Alert severity={problem.severity} role="alert" sx={stackedAction} action={<Button color="inherit" size="small" onClick={submit} sx={{ minHeight: 44 }}>Try again</Button>}>
           {problem.message}
         </Alert>
       )}

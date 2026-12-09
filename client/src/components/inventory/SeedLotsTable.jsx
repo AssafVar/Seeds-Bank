@@ -18,7 +18,7 @@ import RowMenu from "./RowMenu.jsx";
 import StatusChip from "./StatusChip.jsx";
 
 const num = { textAlign: "right", fontVariantNumeric: "tabular-nums" };
-const wide = { display: { xs: "none", md: "table-cell" } };
+const wide = { display: { xs: "none", lg: "table-cell" } };
 const n = (v) => (v === null || v === undefined ? "" : v.toLocaleString());
 
 // Desktop list of seed lots.
@@ -26,7 +26,7 @@ export default function SeedLotsTable({ items, actions, page, rowsPerPage, total
   return (
     <Paper variant="outlined" sx={{ borderRadius: 2, overflow: "hidden", opacity: busy ? 0.6 : 1 }}>
       <TableContainer>
-        <Table stickyHeader aria-busy={busy}>
+        <Table stickyHeader aria-busy={busy} sx={{ minWidth: 0 }}>
           <caption style={srOnlySx}>Seed lots</caption>
           <TableHead>
             <TableRow>
@@ -48,7 +48,7 @@ export default function SeedLotsTable({ items, actions, page, rowsPerPage, total
               const tag = parentLabel(row);
               return (
                 <TableRow key={`${row.pollinationId}-${row.lotId ?? "none"}`} hover sx={{ height: 52, "&:focus-within": { bgcolor: "action.hover" } }}>
-                  <TableCell component="th" scope="row" sx={{ fontWeight: 700, overflowWrap: "anywhere", maxWidth: 220 }}>
+                  <TableCell component="th" scope="row" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>
                     {tag}
                     {row.isSelf && <Typography component="span" variant="caption" color="text.secondary">{" · selfed"}</Typography>}
                   </TableCell>
@@ -56,9 +56,9 @@ export default function SeedLotsTable({ items, actions, page, rowsPerPage, total
                   <TableCell>{row.harvestedOn ? shortDate(row.harvestedOn) : ""}</TableCell>
                   <TableCell sx={num}>
                     {row.status === "countLater" ? (
-                      <Button size="small" variant="outlined" color="secondary" onClick={(e) => actions.onEdit(row, e.currentTarget, true)} sx={{ minHeight: 36, borderStyle: "dashed" }}>Enter count</Button>
+                      <Button size="small" variant="outlined" color="secondary" onClick={(e) => actions.onEdit(row, e.currentTarget, true)} sx={{ minHeight: 36, borderStyle: "dashed", whiteSpace: "nowrap" }}>Enter count</Button>
                     ) : row.status === "notHarvested" ? (
-                      <Button size="small" variant="outlined" onClick={(e) => actions.onAdd(row, e.currentTarget)} sx={{ minHeight: 36, borderStyle: "dashed" }}>Add harvest</Button>
+                      <Button size="small" variant="outlined" onClick={(e) => actions.onAdd(row, e.currentTarget)} sx={{ minHeight: 36, borderStyle: "dashed", whiteSpace: "nowrap" }}>Add harvest</Button>
                     ) : (
                       n(row.seedCount)
                     )}

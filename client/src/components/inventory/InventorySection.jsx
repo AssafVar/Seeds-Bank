@@ -14,6 +14,7 @@ import Typography from "@mui/material/Typography";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import ClearIcon from "@mui/icons-material/Clear";
+import FilterAltOutlinedIcon from "@mui/icons-material/FilterAltOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import Toast, { useToast } from "../common/Toast.jsx";
 import useAuth from "../../hooks/useAuth";
@@ -269,7 +270,7 @@ export default function InventorySection() {
           <Box sx={{ display: "flex", gap: 1.5, flexDirection: { xs: "column", sm: "row" }, alignItems: { sm: "flex-start" } }}>
             <TextField
               id="inventory-search"
-              type="search"
+              type="text"
               label="Search by plant tag"
               size="small"
               value={qInput}
@@ -281,11 +282,11 @@ export default function InventorySection() {
                     <IconButton aria-label="Clear search" edge="end" onClick={() => setQInput("")} sx={{ width: 44, height: 44 }}><ClearIcon /></IconButton>
                   </InputAdornment>
                 ) : null,
-                sx: { minHeight: 44 },
+                sx: { height: 44 },
               }}
               sx={{ width: { xs: "100%", sm: 320 } }}
             />
-            <TextField select size="small" label="Sort by" value={params.sort} onChange={(e) => setParams({ sort: e.target.value })} SelectProps={{ native: true }} sx={{ minWidth: 180, width: { xs: "100%", sm: "auto" }, "& .MuiInputBase-root": { minHeight: 44 } }}>
+            <TextField select size="small" label="Sort by" value={params.sort} onChange={(e) => setParams({ sort: e.target.value })} SelectProps={{ native: true }} sx={{ minWidth: 180, width: { xs: "100%", sm: "auto" }, "& .MuiInputBase-root": { height: 44 } }}>
               {SORT_OPTIONS.map((o) => (
                 <option key={o.id} value={o.id}>{o.label}</option>
               ))}
@@ -301,13 +302,15 @@ export default function InventorySection() {
                 color={params.status === c.id ? "primary" : "default"}
                 variant={params.status === c.id ? "filled" : "outlined"}
                 onClick={() => setParams({ status: c.id })}
-                sx={{ height: chipHeight, borderRadius: chipHeight / 2, flex: "none" }}
+                sx={{ height: chipHeight, minWidth: 44, borderRadius: chipHeight / 2, flex: "none" }}
               />
             ))}
-            {params.plantId && (
-              <Chip label={plantTag} aria-label={`${plantTag} (remove)`} onClick={() => setParams({ plantId: "" })} onDelete={() => setParams({ plantId: "" })} deleteIcon={<ClearIcon />} variant="outlined" sx={{ height: chipHeight, flex: "none" }} />
-            )}
           </Box>
+          {params.plantId && (
+            <Box>
+              <Chip icon={<FilterAltOutlinedIcon />} color="primary" label={plantTag} aria-label={`${plantTag} (remove)`} onClick={() => setParams({ plantId: "" })} onDelete={() => setParams({ plantId: "" })} deleteIcon={<ClearIcon />} variant="outlined" sx={{ height: chipHeight, borderRadius: chipHeight / 2 }} />
+            </Box>
+          )}
         </>
       )}
 
