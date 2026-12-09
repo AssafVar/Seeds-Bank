@@ -24,6 +24,7 @@ import PlantCard from "../../components/selection/PlantCard.jsx";
 import PlantsTable from "../../components/selection/PlantsTable.jsx";
 import RankingNotice from "../../components/selection/RankingNotice.jsx";
 import ScoreInfoButton from "../../components/selection/ScoreInfoButton.jsx";
+import SelfedMode from "../../components/selection/SelfedMode.jsx";
 import SelectHeader from "../../components/selection/SelectHeader.jsx";
 import ShortcutsButton from "../../components/selection/ShortcutsButton.jsx";
 import SuggestDialog from "../../components/selection/SuggestDialog.jsx";
@@ -66,7 +67,7 @@ function SelectPlants({ populationId }) {
   const view = useMemo(() => parseView(searchParams), [searchParams]);
   const [rowsPerPage, setRowsPerPage] = useState(DEFAULT_ROWS);
   const pageSize = isMobile ? PHONE_PAGE_SIZE : rowsPerPage;
-  useDocumentTitle("Select plants");
+  useDocumentTitle(searchParams.get("mode") === "selfed" ? "Mark selfed" : "Select plants");
 
   const overview = useProjectOverview({ userId, projectId });
   const projectTraits = useProjectTraits({ userId, projectId });
@@ -82,6 +83,8 @@ function SelectPlants({ populationId }) {
   const [assertive, setAssertive] = useState("");
   const [refreshLocked, setRefreshLocked] = useState(false);
   const [markAll, setMarkAll] = useState({ status: "idle", items: [] });
+  const selfedRef = useRef(null);
+  const focusSelfed = useRef(false);
   const timers = useRef(new Map());
   const headingRef = useRef(null);
   const summaryRef = useRef(null);
@@ -109,6 +112,24 @@ function SelectPlants({ populationId }) {
     const map = timers.current;
     return () => map.forEach((t) => clearTimeout(t));
   }, []);
+
+  // Mark selfed is a mode of this page: ?mode=selfed, kept through reloads and Back.
+  const selfedMode = searchParams.get("mode") === "selfed";
+  const openSelfed = () => {
+    const p = new URLSearchParams(viewSearch(view));
+    p.set("mode", "selfed");
+    setSelected(new Set());
+    setSearchParams(p, { replace: true, state: location.state });
+  };
+  const closeSelfed = (patch = {}) => {
+    setSearchParams(viewSearch({ ...view, ...patch }), { replace: true, state: location.state });
+  };
+  useEffect(() => {
+    if (!selfedMode && focusSelfed.current && selfedRef.current) {
+      focusSelfed.current = false;
+      selfedRef.current.focus();
+    }
+  }, [selfedMode, ranking]);
 
   const setView = (patch) => {
     viewChanged.current = true;
@@ -502,6 +523,29 @@ function SelectPlants({ populationId }) {
   }
 
   const suggestDisabled = !ranking || ranking.rankedCount === 0;
+  if (selfedMode) {
+    return (
+      <Box sx={{ minWidth: 0 }}>
+        <SelfedMode
+          userId={userId}
+          projectId={projectId}
+          populationId={populationId}
+          label={populationLabel(population, line)}
+          isMobile={isMobile}
+          onBack={() => {
+            focusSelfed.current = true;
+            closeSelfed();
+          }}
+          onReviewMaybe={() => closeSelfed({ show: "maybe" })}
+          showToast={showToast}
+          setPolite={setPolite}
+        />
+        <Box role="status" sx={srOnlySx}>{polite}</Box>
+        <Box role="alert" sx={srOnlySx}>{assertive}</Box>
+        <Toast toast={toast} onClose={closeToast} />
+      </Box>
+    );
+  }
   return (
     <Box sx={{ minWidth: 0 }}>
       <SelectHeader
@@ -517,6 +561,9 @@ function SelectPlants({ populationId }) {
         suggestHint="No ranked plants to suggest from."
         suggestRef={suggestRef}
         hideActions={data.status === "error"}
+        showSelfed={(ranking?.decisionCounts?.keep ?? 0) > 0}
+        onSelfed={openSelfed}
+        selfedRef={selfedRef}
       />
       {body}
 

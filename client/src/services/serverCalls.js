@@ -642,3 +642,63 @@ export const getKeptPlants = async (userId, projectId, populationId, { page = 1,
   });
   return response.data;
 };
+
+// ---- Breeding: seeds (Mark selfed, Inventory, harvests) ----
+// Rethrow; callers read response.data.{message,field,code,plantIds} with
+// describeSeedError. Writes are rate limited (429).
+
+// Body: { plantIds, pollinatedOn, clientBatchId, allowRepeat, expectKeepInPopulationId }.
+// 201 is created, 200 with replayed: true is a retry of the same request; both resolve.
+// Returns { batchId, replayed, pollinations }.
+export const selfBatch = async (userId, projectId, body) => {
+  const response = await api.post(`${projectPath(userId, projectId)}/pollinations/self-batch`, body);
+  return response.data;
+};
+
+// 204 undone. 404 nothing there. 409 has_lots once seed was recorded.
+export const undoSelfBatch = async (userId, projectId, batchId) => {
+  await api.delete(`${projectPath(userId, projectId)}/pollinations/batches/${encodeURIComponent(batchId)}`);
+};
+
+// params: page, pageSize (max 500), q, status (all|hasSeed|empty|countLater|notHarvested),
+// plantId, pollinationId, sort (harvest|remaining|parent|created).
+// Returns { items, totalCount, page, pageSize, totalPages }.
+export const getSeedLots = async (userId, projectId, { page = 1, pageSize = 25, q, status, plantId, pollinationId, sort } = {}) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/seed-lots`, {
+    params: cleanParams({ page, pageSize, q, status, plantId, pollinationId, sort }),
+  });
+  return response.data;
+};
+
+export const getSeedLot = async (userId, projectId, lotId) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/seed-lots/${encodeURIComponent(lotId)}`);
+  return response.data;
+};
+
+// Adds a lot to a pollination: { harvestedOn?, seedCount?, storage?, note? }. Returns the row.
+export const addSeedLot = async (userId, projectId, pollinationId, body) => {
+  const response = await api.post(`${projectPath(userId, projectId)}/pollinations/${encodeURIComponent(pollinationId)}/lots`, body);
+  return response.data;
+};
+
+// A full replace: { harvestedOn, seedCount, storage, note, version }. Returns the row.
+export const updateSeedLot = async (userId, projectId, lotId, body) => {
+  const response = await api.put(`${projectPath(userId, projectId)}/seed-lots/${encodeURIComponent(lotId)}`, body);
+  return response.data;
+};
+
+// 204. 409 has_sowings. 404.
+export const deleteSeedLot = async (userId, projectId, lotId) => {
+  await api.delete(`${projectPath(userId, projectId)}/seed-lots/${encodeURIComponent(lotId)}`);
+};
+
+// { pollinatedOn, note, version }. Returns the pollination.
+export const updatePollination = async (userId, projectId, pollinationId, body) => {
+  const response = await api.put(`${projectPath(userId, projectId)}/pollinations/${encodeURIComponent(pollinationId)}`, body);
+  return response.data;
+};
+
+// Only for a pollination with no lot (no query string). 409 has_lots, has_sowings; 404.
+export const deletePollination = async (userId, projectId, pollinationId) => {
+  await api.delete(`${projectPath(userId, projectId)}/pollinations/${encodeURIComponent(pollinationId)}`);
+};

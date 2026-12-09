@@ -146,6 +146,52 @@ describe("account serverCalls", () => {
   });
 });
 
+describe("seeds serverCalls", () => {
+  it("selfBatch posts the body and returns data (201 and replayed 200 alike)", async () => {
+    mockApi.post.mockResolvedValue({ status: 200, data: { batchId: "b1", replayed: true, pollinations: [] } });
+    const body = { plantIds: ["a"], pollinatedOn: "2026-12-03", clientBatchId: "g", allowRepeat: false, expectKeepInPopulationId: 10 };
+    await expect(calls.selfBatch("u/1", "p 1", body)).resolves.toEqual({ batchId: "b1", replayed: true, pollinations: [] });
+    expect(mockApi.post).toHaveBeenCalledWith(`${base}/pollinations/self-batch`, body);
+  });
+
+  it("undoSelfBatch deletes the batch and rethrows a 409", async () => {
+    await calls.undoSelfBatch("u/1", "p 1", "b/1");
+    expect(mockApi.delete).toHaveBeenCalledWith(`${base}/pollinations/batches/b%2F1`);
+    const err = { response: { status: 409 } };
+    mockApi.delete.mockRejectedValue(err);
+    await expect(calls.undoSelfBatch("u", "p", "b")).rejects.toBe(err);
+  });
+
+  it("getSeedLots sends only the filled params", async () => {
+    await calls.getSeedLots("u/1", "p 1", { page: 2, pageSize: 25, q: "", status: "hasSeed", sort: "remaining", plantId: undefined });
+    expect(mockApi.get).toHaveBeenCalledWith(`${base}/seed-lots`, { params: { page: 2, pageSize: 25, status: "hasSeed", sort: "remaining" } });
+  });
+
+  it("getSeedLot, addSeedLot, updateSeedLot and deleteSeedLot hit the lot paths", async () => {
+    await calls.getSeedLot("u/1", "p 1", 5);
+    expect(mockApi.get).toHaveBeenLastCalledWith(`${base}/seed-lots/5`);
+    await expect(calls.addSeedLot("u/1", "p 1", 7, { seedCount: 3 })).resolves.toEqual({ ok: true });
+    expect(mockApi.post).toHaveBeenLastCalledWith(`${base}/pollinations/7/lots`, { seedCount: 3 });
+    await calls.updateSeedLot("u/1", "p 1", 5, { seedCount: 4, version: 2 });
+    expect(mockApi.put).toHaveBeenLastCalledWith(`${base}/seed-lots/5`, { seedCount: 4, version: 2 });
+    await calls.deleteSeedLot("u/1", "p 1", 5);
+    expect(mockApi.delete).toHaveBeenLastCalledWith(`${base}/seed-lots/5`);
+  });
+
+  it("updatePollination and deletePollination hit the pollination path with no query string", async () => {
+    await calls.updatePollination("u/1", "p 1", 7, { pollinatedOn: "2026-05-12", note: null, version: 1 });
+    expect(mockApi.put).toHaveBeenLastCalledWith(`${base}/pollinations/7`, { pollinatedOn: "2026-05-12", note: null, version: 1 });
+    await calls.deletePollination("u/1", "p 1", 7);
+    expect(mockApi.delete).toHaveBeenLastCalledWith(`${base}/pollinations/7`);
+  });
+
+  it("rethrows a failure from addSeedLot", async () => {
+    const err = new Error("down");
+    mockApi.post.mockRejectedValue(err);
+    await expect(calls.addSeedLot("u", "p", 1, {})).rejects.toBe(err);
+  });
+});
+
 describe("api instance", () => {
   it("is created same-origin under /api/", () => {
     expect(mockCreateConfigs).toHaveLength(1);
