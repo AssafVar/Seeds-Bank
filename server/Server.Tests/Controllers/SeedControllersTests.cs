@@ -189,7 +189,13 @@ public class SeedControllersTests
         Assert.Equal(6, requests.Count);
         foreach (var type in requests)
         {
-            foreach (var property in type.GetProperties()) Assert.DoesNotContain(property.Name, Forbidden);
+            foreach (var property in type.GetProperties())
+            {
+                // The one exception: a Harvest day item may name the pollination whose first lot it creates
+                // (the service checks it belongs to the route project).
+                if (type == typeof(BulkCountItem) && property.Name == "PollinationId") continue;
+                Assert.DoesNotContain(property.Name, Forbidden);
+            }
         }
     }
 

@@ -61,6 +61,8 @@ public static class PedigreeCodes
     public const string UndoBlocked = "undo_blocked";
     public const string ParentRemoved = "parent_removed";
     public const string LotNotFound = "lot_not_found";
+    public const string PollinationNotFound = "pollination_not_found";
+    public const string AlreadyHarvested = "already_harvested";
     public const string BatchMismatch = "batch_mismatch";
 }
 
@@ -109,6 +111,9 @@ public sealed class PedigreeException : Exception
 
     public static PedigreeException LotNotFound(string field) =>
         new(field, PedigreeCodes.LotNotFound, "There is no such seed lot in this project.");
+
+    public static PedigreeException PollinationNotFound(string field) =>
+        new(field, PedigreeCodes.PollinationNotFound, "There is no such pollination in this project.");
 
     public static PedigreeException LineNotFound() =>
         new(PedigreeFields.Line, PedigreeCodes.LineNotFound, "There is no such line in this project.");

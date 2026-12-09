@@ -64,19 +64,23 @@ public class SeedLotUpdateRequest : SeedLotRequest
     public int? Version { get; set; }
 }
 
+// Exactly one of LotId (set the count of a lot) or PollinationId (create the
+// first lot of a pollination that has none). The service checks which.
 public class BulkCountItem
 {
-    [Required]
     public long? LotId { get; set; }
+
+    public long? PollinationId { get; set; }
 
     [Required]
     [Range(0, 100_000)]
     public int? SeedCount { get; set; }
 
-    // Kept as it is when left out.
+    // A lot item: kept as it is when left out. A pollination item: the new lot's
+    // harvest day, today (UTC) when left out.
     public DateOnly? HarvestedOn { get; set; }
 
-    [Required]
+    // Required for a lot item; ignored for a pollination item.
     public int? Version { get; set; }
 }
 
@@ -97,7 +101,7 @@ public class SeedLotQuery
     public int PageSize { get; set; } = 25;
     public string? Q { get; set; }
 
-    // all | hasSeed | empty | countLater | notHarvested
+    // all | hasSeed | empty | countLater | notHarvested | toCount (countLater or notHarvested)
     public string? Status { get; set; }
     public long? PollinationId { get; set; }
     [StringLength(255)]

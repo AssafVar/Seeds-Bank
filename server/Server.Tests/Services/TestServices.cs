@@ -20,7 +20,7 @@ public sealed class TestServices
         Observations = new ObservationService(db);
         Selection = new SelectionService(db);
         Pollinations = new PollinationService(db, Microsoft.Extensions.Options.Options.Create(Options));
-        SeedLots = new SeedLotService(db);
+        SeedLots = new SeedLotService(db, Microsoft.Extensions.Options.Options.Create(Options));
         Sowings = new SowingService(db, Microsoft.Extensions.Options.Options.Create(Options));
         Projects = new ProjectsService(db, Lines);
         Home = new HomeService(db);

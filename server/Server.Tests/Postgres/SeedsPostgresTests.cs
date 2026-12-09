@@ -344,6 +344,33 @@ public class SeedsPostgresTests
     }
 
     [PostgresFact]
+    public async Task Harvest_day_creating_the_first_lot_of_the_same_pollination_at_once_gives_exactly_one_lot()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        var f = await NewAsync(pg);
+        var pols = (await f.S.SelfAsync("p1", f.Pop, f.Plants.Take(2))).Pollinations;
+
+        var outcomes = await Task.WhenAll(Enumerable.Range(0, 4).Select(i => Task.Run(async () =>
+        {
+            try
+            {
+                var items = new List<BulkCountItem> { new() { PollinationId = pols[0].Id, SeedCount = 5 + i }, new() { PollinationId = pols[1].Id, SeedCount = 1 } };
+                if (i % 2 == 1) items.Reverse();
+                await Another(f).SeedLots.SetCountsAsync("p1", new BulkCountsRequest { Items = items });
+                return "ok";
+            }
+            catch (PedigreeException ex)
+            {
+                return ex.Code;
+            }
+        })));
+
+        Assert.Equal(1, outcomes.Count(o => o == "ok"));
+        Assert.All(outcomes.Where(o => o != "ok"), o => Assert.Equal(PedigreeCodes.AlreadyHarvested, o));
+        Assert.Equal(2, await f.S.Db.SeedLots.CountAsync());
+    }
+
+    [PostgresFact]
     public async Task Counts_against_a_count_edit_of_the_same_lot_one_wins_and_the_other_is_told()
     {
         using var pg = TestDbContextFactory.CreatePostgres();
