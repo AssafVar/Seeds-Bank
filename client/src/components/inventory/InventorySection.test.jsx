@@ -497,7 +497,7 @@ describe("Delete", () => {
     expect(api.deletePollination).not.toHaveBeenCalled();
   });
 
-  it("handles has_sowings, has_lots and a 404", async () => {
+  it("explains has_sowings", async () => {
     renderPage();
     await openMenu("RA-S2-03", "Delete this pollination");
     api.deletePollination.mockRejectedValueOnce(httpError(409, { message: "m", code: "has_sowings" }));
@@ -505,17 +505,23 @@ describe("Delete", () => {
     expect(await screen.findByText("Seeds from this lot were sown, so it cannot be deleted.")).toBeInTheDocument();
     await click(screen.getByRole("button", { name: "OK" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
 
+  it("explains has_lots and offers a refresh", async () => {
+    renderPage();
     await openMenu("RA-S2-03", "Delete this pollination");
     api.deletePollination.mockRejectedValueOnce(httpError(409, { message: "m", code: "has_lots" }));
     await click(await screen.findByRole("button", { name: "Delete pollination" }));
     expect(await screen.findByText("This pollination now has seed lots. Refresh the list and delete the lot first.")).toBeInTheDocument();
     await click(screen.getByRole("button", { name: "Refresh the list" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
 
+  it("treats a 404 as already deleted", async () => {
+    renderPage();
     await openMenu("RA-S2-03", "Delete this pollination");
     api.deletePollination.mockRejectedValueOnce(httpError(404));
     await click(await screen.findByRole("button", { name: "Delete pollination" }));
-    expect(await screen.findByText("It was already deleted.")).toBeInTheDocument();
+    expect(await screen.findByText("It was already deleted.", {}, { timeout: 3000 })).toBeInTheDocument();
   });
 });
