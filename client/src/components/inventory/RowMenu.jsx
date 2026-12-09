@@ -6,7 +6,7 @@ import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 
-// The overflow menu of a row. `actions`: { onAdd, onEdit, onAnother, onPollination, onDelete }
+// The overflow menu of a row. `actions`: { onAdd, onEdit, onAnother, onPollination, onDelete, onHistory }
 // each called with (row, openerElement).
 export default function RowMenu({ row, tag, actions }) {
   const [anchor, setAnchor] = useState(null);
@@ -27,6 +27,7 @@ export default function RowMenu({ row, tag, actions }) {
           ? [
               <MenuItem key="edit" onClick={run(actions.onEdit)} sx={{ minHeight: 44 }}>Edit harvest</MenuItem>,
               <MenuItem key="another" onClick={run(actions.onAnother)} sx={{ minHeight: 44 }}>Add another harvest</MenuItem>,
+              ...(row.sownCount > 0 ? [<MenuItem key="history" onClick={run(actions.onHistory)} sx={{ minHeight: 44 }}>Sowing history</MenuItem>] : []),
             ]
           : [<MenuItem key="add" onClick={run(actions.onAdd)} sx={{ minHeight: 44 }}>Add harvest</MenuItem>]}
         <MenuItem onClick={run(actions.onPollination)} sx={{ minHeight: 44 }}>Edit pollination date and note</MenuItem>

@@ -12,9 +12,9 @@ import CloseIcon from "@mui/icons-material/Close";
 export const stackedAction = { flexWrap: "wrap", "& .MuiAlert-message": { flex: "1 1 100%" }, "& .MuiAlert-action": { flex: "1 1 100%", ml: 0, pl: 0, pt: 0, "& .MuiButton-root": { whiteSpace: "nowrap" } } };
 
 // The shell of the Mark selfed and Inventory forms: a bottom sheet on a phone, a
-// centred dialog (520px) on desktop. Focus is trapped, Esc and the backdrop close
+// centred dialog (`width`, 520px by default) on desktop. Focus is trapped, Esc and the backdrop close
 // it unless `busy`. `actions` sit in a footer that stays in view.
-export default function SeedSheet({ open, title, subtitle, titleId, busy, onClose, children, actions, onSubmit }) {
+export default function SeedSheet({ open, title, subtitle, titleId, busy, onClose, children, actions, onSubmit, width = 520 }) {
   const theme = useTheme();
   const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
   const close = () => {
@@ -48,7 +48,7 @@ export default function SeedSheet({ open, title, subtitle, titleId, busy, onClos
     );
   }
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth={false} aria-labelledby={titleId} PaperProps={{ sx: { width: 520, maxWidth: "calc(100% - 32px)", maxHeight: "calc(100% - 64px)", display: "flex", flexDirection: "column" } }}>
+    <Dialog open={open} onClose={close} fullWidth maxWidth={false} aria-labelledby={titleId} PaperProps={{ sx: { width, maxWidth: "calc(100% - 32px)", maxHeight: "calc(100% - 64px)", display: "flex", flexDirection: "column" } }}>
       {content}
     </Dialog>
   );

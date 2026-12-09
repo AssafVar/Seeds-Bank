@@ -136,3 +136,30 @@ describe("small helpers", () => {
     expect(describeInventoryLoadError(new Error("x")).kind).toBe("failed");
   });
 });
+
+describe("describeSeedError item indexes", () => {
+  it.each([
+    ["items[2].seedCount", "seedCount", 2],
+    ["Items[0].LotId", "lotId", 0],
+    ["$.items[14].version", "version", 14],
+  ])("reads the field and the row from the key %s", (key, field, index) => {
+    const e = describeSeedError(http(400, { title: "x", errors: { [key]: ["Bad."] } }));
+    expect(e).toMatchObject({ kind: "validation", field, index, message: "Bad." });
+  });
+
+  it("reads the index of the {message, field, code} shape on 409 and 404", () => {
+    expect(describeSeedError(http(409, { message: "Changed.", field: "items[3].version", code: "version_conflict" }))).toMatchObject({ kind: "conflict", code: "version_conflict", field: "version", index: 3 });
+    expect(describeSeedError(http(404, { message: "Gone.", field: "items[1].lotId", code: "lot_not_found" }))).toMatchObject({ kind: "not-found", index: 1 });
+  });
+
+  it("gives a null index when no row is named", () => {
+    expect(describeSeedError(http(409, { message: "m", code: "has_lots" })).index).toBeNull();
+    expect(describeSeedError(http(400, { message: "Pick a date.", field: "pollinatedOn" })).index).toBeNull();
+    expect(describeSeedError(new Error("Network Error")).index).toBeNull();
+  });
+
+  it("keeps the first message per field and knows the sowing fields", () => {
+    const err = http(400, { errors: { "Items[1].SeedCount": ["a"], "Items[2].SeedCount": ["b"], Season: ["c"], NewLineName: ["d"] } });
+    expect(normalizeFieldErrors(err)).toEqual({ seedCount: "a", season: "c", newLineName: "d" });
+  });
+});

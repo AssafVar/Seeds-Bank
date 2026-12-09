@@ -12,6 +12,7 @@ import TablePagination from "@mui/material/TablePagination";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import GrassOutlinedIcon from "@mui/icons-material/GrassOutlined";
 import { INVENTORY_ROWS, parentLabel, shortDate } from "../../libs/seeds";
 import { srOnlySx } from "../../styles/selectionStyle";
 import RowMenu from "./RowMenu.jsx";
@@ -68,7 +69,17 @@ export default function SeedLotsTable({ items, actions, page, rowsPerPage, total
                       n(row.seedCount)
                     )}
                   </TableCell>
-                  <TableCell sx={num}>{hasLot && row.seedCount !== null ? n(row.sownCount) : ""}</TableCell>
+                  <TableCell sx={num}>
+                    {hasLot && row.seedCount !== null ? (
+                      row.sownCount > 0 ? (
+                        <Button size="small" aria-label={`Sowing history of ${tag}`} onClick={(e) => actions.onHistory(row, e.currentTarget)} sx={{ minHeight: 44, minWidth: 44, textDecoration: "underline", fontVariantNumeric: "tabular-nums" }}>{n(row.sownCount)}</Button>
+                      ) : (
+                        n(row.sownCount)
+                      )
+                    ) : (
+                      ""
+                    )}
+                  </TableCell>
                   <TableCell sx={{ ...num, fontWeight: 700 }}>{n(row.remaining)}</TableCell>
                   <TableCell sx={wide}>{row.becomes ? row.becomes.label : "No line: a parent was removed"}</TableCell>
                   <TableCell sx={{ ...widest, maxWidth: 160 }}>
@@ -77,7 +88,9 @@ export default function SeedLotsTable({ items, actions, page, rowsPerPage, total
                   <TableCell><StatusChip status={row.status} /></TableCell>
                   <TableCell>
                     <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", whiteSpace: "nowrap" }}>
-                      {/* Reserved: PR 4 puts the "Sow" button on has-seed rows here. */}
+                      {row.status === "hasSeed" && row.remaining > 0 && row.becomes && (
+                        <Button size="small" startIcon={<GrassOutlinedIcon />} aria-label={`Sow ${tag}`} onClick={(e) => actions.onSow(row, e.currentTarget)} sx={{ minHeight: 44, minWidth: 44 }}>Sow</Button>
+                      )}
                       <IconButton aria-label={`${hasLot ? "Edit harvest" : "Add harvest"} of ${tag}`} onClick={(e) => (hasLot ? actions.onEdit(row, e.currentTarget) : actions.onAdd(row, e.currentTarget))} sx={{ width: 44, height: 44 }}>
                         <EditOutlinedIcon />
                       </IconButton>

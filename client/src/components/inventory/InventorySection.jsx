@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link as RouterLink, useParams, useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -10,11 +10,13 @@ import LinearProgress from "@mui/material/LinearProgress";
 import Paper from "@mui/material/Paper";
 import Skeleton from "@mui/material/Skeleton";
 import TextField from "@mui/material/TextField";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import ClearIcon from "@mui/icons-material/Clear";
 import FilterAltOutlinedIcon from "@mui/icons-material/FilterAltOutlined";
+import GrassOutlinedIcon from "@mui/icons-material/GrassOutlined";
 import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import Toast, { useToast } from "../common/Toast.jsx";
 import useAuth from "../../hooks/useAuth";
@@ -23,6 +25,7 @@ import usePagedList from "../../hooks/usePagedList";
 import {
   INVENTORY_ROWS, SORT_OPTIONS, STATUS_CHIPS, STRIP_MAX, describeInventoryLoadError, groupSeedStrip, inventorySearch, lotsLabel, parseInventoryParams,
 } from "../../libs/seeds";
+import { sowToast, undoneToast } from "../../libs/sowing";
 import { getSeedLots } from "../../services/serverCalls";
 import { srOnlySx } from "../../styles/selectionStyle";
 import DeleteDialog from "./DeleteDialog.jsx";
@@ -30,7 +33,13 @@ import LotSheet from "./LotSheet.jsx";
 import PollinationSheet from "./PollinationSheet.jsx";
 import SeedLotCard from "./SeedLotCard.jsx";
 import SeedLotsTable from "./SeedLotsTable.jsx";
+import HarvestBanner from "./HarvestBanner.jsx";
 import SeedStrip from "./SeedStrip.jsx";
+import SowResultCard from "./SowResultCard.jsx";
+import SowSheet from "./SowSheet.jsx";
+import SowingHistorySheet from "./SowingHistorySheet.jsx";
+import UndoSowingDialog from "./UndoSowingDialog.jsx";
+import { linesUrl, runUndo } from "./undoSowingFlow";
 
 const PHONE_STEP = 25;
 
@@ -50,6 +59,9 @@ export default function InventorySection() {
   const [strip, setStrip] = useState({ status: "loading" });
   const [stripTick, setStripTick] = useState(0);
   const [polite, setPolite] = useState("");
+  const [result, setResult] = useState(null);
+  const navigate = useNavigate();
+  const location = useLocation();
   const { toast, showToast, closeToast } = useToast();
   const headingRef = useRef(null);
   const opener = useRef(null);
@@ -160,7 +172,41 @@ export default function InventorySection() {
     onAnother: open("lot", "another"),
     onPollination: open("pollination"),
     onDelete: open("delete"),
+    onSow: open("sow", "one"),
+    onHistory: open("history"),
   };
+  const harvestDayPath = `/app/projects/${encodeURIComponent(projectId)}/inventory/harvest-day`;
+  const linesPath = `/app/projects/${encodeURIComponent(projectId)}/lines`;
+
+  // ---- sowing: the toast, the result card and the undo ----
+  const undoNow = async (sowing) => {
+    const r = await runUndo(userId, projectId, sowing.id);
+    if (r.ok) {
+      setResult((c) => (c?.id === sowing.id ? null : c));
+      refreshAll();
+      showToast(r.gone ? r.message : undoneToast(sowing));
+    } else if (r.blocked) {
+      showToast(r.message, "error", { label: "Open Lines", onClick: () => navigate(linesUrl(projectId, sowing)) });
+    } else {
+      showToast(r.message, "error");
+    }
+  };
+  const sowed = (sowing) => {
+    setSheet(null);
+    setResult(sowing);
+    afterWrite.current = true;
+    refreshAll();
+    showToast(sowToast(sowing), "success", sowing.canUndo ? { label: "Undo", onClick: () => undoNow(sowing) } : null);
+  };
+  // Back from Harvest day after a sowing.
+  const sowedRef = useRef(sowed);
+  sowedRef.current = sowed;
+  const arrived = location.state?.sowed;
+  useEffect(() => {
+    if (!arrived) return;
+    navigate(`${location.pathname}${location.search}`, { replace: true, state: null });
+    sowedRef.current(arrived);
+  }, [arrived, navigate, location.pathname, location.search]);
   const showAll = () => setParams({ status: "all", q: "", plantId: "" });
 
   // ---- what to show ----
@@ -254,16 +300,23 @@ export default function InventorySection() {
     );
   }
 
+  const canSow = strip.status === "failed" || (strip.status === "ready" && strip.hasSeed > 0 && strip.data.groups.length > 0);
   const chipHeight = isMobile ? 44 : 40;
   return (
     <Box sx={{ display: "grid", gap: 2, minWidth: 0 }}>
       <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 1, flexWrap: "wrap" }}>
         <Typography component="h2" variant="h5" ref={headingRef} tabIndex={-1} sx={{ fontWeight: 700, outline: "none" }}>Inventory</Typography>
-        {/* Reserved: PR 4 puts "Sow" here, left of the page's primary action. */}
+        <Tooltip title={canSow ? "" : "No seed is ready to sow."}>
+          <Box component="span">
+            <Button variant="outlined" startIcon={<GrassOutlinedIcon />} disabled={!canSow} aria-describedby={canSow ? undefined : "sow-hint"} onClick={(e) => open("sow", "pick")(null, e.currentTarget)} sx={{ minHeight: 44 }}>Sow seed</Button>
+          </Box>
+        </Tooltip>
+        {!canSow && <Box id="sow-hint" sx={srOnlySx}>No seed is ready to sow.</Box>}
       </Box>
 
       {!projectEmpty && <SeedStrip strip={strip} onFilter={(status) => setParams({ status })} />}
-      {/* Reserved: PR 4 puts the "Harvest day" banner here, above the filters. */}
+      {strip.status === "ready" && strip.countLater + strip.notHarvested > 0 && <HarvestBanner count={strip.countLater + strip.notHarvested} to={harvestDayPath} />}
+      {result && <SowResultCard sowing={result} projectId={projectId} onDismiss={() => setResult(null)} onUndo={() => setSheet({ type: "undo", sowing: result })} />}
 
       {!projectEmpty && (
         <>
@@ -328,6 +381,50 @@ export default function InventorySection() {
       )}
       {sheet?.type === "delete" && (
         <DeleteDialog row={sheet.row} userId={userId} projectId={projectId} onClose={() => setSheet(null)} onDeleted={finish} onRefresh={() => finish("The list was refreshed.")} />
+      )}
+
+      {sheet?.type === "sow" && (
+        <SowSheet
+          key={`sow-${sheet.mode}-${sheet.row?.lotId ?? "list"}`}
+          mode={sheet.mode}
+          row={sheet.row}
+          userId={userId}
+          projectId={projectId}
+          harvestDayPath={harvestDayPath}
+          linesPath={linesPath}
+          hasUncounted={strip.status === "ready" && strip.countLater + strip.notHarvested > 0}
+          onClose={() => setSheet(null)}
+          onSowed={sowed}
+        />
+      )}
+      {sheet?.type === "history" && (
+        <SowingHistorySheet
+          row={sheet.row}
+          userId={userId}
+          projectId={projectId}
+          onClose={() => {
+            setSheet(null);
+            refreshAll();
+          }}
+          onUndone={(sowing, r) => {
+            refreshAll();
+            showToast(r?.gone || !sowing ? "Nothing to undo. It was already removed." : undoneToast(sowing));
+          }}
+        />
+      )}
+      {sheet?.type === "undo" && (
+        <UndoSowingDialog
+          userId={userId}
+          projectId={projectId}
+          sowingId={sheet.sowing.id}
+          onClose={() => setSheet(null)}
+          onUndone={(sowing, r) => {
+            setSheet(null);
+            setResult(null);
+            refreshAll();
+            showToast(r?.gone || !sowing ? "Nothing to undo. It was already removed." : undoneToast(sowing));
+          }}
+        />
       )}
 
       <Box role="status" sx={srOnlySx}>{polite}</Box>
