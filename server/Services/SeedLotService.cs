@@ -110,23 +110,32 @@ public class SeedLotService : ISeedLotService
 
         var ids = pageRows.Select(r => r.Id).ToList();
         var populations = ids.Count == 0
-            ? new Dictionary<long, List<string>>()
+            ? new Dictionary<long, List<LotSowingGroupDto>>()
             : (await (from sp in _db.SowingPopulations.AsNoTracking()
                       where sp.ProjectId == projectId && ids.Contains(sp.SowingId)
                       join p in _db.Populations.AsNoTracking().Where(x => x.ProjectId == projectId) on sp.PopulationId equals p.Id
+                      join ln in _db.Lines.AsNoTracking().Where(x => x.ProjectId == projectId) on p.LineId equals ln.Id
                       join f0 in _db.Fields.AsNoTracking().Where(x => x.ProjectId == projectId) on p.FieldId equals f0.Id into fg
                       from f in fg.DefaultIfEmpty()
                       orderby sp.Id
-                      select new { sp.SowingId, p.Season, p.Year, FieldName = f.Name }).ToListAsync())
+                      select new { sp.SowingId, p.Season, p.Year, p.Kind, p.Generation, LineName = ln.Name, FieldName = f.Name }).ToListAsync())
                 .GroupBy(x => x.SowingId)
-                .ToDictionary(g => g.Key, g => g.Select(x => PopulationNames.Name(x.Season, x.Year, x.FieldName)).Distinct().ToList());
+                .ToDictionary(g => g.Key, g => g
+                    .Select(x => new LotSowingGroupDto
+                    {
+                        LineName = x.LineName,
+                        Label = x.Kind is { } kind && x.Generation is { } generation ? TagFormatter.Label(kind, generation) : string.Empty,
+                        PopulationName = PopulationNames.Name(x.Season, x.Year, x.FieldName),
+                    })
+                    .DistinctBy(x => x.PopulationName).ToList());
 
         return new PagedResultDto<LotSowingDto>
         {
             Items = pageRows.Select(r => new LotSowingDto
             {
                 SowingId = r.Id, SownOn = r.SownOn, Quantity = r.Quantity, Total = r.Total, CreatedAt = r.CreatedAt,
-                Populations = populations.GetValueOrDefault(r.Id) ?? new List<string>(),
+                Populations = (populations.GetValueOrDefault(r.Id) ?? new List<LotSowingGroupDto>()).Select(g => g.PopulationName).ToList(),
+                Groups = populations.GetValueOrDefault(r.Id) ?? new List<LotSowingGroupDto>(),
             }).ToList(),
             TotalCount = total, Page = page, PageSize = pageSize,
         };
