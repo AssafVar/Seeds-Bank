@@ -87,7 +87,8 @@ describe("sowing plan", () => {
     const args = { picked: [{ row: lotRow(1), text: "50" }], season: "Spring", year: "2028", sownOn: "2026-12-01", fieldId: "7", startNewLine: true, newLineName: " Early " };
     const plan = buildPlan(args);
     expect(plan).toEqual({ items: [{ lotId: 1, quantity: 50 }], sownOn: "2026-12-01", season: "Spring", year: 2028, fieldId: 7, startNewLine: true, newLineName: "Early" });
-    expect(previewKey(plan)).toBe(previewKey(buildPlan({ ...args, newLineName: "" })));
+    expect(previewKey(plan)).not.toBe(previewKey(buildPlan({ ...args, newLineName: "" })));
+    expect(previewKey(plan)).toBe(previewKey(buildPlan(args)));
     expect(buildPlan({ ...args, fieldId: "", newLineName: "" })).not.toHaveProperty("fieldId");
   });
 });

@@ -428,7 +428,7 @@ export default function InventorySection() {
       )}
 
       <Box role="status" sx={srOnlySx}>{polite}</Box>
-      <Toast toast={toast} onClose={closeToast} />
+      <Toast toast={toast} onClose={closeToast} lift={sheet && isMobile ? 76 : 0} />
     </Box>
   );
 }

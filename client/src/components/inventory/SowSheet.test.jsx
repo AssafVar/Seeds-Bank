@@ -233,9 +233,26 @@ describe("SowSheet step 2", () => {
     expect(await screen.findByText("Each founder plant starts its own line, as S1.")).toBeInTheDocument();
     expect(screen.getByText("Starts a new line")).toBeInTheDocument();
     userEvent.type(screen.getByLabelText("New line name (optional)"), "Early Red");
+    // The tags depend on the name: Sow waits for a fresh preview that carries it.
+    expect(confirmButton("Sow 240 seeds")).toBeDisabled();
+    await waitFor(() => expect(confirmButton("Sow 240 seeds")).toBeEnabled(), { timeout: 4000 });
+    expect(api.getSowingPreview).toHaveBeenCalledTimes(2);
+    expect(api.getSowingPreview.mock.calls[1][2]).toMatchObject({ newLineName: "Early Red" });
     await click(confirmButton("Sow 240 seeds"));
     await waitFor(() => expect(api.sow).toHaveBeenCalled());
     expect(api.sow.mock.calls[0][2]).toMatchObject({ newLineName: "Early Red", startNewLine: false });
+  });
+
+  it("says each plant starts its own line when every group starts one", async () => {
+    api.getSeedLots.mockResolvedValue(page([lot(1), lot(2, 100)]));
+    api.getSowingPreview.mockResolvedValue(
+      preview({ total: 340, items: [previewItem(1), previewItem(2, 100)], groups: [group({ startsNewLine: true }), group({ startsNewLine: true, label: "BG-S1", lotIds: [2] })] })
+    );
+    renderSheet({ mode: "pick", row: undefined, preselected: [lot(1), lot(2, 100)] });
+    await screen.findByText("2 lots · 340 seedlings");
+    await next();
+    expect(await screen.findByText(/Each plant starts its own line, so each gets its own population\./)).toBeInTheDocument();
+    expect(screen.queryByText(/different lines or generations/)).not.toBeInTheDocument();
   });
 
   it("founders starting several lines get no name field", async () => {
@@ -279,6 +296,7 @@ describe("SowSheet step 2", () => {
     renderSheet();
     await next();
     userEvent.type(await screen.findByLabelText("New line name (optional)"), "Early");
+    await waitFor(() => expect(confirmButton("Sow 240 seeds")).toBeEnabled(), { timeout: 4000 });
     await click(confirmButton("Sow 240 seeds"));
     expect(await screen.findByText("These seeds start one new line per pair of parents. Leave the name blank, or sow one pair of parents at a time.")).toBeInTheDocument();
     expect(screen.queryByLabelText("New line name (optional)")).not.toBeInTheDocument();
@@ -290,6 +308,7 @@ describe("SowSheet step 2", () => {
     renderSheet();
     await next();
     userEvent.type(await screen.findByLabelText("New line name (optional)"), "Early");
+    await waitFor(() => expect(confirmButton("Sow 240 seeds")).toBeEnabled(), { timeout: 4000 });
     await click(confirmButton("Sow 240 seeds"));
     expect(await screen.findByText("A line with this name exists. Pick another name.")).toBeInTheDocument();
   });

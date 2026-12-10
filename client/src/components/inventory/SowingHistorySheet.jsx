@@ -56,7 +56,11 @@ export default function SowingHistorySheet({ row: initialRow, userId, projectId,
             <Typography sx={{ fontWeight: 700 }}>
               {`${dateText(s.sownOn)} · ${s.quantity.toLocaleString()} ${s.quantity === 1 ? "seed" : "seeds"} from this lot · ${s.total.toLocaleString()} in the sowing`}
             </Typography>
-            {(s.populations ?? []).length > 0 && <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{s.populations.join(", ")}</Typography>}
+            {(s.groups ?? []).length > 0 ? (
+              s.groups.map((g, i) => <Typography key={i} variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{`${g.lineName} · ${g.label} — ${g.populationName}`}</Typography>)
+            ) : (
+              (s.populations ?? []).length > 0 && <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>{s.populations.join(", ")}</Typography>
+            )}
             <Box>
               <Button color="error" startIcon={<UndoOutlinedIcon />} onClick={() => setUndoing(s.sowingId)} aria-label={`Undo sowing of ${dateText(s.sownOn)}`} sx={{ minHeight: 44 }}>Undo sowing</Button>
             </Box>

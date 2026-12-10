@@ -24,7 +24,7 @@ const num = { textAlign: "right", fontVariantNumeric: "tabular-nums" };
 const wide = { display: { xs: "none", lg: "table-cell" } };
 const widest = { display: { xs: "none", xl: "table-cell" } };
 // Tighter cells below lg so the row actions stay on screen at ~900px.
-const tableSx = { minWidth: 0, "& .MuiTableCell-root": { px: { xs: 1, lg: 2 } } };
+const tableSx = { minWidth: 0, "& .MuiTableCell-root": { px: { xs: 1, lg: 1.75 } } };
 const n = (v) => (v === null || v === undefined ? "" : v.toLocaleString());
 
 // Desktop list of seed lots.

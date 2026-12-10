@@ -51,6 +51,13 @@ describe("Sowing history", () => {
     expect(api.getLotSowings).toHaveBeenCalledWith("u1", "p1", 11, { page: 1, pageSize: 25 });
   });
 
+  it("shows each population as line, label and place, and falls back to the names", async () => {
+    api.getLotSowings.mockResolvedValue(history([entry(5, { groups: [{ lineName: "RevLine A", label: "S1", populationName: "Spring 2027 · No field yet" }] }), entry(6)]));
+    renderSheet();
+    expect(await screen.findByText("RevLine A · S1 — Spring 2027 · No field yet")).toBeInTheDocument();
+    expect(screen.getByText("RA-S1 Autumn 2027")).toBeInTheDocument();
+  });
+
   it("shows the empty state, a load error with Try again, and the 403 text", async () => {
     api.getLotSowings.mockResolvedValueOnce(history([]));
     const first = renderSheet();

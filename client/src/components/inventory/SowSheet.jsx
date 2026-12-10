@@ -124,6 +124,8 @@ export default function SowSheet({ mode, row, preselected, userId, projectId, ha
   );
   const options = newLine ? { kind: "pair" } : lineOptions(preview.data);
   const nameShown = !nameBlocked && (options.kind === "founder-one" || (options.kind === "pair" && newLine));
+  const currentKey = previewKey(plan);
+  const stale = step === 2 && preview.status === "ready" && preview.key !== currentKey;
   const nameError = nameShown && lineName.trim() && !LINE_NAME_RULE.test(lineName.trim()) ? "A line name can use letters, numbers, spaces and hyphens, up to 40 characters." : lineError;
 
   // ---- editing step 1 ----
@@ -271,6 +273,13 @@ export default function SowSheet({ mode, row, preselected, userId, projectId, ha
     loadPreview(next);
   };
 
+  // The tags depend on the line name, so a changed name asks again once typing settles.
+  useEffect(() => {
+    if (step !== 2 || preview.status !== "ready" || preview.key === currentKey || nameError || busyRef.current) return undefined;
+    const t = setTimeout(() => loadPreview(plan), 700);
+    return () => clearTimeout(t);
+  }, [step, preview.status, preview.key, currentKey, nameError, plan, loadPreview]);
+
   const next = () => {
     if (!validation.ok || busy) return;
     setFieldErrors({});
@@ -284,7 +293,7 @@ export default function SowSheet({ mode, row, preselected, userId, projectId, ha
 
   // ---- the sowing ----
   const confirm = async () => {
-    if (busyRef.current || preview.status !== "ready" || nameError) return;
+    if (busyRef.current || preview.status !== "ready" || stale || nameError) return;
     const key = planKey(plan);
     if (request.current.key !== key) request.current = { key, id: newRequestId() };
     busyRef.current = true;
@@ -479,6 +488,7 @@ export default function SowSheet({ mode, row, preselected, userId, projectId, ha
       {nameShown && (
         <TextField
           label="New line name (optional)" value={lineName} onChange={(e) => { setLineName(e.target.value); setLineError(""); }}
+          onBlur={() => { if (stale && !nameError) loadPreview(plan); }}
           error={Boolean(nameError)} helperText={nameError || "Leave empty to use the plant's name."} FormHelperTextProps={{ role: nameError ? "alert" : undefined }}
           inputProps={{ maxLength: 100, "aria-invalid": Boolean(nameError) }} disabled={busy} sx={fieldSx} fullWidth
         />
@@ -496,7 +506,7 @@ export default function SowSheet({ mode, row, preselected, userId, projectId, ha
         </Box>
       )}
       {preview.status === "ready" && data.groups.length > 1 && (
-        <Alert severity="info">{`These seeds become ${data.groups.length} populations. Their parents are in different lines or generations, so each group gets its own population.`}</Alert>
+        <Alert severity="info">{`These seeds become ${data.groups.length} populations. ${data.groups.every((g) => g.startsNewLine) ? "Each plant starts its own line, so each gets its own population." : "Their parents are in different lines or generations, so each group gets its own population."}`}</Alert>
       )}
       {preview.status === "ready" && (
         <Box component="ul" aria-label="Populations" sx={{ m: 0, p: 0, display: "grid", gap: 1 }}>
@@ -550,7 +560,7 @@ export default function SowSheet({ mode, row, preselected, userId, projectId, ha
         ) : (
           <>
             <Button onClick={back} disabled={busy} sx={{ minHeight: 44 }}>Back</Button>
-            <Button type="submit" variant="contained" disabled={busy || preview.status !== "ready" || Boolean(nameError)} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
+            <Button type="submit" variant="contained" disabled={busy || preview.status !== "ready" || stale || Boolean(nameError)} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
               {busy ? "Sowing…" : sowLabel}
             </Button>
           </>

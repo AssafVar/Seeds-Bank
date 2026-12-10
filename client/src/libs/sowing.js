@@ -135,7 +135,8 @@ export function buildPlan({ picked, season, year, sownOn, fieldId, startNewLine,
   };
 }
 // What the preview depends on: never the typed line name.
-export const previewKey = (plan) => JSON.stringify({ ...plan, newLineName: undefined });
+// The line name is part of it: tags take their prefix from the line name.
+export const previewKey = (plan) => JSON.stringify(plan);
 export const planKey = (plan) => JSON.stringify(plan);
 
 export const LINE_NAME_RULE = /^[\p{L}\p{N} -]{1,40}$/u;

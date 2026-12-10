@@ -67,7 +67,7 @@ export default function HarvestRow({ row, id, phone, value, state, busy, inputRe
 
   if (!phone) {
     return (
-      <TableRow hover sx={{ height: 56 }}>
+      <TableRow hover sx={{ height: 56, "& .MuiTableCell-root": { py: 0.75 } }}>
         <TableCell component="th" scope="row" sx={{ fontWeight: 700, overflowWrap: "anywhere" }}>
           {tag}
           {row.isSelf && <Typography component="span" variant="caption" color="text.secondary">{" · selfed"}</Typography>}

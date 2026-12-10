@@ -89,6 +89,7 @@ export default function HarvestDayPage() {
   const [polite, setPolite] = useState("");
   const { toast, showToast, closeToast } = useToast();
   const inputs = useRef({});
+  const cardRef = useRef(null);
   const savingRef = useRef(false);
   const ready = useRef(false);
   const focused = useRef(false);
@@ -135,6 +136,11 @@ export default function HarvestDayPage() {
     };
   }, [userId, projectId, tick, fetchRows]);
 
+  // After a save, focus moves to the "Counts saved" card.
+  useEffect(() => {
+    if (card && !saving) cardRef.current?.focus();
+  }, [card, saving, load.rows]);
+
   // ---- the draft ----
   useEffect(() => {
     if (!ready.current) return undefined;
@@ -167,6 +173,7 @@ export default function HarvestDayPage() {
 
   // ---- typing ----
   const change = (key, value) => {
+    setRestored(false);
     setEntries((e) => ({ ...e, [key]: value }));
     setRowState((s) => {
       if (!s[key] || s[key].kind === "gone") return s;
@@ -211,7 +218,6 @@ export default function HarvestDayPage() {
     setCard({ seeds, lots: sowable });
     showToast(savedToast(count, seeds));
     setPolite(`Saved ${plural(count, "count", "counts")}`);
-    focused.current = false;
     setTick((n) => n + 1);
   };
 
@@ -484,7 +490,7 @@ export default function HarvestDayPage() {
       <Typography color="text.secondary" sx={{ mt: -1 }}>Enter the seeds you counted. Leave a row empty to count it later.</Typography>
 
       {card && (
-        <Paper variant="outlined" role="status" sx={{ p: 1.5, borderRadius: 3, display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
+        <Paper ref={cardRef} tabIndex={-1} variant="outlined" role="status" sx={{ p: 1.5, borderRadius: 3, outline: "none", display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
           <Box sx={{ flex: 1, minWidth: 220, display: "grid", gap: 1 }}>
             <Typography sx={{ fontWeight: 700 }}>{`Counts saved. ${nf(seedsReady)} ${seedsReady === 1 ? "seed is" : "seeds are"} ready to sow.`}</Typography>
             <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
@@ -589,7 +595,7 @@ export default function HarvestDayPage() {
       )}
 
       <Box role="status" sx={srOnlySx}>{polite}</Box>
-      <Toast toast={toast} onClose={closeToast} />
+      <Toast toast={toast} onClose={closeToast} lift={phone ? (sheet ? 76 : showBar ? 64 : 0) : 0} />
     </Box>
   );
 }

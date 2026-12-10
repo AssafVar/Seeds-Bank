@@ -123,6 +123,7 @@ describe("Harvest day", () => {
     ]);
     expect(await screen.findByText("Saved 2 counts: 170 seeds.")).toBeInTheDocument();
     expect(screen.getByText("Counts saved. 170 seeds are ready to sow.")).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByText("Counts saved. 170 seeds are ready to sow.").closest("[tabindex='-1']")).toHaveFocus());
     expect(screen.getByRole("button", { name: "Sow these seeds" })).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("textbox", { name: "Seeds counted for RA-001" })).not.toBeInTheDocument());
     expect(await field("RA-002")).toHaveValue("");
@@ -259,6 +260,8 @@ describe("Harvest day", () => {
     expect(await screen.findByText("Your unsaved counts were restored.")).toBeInTheDocument();
     expect(await field("RA-001")).toHaveValue("33");
     expect(screen.getByText("1 of 3 entered")).toBeInTheDocument();
+    await typeIn("RA-002", "4");
+    expect(screen.queryByText("Your unsaved counts were restored.")).not.toBeInTheDocument();
   });
 
   it("leaves at once when nothing was typed", async () => {
