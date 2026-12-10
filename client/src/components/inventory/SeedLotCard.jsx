@@ -5,6 +5,7 @@ import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 import AddOutlinedIcon from "@mui/icons-material/AddOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import GrassOutlinedIcon from "@mui/icons-material/GrassOutlined";
 import { parentLabel, shortDate } from "../../libs/seeds";
 import RowMenu from "./RowMenu.jsx";
 import StatusChip from "./StatusChip.jsx";
@@ -75,7 +76,9 @@ export default function SeedLotCard({ row, actions }) {
             </>
           )}
         </Box>
-        {/* Reserved: PR 4 puts the "Sow" button on has-seed rows here. */}
+        {row.status === "hasSeed" && row.remaining > 0 && row.becomes && (
+          <Button variant="outlined" fullWidth startIcon={<GrassOutlinedIcon />} aria-label={`Sow ${tag}`} onClick={(e) => actions.onSow(row, e.currentTarget)} sx={{ minHeight: 44 }}>Sow</Button>
+        )}
         {row.status === "notHarvested" && (
           <Button variant="outlined" fullWidth startIcon={<AddOutlinedIcon />} onClick={(e) => actions.onAdd(row, e.currentTarget)} sx={{ minHeight: 44 }}>Add harvest</Button>
         )}

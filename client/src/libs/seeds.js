@@ -157,27 +157,43 @@ export function validateLotForm({ count, date, sown = 0, pollinatedOn, today }) 
 }
 
 // ---- server errors ----
-const KNOWN_FIELDS = ["seedCount", "harvestedOn", "storage", "note", "pollinatedOn", "plantIds", "version", "q"];
+const KNOWN_FIELDS = [
+  "seedCount", "harvestedOn", "storage", "note", "pollinatedOn", "plantIds", "version", "q",
+  "lotId", "pollinationId", "quantity", "items", "season", "year", "sownOn", "fieldId", "newLineName",
+];
 const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 // "$.seedCount", "Request.SeedCount", "SeedCount", "PlantIds[0]" -> "seedCount", "seedCount", "seedCount", "plantIds".
 export const normalizeFieldKey = (key) => (typeof key === "string" ? lowerFirst((key.split(".").pop() ?? "").replace(/\[\d*\]$/, "")) : "");
 
-// { field: first message } for the known form fields of a 400.
-export function normalizeFieldErrors(err) {
+// "items[2].seedCount" -> 2; a key without an item index -> null.
+export const fieldIndex = (key) => {
+  const m = typeof key === "string" ? key.match(/\[(\d+)\]/) : null;
+  return m ? Number(m[1]) : null;
+};
+
+// [{ field, index, message }] for the known form fields of a 400 / 409 / 404, in server order.
+function fieldHits(err) {
   const data = err?.response?.data;
-  const out = {};
+  const hits = [];
   if (data && typeof data === "object") {
     if (data.errors && typeof data.errors === "object") {
       for (const [key, messages] of Object.entries(data.errors)) {
         const field = normalizeFieldKey(key);
         const first = Array.isArray(messages) ? messages.find((m) => typeof m === "string") : null;
-        if (KNOWN_FIELDS.includes(field) && first && !out[field]) out[field] = first;
+        if (KNOWN_FIELDS.includes(field) && first) hits.push({ field, index: fieldIndex(key), message: first });
       }
     } else if (typeof data.message === "string" && typeof data.field === "string") {
       const field = normalizeFieldKey(data.field);
-      if (KNOWN_FIELDS.includes(field)) out[field] = data.message;
+      if (KNOWN_FIELDS.includes(field)) hits.push({ field, index: fieldIndex(data.field), message: data.message });
     }
   }
+  return hits;
+}
+
+// { field: first message } for the known form fields of a 400.
+export function normalizeFieldErrors(err) {
+  const out = {};
+  for (const h of fieldHits(err)) if (!out[h.field]) out[h.field] = h.message;
   return out;
 }
 
@@ -188,20 +204,21 @@ const GENERIC = {
   notFound: "That was not found. It may have been removed.",
 };
 
-// { kind, status, code, field, message, plantIds }. kind: validation | conflict |
+// { kind, status, code, field, index, message, plantIds }. `index` is the item a field
+// key like "items[2].seedCount" names (null when none). kind: validation | conflict |
 // rate | forbidden | not-found | network. Never returns the raw server object, and
 // the message is only a server message for the codes that echo counts.
 export function describeSeedError(err) {
   const d = errorDetails(err, "");
   const data = err?.response?.data;
   const status = d.status;
-  const base = { status, code: d.code, field: null, plantIds: [], message: GENERIC.network };
+  const hit = fieldHits(err)[0];
+  const base = { status, code: d.code, field: null, index: hit?.index ?? fieldIndex(data?.field), plantIds: [], message: GENERIC.network };
   if (status === 429) return { ...base, kind: "rate", message: GENERIC.rate };
   if (status === 403) return { ...base, kind: "forbidden", message: GENERIC.forbidden };
   if (status === 404) return { ...base, kind: "not-found", message: GENERIC.notFound };
   if (status === 400 || status === 409) {
-    const fields = normalizeFieldErrors(err);
-    const [field, fieldMessage] = Object.entries(fields)[0] ?? [];
+    const { field, message: fieldMessage } = hit ?? {};
     const plantIds = Array.isArray(data?.plantIds) ? data.plantIds.filter((x) => typeof x === "string") : [];
     const title = typeof data?.title === "string" && data.title ? data.title : "";
     const message = fieldMessage || d.message || title || GENERIC.network;

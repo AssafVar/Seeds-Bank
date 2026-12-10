@@ -16,7 +16,8 @@ export function useToast() {
   return { toast, showToast, closeToast };
 }
 
-export default function Toast({ toast, onClose }) {
+// `lift` (px) raises it on a phone above a sticky bar or sheet footer.
+export default function Toast({ toast, onClose, lift = 0 }) {
   const isError = toast?.severity === "error";
   return (
     <Snackbar
@@ -28,7 +29,7 @@ export default function Toast({ toast, onClose }) {
       }}
       anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
       // Clear the phone bottom tab bar.
-      sx={{ bottom: { xs: `calc(${BOTTOM_NAV_HEIGHT + 16}px + env(safe-area-inset-bottom))`, sm: 24 } }}
+      sx={{ bottom: { xs: `calc(${BOTTOM_NAV_HEIGHT + 16 + lift}px + env(safe-area-inset-bottom))`, sm: 24 } }}
     >
       {toast ? (
         <Alert

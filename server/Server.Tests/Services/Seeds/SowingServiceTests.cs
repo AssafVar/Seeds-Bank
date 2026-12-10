@@ -155,6 +155,22 @@ public class SowingServiceTests
     }
 
     [Fact]
+    public async Task The_lot_history_names_the_new_line_and_label_a_sowing_created()
+    {
+        var w = await NewAsync();
+        var request = TestServices.SowRequest((w.Lots[0], 2));
+        request.StartNewLine = true;
+        request.NewLineName = "Roma selfs";
+        await w.S.Sowings.SowAsync(P, request);
+
+        var page = await w.S.SeedLots.GetSowingsAsync(P, w.Lots[0], new SowingHistoryQuery());
+
+        var group = Assert.Single(page!.Items.Single().Groups);
+        Assert.Equal(("Roma selfs", "S1"), (group.LineName, group.Label));
+        Assert.Equal(page.Items.Single().Populations.Single(), group.PopulationName);
+    }
+
+    [Fact]
     public async Task One_sowing_splits_into_one_population_per_line_kind_and_generation()
     {
         var w = await NewAsync();
@@ -579,6 +595,11 @@ public class SowingServiceTests
         Assert.Equal(3, page!.TotalCount);
         Assert.Equal(new[] { 3, 2 }, page.Items.Select(i => i.Quantity));
         Assert.Equal("Spring 2027 · No field yet", page.Items[0].Populations.Single());
+        // Where the seedlings went: the same population, with its line and generation label.
+        var group = Assert.Single(page.Items[0].Groups);
+        Assert.Equal(page.Items[0].Populations.Single(), group.PopulationName);
+        Assert.Equal("Roma", group.LineName);
+        Assert.Equal("S2", group.Label);
         Assert.Equal(1, (await w.S.SeedLots.GetSowingsAsync(P, w.Lots[0], new SowingHistoryQuery { Page = 2, PageSize = 2 }))!.Items.Count);
         Assert.Null(await w.S.SeedLots.GetSowingsAsync(P, 999_999, new SowingHistoryQuery()));
         Assert.Null(await w.S.SeedLots.GetSowingsAsync("another-project", w.Lots[0], new SowingHistoryQuery()));

@@ -329,7 +329,8 @@ describe("Mark selfed success and Undo", () => {
     expect(screen.getByText(/2 plants marked selfed\. Add the seed count in Inventory after harvest\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Inventory" })).toHaveAttribute("href", "/app/projects/p1/inventory?status=notHarvested");
     await waitFor(() => expect(api.getKeptPlants).toHaveBeenCalledTimes(2));
-    expect(screen.getByRole("heading", { level: 1, name: "Mark selfed" })).toHaveFocus();
+    // Focus moves once the refetch has resolved, not when it starts.
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Mark selfed" })).toHaveFocus());
   });
 
   it("undoes through the toast and re-ticks the plants", async () => {

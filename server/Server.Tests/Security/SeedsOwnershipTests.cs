@@ -108,6 +108,16 @@ public class SeedsOwnershipTests
         Assert.Equal((400, "lot_not_found", "items[1].lotId"), (lotForeign.StatusCode, lotForeign.Code, lotForeign.Field));
         Assert.Equal((lotUnknown.StatusCode, lotUnknown.Code, lotUnknown.Field, lotUnknown.Message), (lotForeign.StatusCode, lotForeign.Code, lotForeign.Field, lotForeign.Message));
 
+        // A's pollination as a Harvest day item in B's project is the same as an unknown pollination.
+        BulkCountsRequest BulkPollination(long id) => new()
+        {
+            Items = new() { new BulkCountItem { PollinationId = id, SeedCount = 5 } },
+        };
+        var poForeign = await Thrown(() => s.SeedLots.SetCountsAsync(TwoUsers.ProjectB, BulkPollination(w.PollA.Id)));
+        var poUnknown = await Thrown(() => s.SeedLots.SetCountsAsync(TwoUsers.ProjectB, BulkPollination(987654321)));
+        Assert.Equal((400, "pollination_not_found", "items[0].pollinationId"), (poForeign.StatusCode, poForeign.Code, poForeign.Field));
+        Assert.Equal((poUnknown.StatusCode, poUnknown.Code, poUnknown.Field, poUnknown.Message), (poForeign.StatusCode, poForeign.Code, poForeign.Field, poForeign.Message));
+
         Assert.Equal(beforeA, await SeedSnapshotAsync(w.T, TwoUsers.ProjectA));
         Assert.Equal(beforeB, await SeedSnapshotAsync(w.T, TwoUsers.ProjectB));
     }

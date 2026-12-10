@@ -660,7 +660,7 @@ export const undoSelfBatch = async (userId, projectId, batchId) => {
   await api.delete(`${projectPath(userId, projectId)}/pollinations/batches/${encodeURIComponent(batchId)}`);
 };
 
-// params: page, pageSize (max 500), q, status (all|hasSeed|empty|countLater|notHarvested),
+// params: page, pageSize (max 500), q, status (all|hasSeed|empty|countLater|notHarvested|toCount),
 // plantId, pollinationId, sort (harvest|remaining|parent|created).
 // Returns { items, totalCount, page, pageSize, totalPages }.
 export const getSeedLots = async (userId, projectId, { page = 1, pageSize = 25, q, status, plantId, pollinationId, sort } = {}) => {
@@ -701,4 +701,46 @@ export const updatePollination = async (userId, projectId, pollinationId, body) 
 // Only for a pollination with no lot (no query string). 409 has_lots, has_sowings; 404.
 export const deletePollination = async (userId, projectId, pollinationId) => {
   await api.delete(`${projectPath(userId, projectId)}/pollinations/${encodeURIComponent(pollinationId)}`);
+};
+
+// ---- Breeding: Harvest day counts, sowing and its undo ----
+// All of these rethrow; read the failure with describeSeedError. Counts, preview, sow
+// and undo share one heavy rate budget (429).
+
+// Body items: each has exactly one of { lotId, version } or { pollinationId }, plus seedCount
+// and optional harvestedOn. All or nothing. Returns { items: SeedLotDto[] } in request order.
+export const setSeedCounts = async (userId, projectId, items) => {
+  const response = await api.post(`${projectPath(userId, projectId)}/seed-lots/counts`, { items });
+  return response.data;
+};
+
+// plan: { items: [{ lotId, quantity }], sownOn?, season, year?, fieldId?, lineId?, startNewLine, newLineName? }.
+// Returns { total, items, groups }.
+export const getSowingPreview = async (userId, projectId, plan) => {
+  const response = await api.post(`${projectPath(userId, projectId)}/sowings/preview`, plan);
+  return response.data;
+};
+
+// plan + clientRequestId. 201 is new, 200 with replayed: true is a retry; both resolve to the sowing.
+export const sow = async (userId, projectId, body) => {
+  const response = await api.post(`${projectPath(userId, projectId)}/sowings`, body);
+  return response.data;
+};
+
+export const getSowing = async (userId, projectId, sowingId) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/sowings/${encodeURIComponent(sowingId)}`);
+  return response.data;
+};
+
+// 204. 404 not there or already undone. 409 undo_blocked.
+export const undoSowing = async (userId, projectId, sowingId) => {
+  await api.delete(`${projectPath(userId, projectId)}/sowings/${encodeURIComponent(sowingId)}`);
+};
+
+// params: page, pageSize. Returns { items: [{ sowingId, sownOn, quantity, total, populations, createdAt }], totalCount, ... }.
+export const getLotSowings = async (userId, projectId, lotId, { page = 1, pageSize = 25 } = {}) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/seed-lots/${encodeURIComponent(lotId)}/sowings`, {
+    params: cleanParams({ page, pageSize }),
+  });
+  return response.data;
 };

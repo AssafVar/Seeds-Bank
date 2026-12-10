@@ -19,7 +19,10 @@ public static class SeedLotStatuses
     public const string CountLater = "countLater";
     public const string NotHarvested = "notHarvested";
 
-    public static readonly string[] Filters = { "all", HasSeed, Empty, CountLater, NotHarvested };
+    // A filter only (never a row's status): countLater and notHarvested together, for the Harvest day page.
+    public const string ToCount = "toCount";
+
+    public static readonly string[] Filters = { "all", HasSeed, Empty, CountLater, NotHarvested, ToCount };
 }
 
 // One harvest of a pollination. SeedCount is null while the count is still to

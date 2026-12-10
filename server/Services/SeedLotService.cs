@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using SeedsBank.Server.Data;
 using SeedsBank.Server.DTOs;
 using SeedsBank.Server.Models;
@@ -13,9 +14,12 @@ public class SeedLotService : ISeedLotService
 
     private readonly AppDbContext _db;
 
-    public SeedLotService(AppDbContext db)
+    private readonly PedigreeOptions _options;
+
+    public SeedLotService(AppDbContext db, IOptions<PedigreeOptions> options)
     {
         _db = db;
+        _options = options.Value;
     }
 
     // ---- the Inventory ----
@@ -25,7 +29,7 @@ public class SeedLotService : ISeedLotService
         var status = query.Status?.Trim() ?? "all";
         var sort = query.Sort?.Trim() ?? "harvest";
         if (!SeedLotStatuses.Filters.Contains(status))
-            throw Invalid("status", "The status is all, hasSeed, empty, countLater or notHarvested.");
+            throw Invalid("status", "The status is all, hasSeed, empty, countLater, notHarvested or toCount.");
         if (sort is not ("harvest" or "remaining" or "parent" or "created"))
             throw Invalid("sort", "Sort by harvest, remaining, parent or created.");
         var search = InputRules.ValidateSearch(query.Q);
@@ -43,6 +47,8 @@ public class SeedLotService : ISeedLotService
         {
             SeedLotStatuses.NotHarvested => rows.Where(r => r.Lot == null || (r.Lot.HarvestedOn == null && r.Lot.SeedCount == null)),
             SeedLotStatuses.CountLater => rows.Where(r => r.Lot != null && r.Lot.SeedCount == null && r.Lot.HarvestedOn != null),
+            SeedLotStatuses.ToCount => rows.Where(r => r.Lot == null || (r.Lot.HarvestedOn == null && r.Lot.SeedCount == null)
+                || (r.Lot.SeedCount == null && r.Lot.HarvestedOn != null)),
             SeedLotStatuses.HasSeed => rows.Where(r => r.Lot != null && r.Lot.SeedCount != null && r.Lot.SownCount < r.Lot.SeedCount),
             SeedLotStatuses.Empty => rows.Where(r => r.Lot != null && r.Lot.SeedCount != null && r.Lot.SownCount >= r.Lot.SeedCount),
             _ => rows,
@@ -104,23 +110,32 @@ public class SeedLotService : ISeedLotService
 
         var ids = pageRows.Select(r => r.Id).ToList();
         var populations = ids.Count == 0
-            ? new Dictionary<long, List<string>>()
+            ? new Dictionary<long, List<LotSowingGroupDto>>()
             : (await (from sp in _db.SowingPopulations.AsNoTracking()
                       where sp.ProjectId == projectId && ids.Contains(sp.SowingId)
                       join p in _db.Populations.AsNoTracking().Where(x => x.ProjectId == projectId) on sp.PopulationId equals p.Id
+                      join ln in _db.Lines.AsNoTracking().Where(x => x.ProjectId == projectId) on p.LineId equals ln.Id
                       join f0 in _db.Fields.AsNoTracking().Where(x => x.ProjectId == projectId) on p.FieldId equals f0.Id into fg
                       from f in fg.DefaultIfEmpty()
                       orderby sp.Id
-                      select new { sp.SowingId, p.Season, p.Year, FieldName = f.Name }).ToListAsync())
+                      select new { sp.SowingId, p.Season, p.Year, p.Kind, p.Generation, LineName = ln.Name, FieldName = f.Name }).ToListAsync())
                 .GroupBy(x => x.SowingId)
-                .ToDictionary(g => g.Key, g => g.Select(x => PopulationNames.Name(x.Season, x.Year, x.FieldName)).Distinct().ToList());
+                .ToDictionary(g => g.Key, g => g
+                    .Select(x => new LotSowingGroupDto
+                    {
+                        LineName = x.LineName,
+                        Label = x.Kind is { } kind && x.Generation is { } generation ? TagFormatter.Label(kind, generation) : string.Empty,
+                        PopulationName = PopulationNames.Name(x.Season, x.Year, x.FieldName),
+                    })
+                    .DistinctBy(x => x.PopulationName).ToList());
 
         return new PagedResultDto<LotSowingDto>
         {
             Items = pageRows.Select(r => new LotSowingDto
             {
                 SowingId = r.Id, SownOn = r.SownOn, Quantity = r.Quantity, Total = r.Total, CreatedAt = r.CreatedAt,
-                Populations = populations.GetValueOrDefault(r.Id) ?? new List<string>(),
+                Populations = (populations.GetValueOrDefault(r.Id) ?? new List<LotSowingGroupDto>()).Select(g => g.PopulationName).ToList(),
+                Groups = populations.GetValueOrDefault(r.Id) ?? new List<LotSowingGroupDto>(),
             }).ToList(),
             TotalCount = total, Page = page, PageSize = pageSize,
         };
@@ -232,71 +247,124 @@ public class SeedLotService : ISeedLotService
 
     // ---- bulk counts (the Harvest day page) ----
 
+    // Each item is a lot to count (lotId) or a pollination with no lot yet whose
+    // first lot is created with the count (pollinationId). All or nothing.
     public async Task<BulkCountsResultDto> SetCountsAsync(string projectId, BulkCountsRequest request)
     {
         var items = request.Items;
         if (items is null || items.Count < 1 || items.Count > SeedLimits.MaxBulkCounts)
-            throw Invalid("items", "Send 1 to 200 lots at a time.");
-        var seen = new HashSet<long>();
+            throw Invalid("items", "Send 1 to 200 items at a time.");
+        var seenLots = new HashSet<long>();
+        var seenPollinations = new HashSet<long>();
         for (var i = 0; i < items.Count; i++)
         {
             var item = items[i];
-            if (item is null || item.LotId is null) throw Invalid($"items[{i}].lotId", "Every item needs a lot.");
-            if (!seen.Add(item.LotId.Value)) throw Invalid($"items[{i}].lotId", "A lot is listed twice.");
+            if (item is null || (item.LotId is null) == (item.PollinationId is null))
+                throw Invalid($"items[{i}].lotId", "Every item needs a lot or a pollination, not both.");
+            if (item.LotId is { } lotId && !seenLots.Add(lotId)) throw Invalid($"items[{i}].lotId", "A lot is listed twice.");
+            if (item.PollinationId is { } pollinationId && !seenPollinations.Add(pollinationId))
+                throw Invalid($"items[{i}].pollinationId", "A pollination is listed twice.");
             if (item.SeedCount is null) throw Invalid($"items[{i}].seedCount", "Every item needs a seed count.");
             SeedRules.Count(item.SeedCount, $"items[{i}].seedCount");
-            if (item.Version is null) throw Invalid($"items[{i}].version", "Send the version you saw.");
+            if (item.LotId is not null && item.Version is null) throw Invalid($"items[{i}].version", "Send the version you saw.");
             SeedRules.OptionalDate(item.HarvestedOn, $"items[{i}].harvestedOn");
         }
 
-        var ids = items.Select(i => i.LotId!.Value).ToList();
+        var lotIds = seenLots.ToList();
+        var pollinationIds = seenPollinations.ToList();
+        var createdIds = new long[items.Count];
         await ServiceWrites.RunAsync(_db, WriteAttempts, ServiceWrites.WriteConflict, async () =>
         {
             await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync() : null;
-            // Lock order: the project first (this also moves its last update), then the lots.
+            // Lock order: the project first (this also moves its last update), then the pollinations
+            // and the lots (in id order).
             await SeedQueries.LockProjectAsync(_db, projectId, DateTime.UtcNow);
+            var locked = pollinationIds.Count == 0
+                ? new Dictionary<long, Pollination>()
+                : (await SeedQueries.LockPollinationsAsync(_db, projectId, pollinationIds)).ToDictionary(p => p.Id);
+            var hasLots = pollinationIds.Count == 0
+                ? new HashSet<long>()
+                : (await _db.SeedLots.AsNoTracking()
+                    .Where(l => l.ProjectId == projectId && pollinationIds.Contains(l.PollinationId))
+                    .Select(l => l.PollinationId).Distinct().ToListAsync()).ToHashSet();
 
             // Every lot, with the project, in one query; a foreign id is an unknown id.
-            var known = await (from l in _db.SeedLots.AsNoTracking()
-                               where l.ProjectId == projectId && ids.Contains(l.Id)
-                               join p in _db.Pollinations.AsNoTracking().Where(x => x.ProjectId == projectId) on l.PollinationId equals p.Id
-                               select new { l.Id, l.RowVersion, l.SownCount, p.PollinatedOn })
-                .ToDictionaryAsync(l => l.Id);
-            for (var i = 0; i < items.Count; i++)
-            {
-                if (!known.ContainsKey(ids[i])) throw PedigreeException.LotNotFound($"items[{i}].lotId");
-            }
+            var known = lotIds.Count == 0
+                ? new Dictionary<long, (int RowVersion, int SownCount, DateOnly PollinatedOn)>()
+                : (await (from l in _db.SeedLots.AsNoTracking()
+                          where l.ProjectId == projectId && lotIds.Contains(l.Id)
+                          join p in _db.Pollinations.AsNoTracking().Where(x => x.ProjectId == projectId) on l.PollinationId equals p.Id
+                          select new { l.Id, l.RowVersion, l.SownCount, p.PollinatedOn }).ToListAsync())
+                    .ToDictionary(l => l.Id, l => (l.RowVersion, l.SownCount, l.PollinatedOn));
 
             // The rules, checked for every item before the first write, so the
             // answer names the first item that fails. The conditional UPDATEs
             // below still decide under concurrency.
+            var today = SeedRules.UtcToday();
+            var harvestOn = new DateOnly[items.Count];
             for (var i = 0; i < items.Count; i++)
             {
-                var lot = known[ids[i]];
-                if (items[i].HarvestedOn is { } day && day < lot.PollinatedOn)
-                    throw Invalid($"items[{i}].harvestedOn", "The harvest cannot be before the pollination.");
-                if (lot.RowVersion != items[i].Version)
-                    throw PedigreeException.Conflict($"items[{i}].version", PedigreeCodes.VersionConflict, "This seed lot was changed elsewhere. Reload to see the latest.");
-                if (lot.SownCount > items[i].SeedCount)
-                    throw PedigreeException.Conflict($"items[{i}].seedCount", PedigreeCodes.BelowSown, $"{SeedRules.Seeds(lot.SownCount)} {(lot.SownCount == 1 ? "was" : "were")} already sown.");
+                var item = items[i];
+                if (item.LotId is { } lotId)
+                {
+                    if (!known.TryGetValue(lotId, out var lot)) throw PedigreeException.LotNotFound($"items[{i}].lotId");
+                    if (item.HarvestedOn is { } day && day < lot.PollinatedOn)
+                        throw Invalid($"items[{i}].harvestedOn", "The harvest cannot be before the pollination.");
+                    if (lot.RowVersion != item.Version)
+                        throw PedigreeException.Conflict($"items[{i}].version", PedigreeCodes.VersionConflict, "This seed lot was changed elsewhere. Reload to see the latest.");
+                    if (lot.SownCount > item.SeedCount)
+                        throw PedigreeException.Conflict($"items[{i}].seedCount", PedigreeCodes.BelowSown, $"{SeedRules.Seeds(lot.SownCount)} {(lot.SownCount == 1 ? "was" : "were")} already sown.");
+                }
+                else
+                {
+                    var pollinationId = item.PollinationId!.Value;
+                    if (!locked.TryGetValue(pollinationId, out var po)) throw PedigreeException.PollinationNotFound($"items[{i}].pollinationId");
+                    if (hasLots.Contains(pollinationId))
+                        throw PedigreeException.Conflict($"items[{i}].pollinationId", PedigreeCodes.AlreadyHarvested, "This pollination already has a seed lot.");
+                    if (item.HarvestedOn is { } day && day < po.PollinatedOn)
+                        throw Invalid($"items[{i}].harvestedOn", "The harvest cannot be before the pollination.");
+                    // Today, unless the pollination is dated later still (a breeder east of UTC).
+                    harvestOn[i] = item.HarvestedOn ?? (today < po.PollinatedOn ? po.PollinatedOn : today);
+                }
             }
+            if (pollinationIds.Count > 0
+                && await _db.SeedLots.CountAsync(l => l.ProjectId == projectId) + pollinationIds.Count > _options.MaxLotsPerProject)
+                throw SeedRules.Quota($"This project is at its limit of {_options.MaxLotsPerProject} seed lots.");
 
             // In lot-id order, so two requests with the same lots cannot deadlock.
-            foreach (var index in Enumerable.Range(0, items.Count).OrderBy(i => ids[i]))
+            foreach (var index in Enumerable.Range(0, items.Count).Where(i => items[i].LotId is not null).OrderBy(i => items[i].LotId))
             {
                 var item = items[index];
-                if (!await ApplyAsync(projectId, ids[index], item.Version!.Value, item.SeedCount, item.HarvestedOn,
+                if (!await ApplyAsync(projectId, item.LotId!.Value, item.Version!.Value, item.SeedCount, item.HarvestedOn,
                         null, null, applyText: false, $"items[{index}]."))
                 {
                     throw PedigreeException.LotNotFound($"items[{index}].lotId");
                 }
             }
+
+            var created = new List<(int Index, SeedLot Lot)>();
+            for (var i = 0; i < items.Count; i++)
+            {
+                if (items[i].PollinationId is not { } pollinationId) continue;
+                var lot = new SeedLot
+                {
+                    ProjectId = projectId, PollinationId = pollinationId, HarvestedOn = harvestOn[i], SeedCount = items[i].SeedCount,
+                    SownCount = 0, RowVersion = 1, CreatedAt = DateTime.UtcNow,
+                };
+                _db.SeedLots.Add(lot);
+                created.Add((i, lot));
+            }
+            if (created.Count > 0) await _db.SaveChangesAsync();
+            foreach (var (index, lot) in created) createdIds[index] = lot.Id;
             if (transaction is not null) await transaction.CommitAsync();
             return true;
         });
 
-        var rows = await SeedQueries.Rows(_db, projectId).Where(r => r.Lot != null && ids.Contains(r.Lot.Id)).OrderBy(r => r.Lot!.Id).ToListAsync();
-        return new BulkCountsResultDto { Items = await SeedAssembler.LotsAsync(_db, projectId, rows) };
+        // The response follows the request order.
+        var ids = Enumerable.Range(0, items.Count).Select(i => items[i].LotId ?? createdIds[i]).ToList();
+        var rows = await SeedQueries.Rows(_db, projectId).Where(r => r.Lot != null && ids.Contains(r.Lot.Id)).ToListAsync();
+        var byLot = rows.ToDictionary(r => r.Lot!.Id);
+        return new BulkCountsResultDto { Items = await SeedAssembler.LotsAsync(_db, projectId, ids.Select(id => byLot[id]).ToList()) };
     }
 
     // ---- delete ----

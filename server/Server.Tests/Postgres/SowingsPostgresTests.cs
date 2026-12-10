@@ -703,7 +703,7 @@ public class SowingsPostgresTests
             var counter = new CommandCounter();
             await using var db = Counted(pg, counter);
             // Pollinations with no lot yet: all founder selfs, so every row needs the sibling lines.
-            var page = await new SeedLotService(db).GetInventoryAsync("p1", new SeedLotQuery { PageSize = pageSize, Status = "notHarvested" });
+            var page = await new SeedLotService(db, Microsoft.Extensions.Options.Options.Create(new SeedsBank.Server.Services.Pedigree.PedigreeOptions())).GetInventoryAsync("p1", new SeedLotQuery { PageSize = pageSize, Status = "notHarvested" });
             Assert.Equal(pageSize, page.Items.Count);
             Assert.All(page.Items, i => Assert.NotNull(i.Becomes));
             return counter.Count;

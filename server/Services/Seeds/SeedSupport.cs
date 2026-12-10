@@ -109,6 +109,19 @@ internal static class SeedQueries
         return await db.Pollinations.AsNoTracking().FirstOrDefaultAsync(p => p.ProjectId == projectId && p.Id == id);
     }
 
+    // SELECT ... FOR UPDATE on several pollinations (project-scoped), in id order. Plain read in tests.
+    public static async Task<List<Pollination>> LockPollinationsAsync(AppDbContext db, string projectId, IReadOnlyCollection<long> ids)
+    {
+        var array = ids.ToArray();
+        if (db.Database.IsRelational())
+        {
+            return await db.Pollinations
+                .FromSqlInterpolated($"SELECT * FROM pollinations WHERE project_id = {projectId} AND id = ANY({array}) ORDER BY id FOR UPDATE")
+                .AsNoTracking().ToListAsync();
+        }
+        return await db.Pollinations.AsNoTracking().Where(p => p.ProjectId == projectId && array.Contains(p.Id)).OrderBy(p => p.Id).ToListAsync();
+    }
+
     public static async Task<List<Pollination>> LockBatchAsync(AppDbContext db, string projectId, Guid batchId)
     {
         if (db.Database.IsRelational())

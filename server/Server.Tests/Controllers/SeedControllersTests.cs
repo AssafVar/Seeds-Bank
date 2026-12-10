@@ -189,9 +189,17 @@ public class SeedControllersTests
         Assert.Equal(6, requests.Count);
         foreach (var type in requests)
         {
-            foreach (var property in type.GetProperties()) Assert.DoesNotContain(property.Name, Forbidden);
+            foreach (var property in type.GetProperties())
+            {
+                if (AllowedRequestProperties.Contains((type, property.Name))) continue;
+                Assert.DoesNotContain(property.Name, Forbidden);
+            }
         }
     }
+
+    // The only forbidden names a request type may carry: a Harvest day item names the pollination
+    // whose first lot it creates (the service checks it belongs to the route project).
+    private static readonly (Type, string)[] AllowedRequestProperties = { (typeof(BulkCountItem), "PollinationId") };
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {

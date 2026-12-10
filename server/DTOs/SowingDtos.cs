@@ -162,6 +162,20 @@ public class LotSowingDto
     public int Total { get; set; }
     public List<string> Populations { get; set; } = new();
 
+    // Where the seedlings went: the same populations, in the same order, with their line and generation label.
+    public List<LotSowingGroupDto> Groups { get; set; } = new();
+
     [JsonConverter(typeof(UtcDateTimeConverter))]
     public DateTime CreatedAt { get; set; }
+}
+
+public class LotSowingGroupDto
+{
+    public string LineName { get; set; } = null!;
+
+    // The generation label, e.g. "S1"; empty for a population with no kind yet.
+    public string Label { get; set; } = null!;
+
+    // The same text as the matching entry of Populations.
+    public string PopulationName { get; set; } = null!;
 }

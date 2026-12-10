@@ -24,6 +24,7 @@ import LegacyProjectRedirect from './routes/LegacyProjectRedirect';
 import ProjectLayout from './routes/ProjectLayout';
 import TraitsSection from './components/traits/TraitsSection';
 import InventorySection from './components/inventory/InventorySection';
+import HarvestDayPage from './pages/projects/HarvestDayPage';
 
 function App() {
   return (
@@ -61,6 +62,7 @@ function App() {
             <Route path='varieties' element={<ProjectItem section='varieties'/>}/>
             <Route path='traits' element={<TraitsSection/>}/>
             <Route path='inventory' element={<InventorySection/>}/>
+            <Route path='inventory/harvest-day' element={<HarvestDayPage/>}/>
           </Route>
           {/* A field notebook has its own header, so it sits beside ProjectLayout, not in it. */}
           <Route path='projects/:projectId/fields/:fieldId' element={<FieldPage/>}/>
