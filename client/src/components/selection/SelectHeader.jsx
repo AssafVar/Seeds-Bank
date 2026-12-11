@@ -8,10 +8,11 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import SpaOutlinedIcon from "@mui/icons-material/SpaOutlined";
+import SwapHorizOutlinedIcon from "@mui/icons-material/SwapHorizOutlined";
 import StarOutlineIcon from "@mui/icons-material/StarOutline";
 import TuneOutlinedIcon from "@mui/icons-material/TuneOutlined";
 
-export default function SelectHeader({ isMobile, projectId, projectName, subtitle, onBack, targetsTo, targetsState, onSuggest, suggestDisabled, suggestHint, suggestRef, hideActions, showSelfed, onSelfed, selfedRef }) {
+export default function SelectHeader({ isMobile, projectId, projectName, subtitle, onBack, targetsTo, targetsState, onSuggest, suggestDisabled, suggestHint, suggestRef, hideActions, showSelfed, onSelfed, selfedRef, onCrossed, crossedRef }) {
   const suggest = (
     <Tooltip title={suggestDisabled ? suggestHint : ""}>
       <Box component="span" sx={{ display: { xs: "block", sm: "inline-block" }, flexBasis: { xs: "100%", sm: "auto" } }}>
@@ -49,6 +50,11 @@ export default function SelectHeader({ isMobile, projectId, projectName, subtitl
           {showSelfed && (
             <Button ref={selfedRef} variant="outlined" startIcon={<SpaOutlinedIcon />} onClick={onSelfed} sx={{ minHeight: 44, width: { xs: "100%", sm: "auto" } }}>
               Mark selfed
+            </Button>
+          )}
+          {showSelfed && (
+            <Button ref={crossedRef} variant="outlined" startIcon={<SwapHorizOutlinedIcon />} onClick={onCrossed} sx={{ minHeight: 44, width: { xs: "100%", sm: "auto" } }}>
+              Mark crossed
             </Button>
           )}
         </Box>

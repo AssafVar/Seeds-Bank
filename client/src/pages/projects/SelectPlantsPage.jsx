@@ -24,6 +24,7 @@ import PlantCard from "../../components/selection/PlantCard.jsx";
 import PlantsTable from "../../components/selection/PlantsTable.jsx";
 import RankingNotice from "../../components/selection/RankingNotice.jsx";
 import ScoreInfoButton from "../../components/selection/ScoreInfoButton.jsx";
+import CrossedMode from "../../components/selection/CrossedMode.jsx";
 import SelfedMode from "../../components/selection/SelfedMode.jsx";
 import SelectHeader from "../../components/selection/SelectHeader.jsx";
 import ShortcutsButton from "../../components/selection/ShortcutsButton.jsx";
@@ -67,7 +68,7 @@ function SelectPlants({ populationId }) {
   const view = useMemo(() => parseView(searchParams), [searchParams]);
   const [rowsPerPage, setRowsPerPage] = useState(DEFAULT_ROWS);
   const pageSize = isMobile ? PHONE_PAGE_SIZE : rowsPerPage;
-  useDocumentTitle(searchParams.get("mode") === "selfed" ? "Mark selfed" : "Select plants");
+  useDocumentTitle({ selfed: "Mark selfed", crossed: "Mark crossed" }[searchParams.get("mode")] ?? "Select plants");
 
   const overview = useProjectOverview({ userId, projectId });
   const projectTraits = useProjectTraits({ userId, projectId });
@@ -85,6 +86,8 @@ function SelectPlants({ populationId }) {
   const [markAll, setMarkAll] = useState({ status: "idle", items: [] });
   const selfedRef = useRef(null);
   const focusSelfed = useRef(false);
+  const crossedRef = useRef(null);
+  const focusCrossed = useRef(false);
   const timers = useRef(new Map());
   const headingRef = useRef(null);
   const summaryRef = useRef(null);
@@ -130,6 +133,21 @@ function SelectPlants({ populationId }) {
       selfedRef.current.focus();
     }
   }, [selfedMode, ranking]);
+
+  // Mark crossed is the other mode: ?mode=crossed. The two never overlap.
+  const crossedMode = searchParams.get("mode") === "crossed";
+  const openCrossed = () => {
+    const p = new URLSearchParams(viewSearch(view));
+    p.set("mode", "crossed");
+    setSelected(new Set());
+    setSearchParams(p, { replace: true, state: location.state });
+  };
+  useEffect(() => {
+    if (!crossedMode && focusCrossed.current && crossedRef.current) {
+      focusCrossed.current = false;
+      crossedRef.current.focus();
+    }
+  }, [crossedMode, ranking]);
 
   const setView = (patch) => {
     viewChanged.current = true;
@@ -523,6 +541,29 @@ function SelectPlants({ populationId }) {
   }
 
   const suggestDisabled = !ranking || ranking.rankedCount === 0;
+  if (crossedMode) {
+    return (
+      <Box sx={{ minWidth: 0 }}>
+        <CrossedMode
+          userId={userId}
+          projectId={projectId}
+          populationId={populationId}
+          label={populationLabel(population, line)}
+          isMobile={isMobile}
+          populations={overview.lines.flatMap((l) => (l.populations ?? []).map((p) => ({ id: p.id, name: p.name })))}
+          onBack={() => {
+            focusCrossed.current = true;
+            closeSelfed();
+          }}
+          showToast={showToast}
+          setPolite={setPolite}
+        />
+        <Box role="status" sx={srOnlySx}>{polite}</Box>
+        <Box role="alert" sx={srOnlySx}>{assertive}</Box>
+        <Toast toast={toast} onClose={closeToast} />
+      </Box>
+    );
+  }
   if (selfedMode) {
     return (
       <Box sx={{ minWidth: 0 }}>
@@ -564,6 +605,8 @@ function SelectPlants({ populationId }) {
         showSelfed={(ranking?.decisionCounts?.keep ?? 0) > 0}
         onSelfed={openSelfed}
         selfedRef={selfedRef}
+        onCrossed={openCrossed}
+        crossedRef={crossedRef}
       />
       {body}
 
