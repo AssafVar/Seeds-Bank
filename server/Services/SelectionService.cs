@@ -358,6 +358,20 @@ public class SelectionService : ISelectionService
                 })
             .ToListAsync();
         var byPlant = perPollination.GroupBy(x => x.Plant, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.ToList());
+
+        // Crosses, in both roles, in one more grouped query (selfs excluded).
+        var crossRows = await _db.Pollinations.AsNoTracking()
+            .Where(po => po.ProjectId == projectId && !po.IsSelf
+                && ((po.MotherPlantId != null && ids.Contains(po.MotherPlantId)) || (po.FatherPlantId != null && ids.Contains(po.FatherPlantId))))
+            .Select(po => new { po.MotherPlantId, po.FatherPlantId })
+            .ToListAsync();
+        var asMother = crossRows.Where(c => c.MotherPlantId != null).GroupBy(c => c.MotherPlantId!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count());
+        var asFather = crossRows.Where(c => c.FatherPlantId != null).GroupBy(c => c.FatherPlantId!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count());
+        foreach (var row in rows)
+        {
+            row.CrossedAsMotherCount = asMother.GetValueOrDefault(row.PlantId);
+            row.CrossedAsFatherCount = asFather.GetValueOrDefault(row.PlantId);
+        }
         foreach (var row in rows)
         {
             if (!byPlant.TryGetValue(row.PlantId, out var list)) continue;
