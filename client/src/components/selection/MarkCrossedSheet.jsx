@@ -16,7 +16,7 @@ import { crossBatch, crossPreview } from "../../services/serverCalls";
 import SeedSheet, { stackedAction } from "../seeds/SeedSheet.jsx";
 
 const MAX_CHIPS = 12;
-const MAX_GROUPS = 5;
+const MAX_GROUPS = 8;
 const MAX_PAIRS = 3;
 const newId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
 const timesText = (n) => (n === 1 ? "1 time" : `${n} times`);
@@ -50,7 +50,7 @@ function BecomesBlock({ preview, onRetry }) {
             <Box component="span" sx={{ flex: "none", color: "text.secondary" }}>{`· ${crossesLabel(g.count)}`}</Box>
           </Box>
         ))}
-        {groups.length > MAX_GROUPS && <Box component="li" sx={{ fontSize: 14, color: "text.secondary" }}>{`+${groups.length - MAX_GROUPS} more kinds`}</Box>}
+        {groups.length > MAX_GROUPS && <Box component="li" sx={{ fontSize: 14, color: "text.secondary" }}>{`+${groups.length - MAX_GROUPS} more`}</Box>}
       </Box>
     );
   }
@@ -301,14 +301,24 @@ export default function MarkCrossedSheet({ open, father, mothers, userId, projec
 
 // 409 already_crossed: nothing was saved. Record again or leave the pairs out.
 function RepeatAlert({ problem, busy, onAgain, onLeave }) {
+  const ref = useRef(null);
+  // On a phone the alert can sit below the fold: bring it into view and focus it.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (typeof el.scrollIntoView === "function") el.scrollIntoView({ block: "nearest" });
+    el.focus({ preventScroll: true });
+  }, []);
   const { pairs, total } = problem;
   const one = total === 1 && pairs.length === 1;
   const line = (p) => `${p.motherTag} × ${p.fatherTag}`;
   return (
     <Alert
+      ref={ref}
+      tabIndex={-1}
       severity="warning"
       role="alert"
-      sx={stackedAction}
+      sx={{ ...stackedAction, outline: "none" }}
       action={
         <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
           <Button color="inherit" size="small" disabled={busy} onClick={onAgain} sx={{ minHeight: 44 }}>Record again</Button>

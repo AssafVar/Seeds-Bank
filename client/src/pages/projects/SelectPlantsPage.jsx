@@ -550,7 +550,7 @@ function SelectPlants({ populationId }) {
           populationId={populationId}
           label={populationLabel(population, line)}
           isMobile={isMobile}
-          populations={overview.lines.flatMap((l) => (l.populations ?? []).map((p) => ({ id: p.id, name: p.name })))}
+          populations={overview.lines.flatMap((l) => (l.populations ?? []).map((p) => ({ id: p.id, name: [l.name, p.label, p.name].filter(Boolean).join(" · ") })))}
           onBack={() => {
             focusCrossed.current = true;
             closeSelfed();

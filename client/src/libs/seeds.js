@@ -106,12 +106,13 @@ export function groupBecomes(items = []) {
     const b = it?.becomes;
     if (!b) continue;
     const direction = it.direction === "reverse" ? "reverse" : "forward";
-    const key = `${direction}|${b.startsNewLine}|${b.lineName}|${b.kind}|${b.generation}|${b.label}`;
-    const g = groups.get(key) ?? { key, text: becomesText(b), direction, count: 0 };
+    // A new line has its own name for every pair, so the name is not part of the key.
+    const key = `${direction}|${b.startsNewLine}|${b.startsNewLine ? "" : b.lineName}|${b.kind}|${b.generation}|${b.label}`;
+    const g = groups.get(key) ?? { key, text: becomesText(b), direction, count: 0, newLine: Boolean(b.startsNewLine) };
     g.count += 1;
     groups.set(key, g);
   }
-  const all = [...groups.values()];
+  const all = [...groups.values()].map(({ newLine, ...g }) => (newLine && g.count > 1 ? { ...g, text: g.text.replace(/^New line,/, "New lines,") } : g));
   return [...all.filter((g) => g.direction === "forward"), ...all.filter((g) => g.direction === "reverse")];
 }
 

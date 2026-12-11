@@ -97,6 +97,7 @@ describe("Mark crossed list", () => {
     expect(await screen.findByText("Choose the father")).toBeInTheDocument();
     expect(screen.getByText("Showing 1 to 3 of 3")).toBeInTheDocument();
     expect(screen.getAllByText("Not crossed yet")).toHaveLength(2);
+    expect(screen.getAllByText("Not selfed yet")).toHaveLength(2);
     expect(screen.getByRole("link", { name: /P-002: Crossed · 2 times/ })).toHaveAttribute("href", "/app/projects/p1/inventory?plantId=pl-2");
     expect(screen.getByText("Also used as father 3 times")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Tick all (3)" })).toBeDisabled();
@@ -164,9 +165,9 @@ describe("The father picker", () => {
     expect(await within(dialog).findByRole("radio", { name: "P-009" })).toBeInTheDocument();
     expect(within(dialog).getByText("Father in 3 crosses")).toBeInTheDocument();
     expect(api.getFatherCandidates).toHaveBeenCalledWith("u1", "p1", { q: undefined, populationId: undefined, page: 1, pageSize: 25 });
-    await click(within(dialog).getByRole("button", { name: "Fall 2026" }));
+    await click(within(dialog).getByRole("button", { name: "Roma-A · F3 · Fall 2026" }));
     await waitFor(() => expect(api.getFatherCandidates).toHaveBeenCalledWith("u1", "p1", expect.objectContaining({ populationId: 11 })));
-    expect(within(dialog).getByRole("button", { name: "Fall 2026" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(dialog).getByRole("button", { name: "Roma-A · F3 · Fall 2026" })).toHaveAttribute("aria-pressed", "true");
     await act(async () => userEvent.type(within(dialog).getByLabelText("Find a father"), "P-00"));
     await waitFor(() => expect(api.getFatherCandidates).toHaveBeenCalledWith("u1", "p1", expect.objectContaining({ q: "P-00" })));
   });
@@ -191,16 +192,22 @@ describe("The father picker", () => {
     expect(api.getFatherCandidates).toHaveBeenLastCalledWith("u1", "p1", expect.objectContaining({ page: 2 }));
 
     api.getFatherCandidates.mockResolvedValue(candidates([]));
-    await click(screen.getByRole("button", { name: "Fall 2026" }));
+    await click(screen.getByRole("button", { name: "Roma-A · F3 · Fall 2026" }));
     expect(await screen.findByText("No kept plant matches. Clear the search or pick another population.")).toBeInTheDocument();
     await click(screen.getByRole("button", { name: "Clear search" }));
     expect(await screen.findByText("No kept plants in this project yet. Mark plants Keep on the Select page first.")).toBeInTheDocument();
 
     api.getFatherCandidates.mockRejectedValueOnce(httpError(429)).mockResolvedValue(candidates([candidate(9)]));
-    await click(screen.getByRole("button", { name: "Fall 2026" }));
+    await click(screen.getByRole("button", { name: "Roma-A · F3 · Fall 2026" }));
     expect(await screen.findByText("You are going a bit fast. Wait a moment, then try again.")).toBeInTheDocument();
     await click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("radio", { name: "P-009" })).toBeInTheDocument();
+  });
+
+  it("tells populations apart by line, label and name", async () => {
+    renderPage();
+    await click(await screen.findByRole("button", { name: "Choose father" }));
+    expect(await screen.findByRole("button", { name: "Roma-A · F3 · Spring 2026 · North field" })).toHaveAttribute("aria-pressed", "false");
   });
 
   it("keeps the chosen father selected when reopened", async () => {
@@ -231,7 +238,7 @@ describe("The Mark crossed sheet", () => {
     renderPage();
     const dialog = await ready();
     expect(within(dialog).getByText(/One pollination for each mother/)).toBeInTheDocument();
-    expect(await within(dialog).findByText("New line, F1")).toBeInTheDocument();
+    expect(await within(dialog).findByText("New lines, F1")).toBeInTheDocument();
     expect(within(dialog).getByText("· 2 crosses")).toBeInTheDocument();
     expect(within(dialog).getByText("F4 in Roma-A (reverse)")).toBeInTheDocument();
     expect(within(dialog).getByText("Final lines and generations are set when you sow.")).toBeInTheDocument();
@@ -239,6 +246,27 @@ describe("The Mark crossed sheet", () => {
     expect(within(dialog).getByLabelText("Pollination date")).toHaveValue(localToday());
     expect(within(dialog).getByRole("checkbox", { name: "Also record the reverse" })).not.toBeChecked();
     expect(within(dialog).getByRole("button", { name: "Record 2 crosses" })).toBeEnabled();
+  });
+
+  it("caps the Becomes list at 8 groups and says how many more", async () => {
+    const items = Array.from({ length: 9 }, (_, i) => ({ direction: "forward", becomes: { ...sameLine, lineName: `Line ${i}` } }));
+    api.crossPreview.mockResolvedValue({ items });
+    renderPage();
+    const dialog = await ready();
+    expect(await within(dialog).findByText("F4 in Line 7")).toBeInTheDocument();
+    expect(within(dialog).queryByText("F4 in Line 8")).not.toBeInTheDocument();
+    expect(within(dialog).getByText("+1 more")).toBeInTheDocument();
+  });
+
+  it("lowers the father's cross count again after Undo", async () => {
+    api.crossBatch.mockResolvedValue(created(1));
+    api.undoSelfBatch.mockResolvedValue(undefined);
+    renderPage();
+    const dialog = await ready(["P-001"]);
+    await click(within(dialog).getByRole("button", { name: "Record 1 cross" }));
+    expect(await screen.findByText("Father in 4 crosses")).toBeInTheDocument();
+    await click(await screen.findByRole("button", { name: "Undo" }, { timeout: 5000 }));
+    expect(await screen.findByText("Father in 3 crosses")).toBeInTheDocument();
   });
 
   it("reloads the preview and doubles the rows with the reverse switch", async () => {
@@ -276,7 +304,9 @@ describe("The Mark crossed sheet", () => {
     });
     expect(await screen.findByText(/^Recorded 2 crosses on /)).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByText(/2 crosses recorded with father P-009\. Add the seed count in Inventory after harvest\./)).toBeInTheDocument();
+    const successAlert = screen.getByText(/2 crosses recorded with father/).closest(".MuiAlert-message");
+    expect(successAlert).toHaveTextContent("2 crosses recorded with father P-009. Add the seed count in Inventory after harvest.");
+    expect(screen.getByText("P-009", { selector: "span" })).toHaveStyle({ whiteSpace: "nowrap" });
     expect(screen.getByRole("link", { name: "Open Inventory" })).toHaveAttribute("href", "/app/projects/p1/inventory?status=notHarvested");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(screen.queryByRole("region", { name: "Mark crossed actions" })).not.toBeInTheDocument();
@@ -323,6 +353,7 @@ describe("Mark crossed errors in the sheet", () => {
     renderPage();
     const dialog = await attempt();
     expect(await within(dialog).findByText("P-003 × P-009 was already crossed on 3 Dec.")).toBeInTheDocument();
+    expect(within(dialog).getByRole("alert")).toHaveFocus();
     await click(within(dialog).getByRole("button", { name: "Record again" }));
     await waitFor(() => expect(api.crossBatch).toHaveBeenCalledTimes(2));
     expect(api.crossBatch.mock.calls[1][2]).toMatchObject({ allowRepeat: true, motherPlantIds: ["pl-1", "pl-3"] });

@@ -66,7 +66,7 @@ export default function CrossedTable({ items, projectId, ticked, fatherPlantId, 
                     {item.tag}
                     {isFather && <Chip size="small" color="primary" label="This is the father" sx={{ ml: 1 }} />}
                   </TableCell>
-                  <TableCell>{item.selfedCount > 0 ? <SelfChip item={item} projectId={projectId} /> : ""}</TableCell>
+                  <TableCell><SelfChip item={item} projectId={projectId} /></TableCell>
                   <TableCell>
                     <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
                       <CrossChip item={item} projectId={projectId} />

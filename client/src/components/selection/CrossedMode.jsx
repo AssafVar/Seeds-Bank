@@ -174,6 +174,7 @@ export default function CrossedMode({ userId, projectId, populationId, label, is
       showToast(`Undone. ${undone === 1 ? "1 pollination was" : `${undone} pollinations were`} removed.`, "success");
       if (mounted.current) {
         setSuccess(null);
+        setFather((f) => (f && f.plantId === done.fatherId ? { ...f, crossedAsFatherCount: Math.max(0, f.crossedAsFatherCount - done.mothers.length) } : f));
         setTicked(new Map(done.mothers.map((p) => [p.plantId, p])));
         reload();
       }
@@ -205,7 +206,7 @@ export default function CrossedMode({ userId, projectId, populationId, label, is
     setFather((f) => (f && f.plantId === usedFather.plantId ? { ...f, crossedAsFatherCount: f.crossedAsFatherCount + done.length } : f));
     reload();
     setPolite(`Recorded ${crossesLabel(n)}.`);
-    showToast(`Recorded ${crossesLabel(n)} on ${shortDate(date)}.`, "success", { label: "Undo", onClick: () => undo(result.batchId, { mothers: done, count: n }) });
+    showToast(`Recorded ${crossesLabel(n)} on ${shortDate(date)}.`, "success", { label: "Undo", onClick: () => undo(result.batchId, { mothers: done, count: n, fatherId: usedFather.plantId }) });
     setTimeout(() => headingRef.current?.focus(), 0);
   };
 
@@ -301,7 +302,9 @@ export default function CrossedMode({ userId, projectId, populationId, label, is
 
       {success && (
         <Alert severity="success" onClose={() => setSuccess(null)}>
-          {`${crossesLabel(success.count)} recorded with father ${success.fatherTag}. Add the seed count in Inventory after harvest. `}
+          {`${crossesLabel(success.count)} recorded with father `}
+          <Box component="span" sx={{ whiteSpace: "nowrap" }}>{success.fatherTag}</Box>
+          {". Add the seed count in Inventory after harvest. "}
           <Button size="small" color="inherit" component={RouterLink} to={`${projectPath}/inventory?status=notHarvested`} sx={{ minHeight: 44, fontWeight: 700 }}>Open Inventory</Button>
         </Alert>
       )}

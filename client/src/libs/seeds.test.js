@@ -188,9 +188,16 @@ describe("Mark crossed helpers", () => {
       { direction: "forward", becomes: null },
     ];
     expect(groupBecomes(items)).toEqual([
-      expect.objectContaining({ text: "New line, F1", direction: "forward", count: 2 }),
+      expect.objectContaining({ text: "New lines, F1", direction: "forward", count: 2 }),
       expect.objectContaining({ text: "F4 in Roma Amber", direction: "reverse", count: 1 }),
     ]);
+  });
+
+  it("collapses new lines that each have their own name (real server shape)", () => {
+    const fresh = (name) => ({ lineName: name, startsNewLine: true, kind: "F", generation: 1, label: "F1" });
+    const items = ["CC-F1-002 x P-001", "CC-F1-003 x P-001", "CC-F1-004 x P-001"].map((n) => ({ direction: "forward", becomes: fresh(n) }));
+    expect(groupBecomes(items)).toEqual([expect.objectContaining({ text: "New lines, F1", count: 3 })]);
+    expect(groupBecomes(items.slice(0, 1))).toEqual([expect.objectContaining({ text: "New line, F1", count: 1 })]);
   });
 
   it("reads the repeated pairs and the total from the message", () => {
