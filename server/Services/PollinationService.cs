@@ -204,7 +204,9 @@ public class PollinationService : IPollinationService
             if (!kept.Contains((fatherId, plants[fatherId].PopulationId))) notKept.Add(fatherId);
             if (notKept.Count > 0)
             {
-                throw new PedigreeException(PedigreeFields.MotherPlantIds, PedigreeCodes.NotKept,
+                // Only the father not kept points at his field; otherwise at the mothers.
+                var field = notKept.Count == 1 && notKept[0] == fatherId ? PedigreeFields.FatherPlantId : PedigreeFields.MotherPlantIds;
+                throw new PedigreeException(field, PedigreeCodes.NotKept,
                     notKept.Count == 1 ? "1 plant is no longer kept." : $"{notKept.Count} plants are no longer kept.", 409)
                 { PlantIds = notKept };
             }

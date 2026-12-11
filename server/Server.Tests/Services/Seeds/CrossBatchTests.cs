@@ -273,6 +273,7 @@ public class CrossBatchTests
         var ex = await TestServices.Rejects(() => w.S.CrossBatchAsync(P, w.Fathers[0], w.Mothers, w.MotherPop), PedigreeCodes.NotKept, 409);
 
         Assert.Equal(new[] { w.Fathers[0].PlantId }, ex.PlantIds);
+        Assert.Equal(PedigreeFields.FatherPlantId, ex.Field);
         // Kept in another population does not count for him.
         await w.S.Selection.SetDecisionAsync(P, w.FatherPop, w.Fathers[0].PlantId, new SetDecisionRequest { Decision = "keep" });
         Assert.Single((await w.S.CrossBatchAsync(P, w.Fathers[0], w.Mothers.Take(1), w.MotherPop)).Pollinations);
