@@ -8,6 +8,8 @@ public static class SeedLimits
     public const int MaxSeedCount = 100_000;
     public const int MaxStorageLength = 100;
     public const int MaxSelfBatch = 1_000;
+    public const int MaxCrossMothers = 500;
+    public const int MaxRepeatedPairs = 50;
     public const int MaxBulkCounts = 200;
     public const int MaxSowingTotal = 1_000;
 }

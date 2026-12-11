@@ -154,6 +154,23 @@ describe("seeds serverCalls", () => {
     expect(mockApi.post).toHaveBeenCalledWith(`${base}/pollinations/self-batch`, body);
   });
 
+  it("crossBatch and crossPreview post the body and father candidates send cleaned params", async () => {
+    mockApi.post.mockResolvedValue({ status: 201, data: { batchId: "b1", replayed: false, pollinations: [] } });
+    const body = { fatherPlantId: "f", motherPlantIds: ["m"], alsoReverse: true, clientBatchId: "g", expectKeepInPopulationId: 10 };
+    await expect(calls.crossBatch("u/1", "p 1", body)).resolves.toEqual({ batchId: "b1", replayed: false, pollinations: [] });
+    expect(mockApi.post).toHaveBeenCalledWith(`${base}/pollinations/cross-batch`, body);
+
+    mockApi.post.mockResolvedValue({ data: { items: [] } });
+    await expect(calls.crossPreview("u/1", "p 1", { fatherPlantId: "f", motherPlantIds: ["m"] })).resolves.toEqual({ items: [] });
+    expect(mockApi.post).toHaveBeenLastCalledWith(`${base}/pollinations/cross-preview`, { fatherPlantId: "f", motherPlantIds: ["m"] });
+
+    mockApi.get.mockResolvedValue({ data: { items: [], totalCount: 0 } });
+    await calls.getFatherCandidates("u/1", "p 1", { q: "roma", populationId: 4 });
+    expect(mockApi.get).toHaveBeenLastCalledWith(`${base}/pollinations/father-candidates`, {
+      params: { q: "roma", populationId: 4, page: 1, pageSize: 25 },
+    });
+  });
+
   it("undoSelfBatch deletes the batch and rethrows a 409", async () => {
     await calls.undoSelfBatch("u/1", "p 1", "b/1");
     expect(mockApi.delete).toHaveBeenCalledWith(`${base}/pollinations/batches/b%2F1`);

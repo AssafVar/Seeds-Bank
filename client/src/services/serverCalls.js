@@ -655,6 +655,35 @@ export const selfBatch = async (userId, projectId, body) => {
   return response.data;
 };
 
+// Body: { fatherPlantId, motherPlantIds, alsoReverse, pollinatedOn, clientBatchId, allowRepeat,
+// expectKeepInPopulationId } (the population the MOTHERS were kept in). 201 created, 200 with
+// replayed: true for a retry; both resolve. Returns { batchId, replayed, pollinations } (forward rows
+// first, then the reverse rows). Errors: 400 self_cross / parent_not_found / invalid_input /
+// quota_exceeded, 409 not_kept (plantIds), already_crossed (pairs: [{ motherPlantId, motherTag,
+// fatherPlantId, fatherTag, lastPollinatedOn, times }], at most 50; resend with allowRepeat: true),
+// batch_mismatch. A 409 saves nothing, so the same clientBatchId can be sent again. Undo with undoSelfBatch.
+export const crossBatch = async (userId, projectId, body) => {
+  const response = await api.post(`${projectPath(userId, projectId)}/pollinations/cross-batch`, body);
+  return response.data;
+};
+
+// Body: { fatherPlantId, motherPlantIds, alsoReverse }. Read only: returns
+// { items: [{ motherPlantId, fatherPlantId, direction: "forward"|"reverse", becomes }] }.
+export const crossPreview = async (userId, projectId, body) => {
+  const response = await api.post(`${projectPath(userId, projectId)}/pollinations/cross-preview`, body);
+  return response.data;
+};
+
+// Plants kept in their own population anywhere in the project. params: q, populationId, page,
+// pageSize (max 100). Returns { items: [{ plantId, tag, populationId, populationName, lineName,
+// label, note, crossedAsFatherCount }], totalCount, page, pageSize, totalPages }.
+export const getFatherCandidates = async (userId, projectId, { q, populationId, page = 1, pageSize = 25 } = {}) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/pollinations/father-candidates`, {
+    params: cleanParams({ q, populationId, page, pageSize }),
+  });
+  return response.data;
+};
+
 // 204 undone. 404 nothing there. 409 has_lots once seed was recorded.
 export const undoSelfBatch = async (userId, projectId, batchId) => {
   await api.delete(`${projectPath(userId, projectId)}/pollinations/batches/${encodeURIComponent(batchId)}`);

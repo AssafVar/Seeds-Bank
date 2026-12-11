@@ -94,10 +94,10 @@ public class RouteSweepTests
         Assert.Equal(6, ProjectActions(typeof(TraitsController)).Count());
         Assert.Equal(4, ProjectActions(typeof(ObservationsController)).Count());
         Assert.Equal(5, ProjectActions(typeof(SelectionController)).Count());
-        Assert.Equal(7, ProjectActions(typeof(PollinationsController)).Count());
+        Assert.Equal(10, ProjectActions(typeof(PollinationsController)).Count());
         Assert.Equal(6, ProjectActions(typeof(SeedLotsController)).Count());
         Assert.Equal(4, ProjectActions(typeof(SowingsController)).Count());
-        Assert.Equal(59, ProjectScopedActions().Count());
+        Assert.Equal(62, ProjectScopedActions().Count());
     }
 
     [Theory]

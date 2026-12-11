@@ -35,6 +35,37 @@ public class PollinationsController : OwnedResourceControllerBase
         });
     }
 
+    // 201 with the new crosses, or 200 with replayed = true for a retry of the same request.
+    [HttpPost("cross-batch")]
+    [RequestSizeLimit(524288)]
+    [ServiceFilter(typeof(SeedHeavyRateLimitFilter))]
+    public async Task<IActionResult> CrossBatch(string userId, string projectId, CrossBatchRequest request)
+    {
+        if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
+        return await GuardedAsync(async () =>
+        {
+            var result = await _pollinations.CrossBatchAsync(projectId, request);
+            return result.Replayed ? Ok(result) : StatusCode(StatusCodes.Status201Created, result);
+        });
+    }
+
+    // Read only: where each cross's seedlings would go.
+    [HttpPost("cross-preview")]
+    [RequestSizeLimit(524288)]
+    [ServiceFilter(typeof(SeedLightRateLimitFilter))]
+    public async Task<IActionResult> CrossPreview(string userId, string projectId, CrossPreviewRequest request)
+    {
+        if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
+        return await GuardedAsync(async () => Ok(await _pollinations.CrossPreviewAsync(projectId, request)));
+    }
+
+    [HttpGet("father-candidates")]
+    public async Task<IActionResult> GetFatherCandidates(string userId, string projectId, [FromQuery] FatherCandidateQuery query)
+    {
+        if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
+        return await GuardedAsync(async () => Ok(await _pollinations.GetFatherCandidatesAsync(projectId, query)));
+    }
+
     // Undo of a Mark selfed request: all or nothing, refused once any lot exists.
     [HttpDelete("batches/{batchId:guid}")]
     [ServiceFilter(typeof(SeedLightRateLimitFilter))]
