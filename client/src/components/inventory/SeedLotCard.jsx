@@ -37,6 +37,7 @@ export default function SeedLotCard({ row, actions }) {
               <Typography id={`${id}-tag`} component="h3" variant="subtitle1" sx={{ fontWeight: 700, overflowWrap: "anywhere" }}>
                 {tag}
                 {row.isSelf && <Typography component="span" variant="caption" color="text.secondary">{" · selfed"}</Typography>}
+                {!row.isSelf && row.father && <Typography component="span" variant="caption" color="text.secondary">{" · cross"}</Typography>}
               </Typography>
             </Box>
             <Box><StatusChip status={row.status} /></Box>

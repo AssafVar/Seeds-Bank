@@ -71,6 +71,7 @@ export default function HarvestRow({ row, id, phone, value, state, busy, inputRe
         <TableCell component="th" scope="row" sx={{ fontWeight: 700, overflowWrap: "anywhere" }}>
           {tag}
           {row.isSelf && <Typography component="span" variant="caption" color="text.secondary">{" · selfed"}</Typography>}
+          {!row.isSelf && row.father && <Typography component="span" variant="caption" color="text.secondary">{" · cross"}</Typography>}
         </TableCell>
         <TableCell>{shortDate(row.pollinatedOn)}</TableCell>
         <TableCell>{row.harvestedOn ? shortDate(row.harvestedOn) : "Not harvested"}</TableCell>
@@ -84,6 +85,7 @@ export default function HarvestRow({ row, id, phone, value, state, busy, inputRe
       <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 700, overflowWrap: "anywhere" }}>
         {tag}
         {row.isSelf && <Typography component="span" variant="caption" color="text.secondary">{" · selfed"}</Typography>}
+        {!row.isSelf && row.father && <Typography component="span" variant="caption" color="text.secondary">{" · cross"}</Typography>}
       </Typography>
       <Typography variant="caption" color="text.secondary">{`Pollinated ${shortDate(row.pollinatedOn)} · ${harvested}`}</Typography>
       {field}

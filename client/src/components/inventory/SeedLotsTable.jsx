@@ -57,6 +57,7 @@ export default function SeedLotsTable({ items, actions, page, rowsPerPage, total
                   <TableCell component="th" scope="row" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>
                     {tag}
                     {row.isSelf && <Typography component="span" variant="caption" color="text.secondary">{" · selfed"}</Typography>}
+                    {!row.isSelf && row.father && <Typography component="span" variant="caption" color="text.secondary">{" · cross"}</Typography>}
                   </TableCell>
                   <TableCell>{shortDate(row.pollinatedOn)}</TableCell>
                   <TableCell>{row.harvestedOn ? shortDate(row.harvestedOn) : ""}</TableCell>
