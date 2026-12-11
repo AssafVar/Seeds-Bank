@@ -31,15 +31,17 @@ public class PlantServiceSiblingTests
     }
 
     [Fact]
-    public async Task B_x_A_matches_A_x_B()
+    public async Task B_x_A_is_a_separate_cross_and_starts_its_own_line_while_A_x_B_still_joins_the_first()
     {
         var (s, p, a, b) = await WorldAsync();
         var first = await s.CrossAsync(p, a, b, "Roma A");
 
-        var reversed = await s.CrossAsync(p, b, a);
+        var reversed = await s.CrossAsync(p, b, a, "Roma B");
+        var again = await s.CrossAsync(p, a, b);
 
-        Assert.Equal(first.Line.Id, reversed.Plants[0].LineId);
+        Assert.NotEqual(first.Line.Id, reversed.Plants[0].LineId);
         Assert.Equal("F1", reversed.Plants[0].Label);
+        Assert.Equal(first.Line.Id, again.Plants[0].LineId);
     }
 
     [Fact]

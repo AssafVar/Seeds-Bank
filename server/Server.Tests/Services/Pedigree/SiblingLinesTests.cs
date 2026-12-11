@@ -29,13 +29,31 @@ public class SiblingLinesTests
     private static SiblingOriginRow[] RomaOrigin() => new[] { Mother(2, 1, "P", "A"), Father(2, 1, "P", "B") };
 
     [Fact]
-    public void A_x_B_matches_the_line_whose_origin_rows_name_A_and_B_and_B_x_A_is_the_same_cross()
+    public void A_x_B_matches_the_line_whose_origin_rows_name_A_and_B_and_B_x_A_is_a_separate_cross_with_no_match()
     {
         var ab = Find(Cross(F("A"), F("B")), RomaOrigin());
         var ba = Find(Cross(F("B"), F("A")), RomaOrigin());
 
         Assert.Equal(new[] { new SiblingCandidate(2, 1) }, ab);
-        Assert.Equal(ab, ba);
+        Assert.Empty(ba);
+    }
+
+    [Fact]
+    public void Reciprocal_origin_rows_make_two_lines_each_a_sibling_of_its_own_direction_only()
+    {
+        var origins = RomaOrigin().Concat(new[] { Mother(5, 1, "P", "B"), Father(5, 1, "P", "A") });
+
+        Assert.Equal(new[] { new SiblingCandidate(2, 1) }, Find(Cross(F("A"), F("B")), origins));
+        Assert.Equal(new[] { new SiblingCandidate(5, 1) }, Find(Cross(F("B"), F("A")), origins));
+    }
+
+    [Fact]
+    public void A_legacy_line_holding_both_directions_is_a_sibling_of_both_through_its_plants()
+    {
+        var plants = new[] { Founder("a"), Founder("b"), Child("x1", 6, 1, "a", "b"), Child("x2", 6, 2, "b", "a") };
+
+        Assert.Equal(new[] { new SiblingCandidate(6, 1) }, Find(Cross(F("A"), F("B")), plants: plants));
+        Assert.Equal(new[] { new SiblingCandidate(6, 2) }, Find(Cross(F("B"), F("A")), plants: plants));
     }
 
     [Fact]
@@ -62,7 +80,7 @@ public class SiblingLinesTests
         var key = Cross(new ParentKey(2, "F3"), new ParentKey(4, "S2"));
 
         Assert.Equal(new[] { new SiblingCandidate(5, 1) }, Find(key, origin));
-        Assert.Equal(new[] { new SiblingCandidate(5, 1) }, Find(Cross(new ParentKey(4, "S2"), new ParentKey(2, "F3")), origin));
+        Assert.Empty(Find(Cross(new ParentKey(4, "S2"), new ParentKey(2, "F3")), origin)); // the other direction is another cross
         Assert.Empty(Find(Cross(new ParentKey(2, "F2"), new ParentKey(4, "S2")), origin)); // label F3 vs F2
         Assert.Empty(Find(Cross(new ParentKey(3, "F3"), new ParentKey(4, "S2")), origin)); // another line
     }
@@ -92,7 +110,7 @@ public class SiblingLinesTests
     [Fact]
     public void A_legacy_line_without_origin_rows_matches_through_a_sibling_plant_with_the_lowest_generation()
     {
-        var plants = new[] { Founder("a"), Founder("b"), Child("x1", 6, 3, "a", "b"), Child("x2", 6, 2, "b", "a") };
+        var plants = new[] { Founder("a"), Founder("b"), Child("x1", 6, 3, "a", "b"), Child("x2", 6, 2, "a", "b") };
 
         var result = Find(Cross(F("A"), F("B")), plants: plants);
 
