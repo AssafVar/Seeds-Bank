@@ -5,16 +5,12 @@ namespace SeedsBank.Server.Services.Pedigree;
 // and population label, e.g. (Roma-A, F3).
 public readonly record struct ParentKey(int LineId, string Label);
 
-// The unordered pair of parent keys (A x B equals B x A) plus whether it is a
-// self. A self of a founder is {K, K}.
+// The directed pair of parent keys (A x B is not B x A: the mother is first)
+// plus whether it is a self. A self of a founder is {K, K}. Reciprocal crosses
+// are separate crosses and get separate lines.
 public sealed record PairKey(ParentKey First, ParentKey Second, bool IsSelf)
 {
-    public static PairKey Of(ParentKey mother, ParentKey father, bool isSelf)
-    {
-        var ordered = new[] { mother, father }
-            .OrderBy(k => k.LineId).ThenBy(k => k.Label, StringComparer.Ordinal).ToArray();
-        return new PairKey(ordered[0], ordered[1], isSelf);
-    }
+    public static PairKey Of(ParentKey mother, ParentKey father, bool isSelf) => new(mother, father, isSelf);
 }
 
 // A line that already holds the same cross, and the generation a new sibling

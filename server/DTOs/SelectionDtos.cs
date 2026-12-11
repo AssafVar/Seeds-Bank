@@ -68,6 +68,10 @@ public class KeptPlantDto
     // Self pollinations recorded for this plant, their seed lots, the counted
     // seed in them and how much of it was sown.
     public int SelfedCount { get; set; }
+
+    // Cross pollinations (not selfs) with this plant as the mother or as the father.
+    public int CrossedAsMotherCount { get; set; }
+    public int CrossedAsFatherCount { get; set; }
     public int LotCount { get; set; }
     public int SeedCount { get; set; }
     public int SownCount { get; set; }

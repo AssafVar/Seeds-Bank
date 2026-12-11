@@ -64,6 +64,8 @@ public static class PedigreeCodes
     public const string PollinationNotFound = "pollination_not_found";
     public const string AlreadyHarvested = "already_harvested";
     public const string BatchMismatch = "batch_mismatch";
+    public const string SelfCross = "self_cross";
+    public const string AlreadyCrossed = "already_crossed";
 }
 
 // Which request field an error belongs to (the client puts the message under
@@ -78,6 +80,8 @@ public static class PedigreeFields
     public const string FieldId = "fieldId";
     public const string PopulationId = "populationId";
     public const string PlantIds = "plantIds";
+    public const string MotherPlantIds = "motherPlantIds";
+    public const string FatherPlantId = "fatherPlantId";
 }
 
 // A rule violation with the response shape { message, field, code }. The
@@ -100,6 +104,10 @@ public sealed class PedigreeException : Exception
     // Plant ids the error is about (already_selfed, not_kept). Only ids the
     // caller sent that resolved inside the caller's project; emitted as plantIds.
     public IReadOnlyList<string>? PlantIds { get; init; }
+
+    // Pairs the error is about (already_crossed): plants of the caller's own
+    // project, with their tags and the latest date; emitted as pairs.
+    public IReadOnlyList<DTOs.RepeatedPairDto>? Pairs { get; init; }
 
     public static PedigreeException Conflict(string? field, string code, string message) =>
         new(field, code, message, 409);

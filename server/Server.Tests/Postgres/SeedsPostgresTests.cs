@@ -492,4 +492,45 @@ public class SeedsPostgresTests
         }
         Assert.Equal(300, seen.Count);
     }
+
+    [PostgresFact]
+    public async Task Cross_preview_and_cross_batch_use_the_same_number_of_commands_for_1_and_500_mothers()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        var f = await NewAsync(pg, count: 1);
+        await using var setup = pg.NewContext();
+        await InsertPlantsAsync(setup, f.Pop, 500);
+        await setup.Database.ExecuteSqlAsync($@"INSERT INTO selection_decisions (project_id, population_id, plant_id, decision)
+            SELECT 'p1', {f.Pop}, plant_id, 'keep' FROM project_items WHERE plant_id LIKE 'bp%'");
+        // A founder as the father, so the sibling-line path is exercised too.
+        var founder = await f.S.FounderAsync("p1");
+        await f.S.KeepAsync("p1", founder.PopulationId, founder);
+
+        async Task<(int Preview, int Batch)> RunAsync(int n)
+        {
+            var mothers = Enumerable.Range(1, n).Select(i => new PlantDto { PlantId = "bp" + i }).ToList();
+            var previewCounter = new CommandCounter();
+            await using (var db = Counted(pg, previewCounter))
+            {
+                var preview = await new TestServices(db).Pollinations.CrossPreviewAsync("p1", new CrossPreviewRequest
+                    { FatherPlantId = founder.PlantId, MotherPlantIds = mothers.Select(m => m.PlantId).ToList(), AlsoReverse = true });
+                Assert.Equal(n * 2, preview.Items.Count);
+            }
+            var batchCounter = new CommandCounter();
+            await using (var db = Counted(pg, batchCounter))
+            {
+                var result = await new TestServices(db).CrossBatchAsync("p1", founder, mothers, f.Pop, reverse: true, repeat: true);
+                Assert.Equal(n * 2, result.Pollinations.Count);
+            }
+            return (previewCounter.Count, batchCounter.Count);
+        }
+
+        var small = await RunAsync(1);
+        var big = await RunAsync(500);
+        Assert.Equal(small.Preview, big.Preview);
+        Assert.InRange(big.Preview, 1, 12);
+        Assert.Equal(small.Batch, big.Batch);
+        Assert.InRange(big.Batch, 1, 16);
+        Assert.Equal(1002L, await Count(setup, "pollinations"));
+    }
 }

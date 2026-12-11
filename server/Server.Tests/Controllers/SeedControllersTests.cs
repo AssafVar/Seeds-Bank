@@ -61,6 +61,78 @@ public class SeedControllersTests
     }
 
     [Fact]
+    public async Task Cross_batch_is_201_and_a_replay_is_200_and_409_bodies_carry_pairs_or_plant_ids()
+    {
+        var (c, s) = Pollinations();
+        s.SetupSequence(x => x.CrossBatchAsync("p1", It.IsAny<CrossBatchRequest>()))
+            .ReturnsAsync(new SelfBatchResultDto { Replayed = false })
+            .ReturnsAsync(new SelfBatchResultDto { Replayed = true })
+            .ThrowsAsync(new PedigreeException("motherPlantIds", PedigreeCodes.AlreadyCrossed, "1 cross was already recorded.", 409)
+            {
+                Pairs = new[] { new RepeatedPairDto { MotherPlantId = "m", MotherTag = "M-1", FatherPlantId = "f", FatherTag = "F-1", LastPollinatedOn = new DateOnly(2026, 5, 1), Times = 2 } },
+            })
+            .ThrowsAsync(new PedigreeException("motherPlantIds", PedigreeCodes.NotKept, "1 plant is no longer kept.", 409) { PlantIds = new[] { "m" } })
+            .ThrowsAsync(new PedigreeException("motherPlantIds", PedigreeCodes.SelfCross, "x") { PlantIds = new[] { "f" } });
+
+        Assert.Equal(201, Assert.IsType<ObjectResult>(await c.CrossBatch("u1", "p1", new CrossBatchRequest())).StatusCode);
+        Assert.Equal(200, Assert.IsType<OkObjectResult>(await c.CrossBatch("u1", "p1", new CrossBatchRequest())).StatusCode);
+        var repeat = Assert.IsType<ObjectResult>(await c.CrossBatch("u1", "p1", new CrossBatchRequest()));
+        Assert.Equal(409, repeat.StatusCode);
+        Assert.Equal("already_crossed", Prop<string>(repeat.Value, "code"));
+        Assert.Equal("motherPlantIds", Prop<string>(repeat.Value, "field"));
+        var pair = Assert.Single(Prop<IReadOnlyList<RepeatedPairDto>>(repeat.Value, "pairs"));
+        Assert.Equal("M-1", pair.MotherTag);
+        var kept = Assert.IsType<ObjectResult>(await c.CrossBatch("u1", "p1", new CrossBatchRequest()));
+        Assert.Equal(new[] { "m" }, Prop<IReadOnlyList<string>>(kept.Value, "plantIds"));
+        Assert.Null(kept.Value!.GetType().GetProperty("pairs"));
+        var self = Assert.IsType<ObjectResult>(await c.CrossBatch("u1", "p1", new CrossBatchRequest()));
+        Assert.Equal(400, self.StatusCode);
+        Assert.Equal("self_cross", Prop<string>(self.Value, "code"));
+    }
+
+    [Fact]
+    public async Task The_new_actions_return_403_for_a_caller_who_is_not_the_route_user_and_never_reach_the_service()
+    {
+        var (c, s) = Pollinations();
+        ControllerTestHelpers.SetUser(c, "u2");
+
+        Assert.IsType<ForbidResult>(await c.CrossBatch("u1", "p1", new CrossBatchRequest()));
+        Assert.IsType<ForbidResult>(await c.CrossPreview("u1", "p1", new CrossPreviewRequest()));
+        Assert.IsType<ForbidResult>(await c.GetFatherCandidates("u1", "p1", new FatherCandidateQuery()));
+        s.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Cross_preview_and_father_candidates_are_200()
+    {
+        var (c, s) = Pollinations();
+        s.Setup(x => x.CrossPreviewAsync("p1", It.IsAny<CrossPreviewRequest>())).ReturnsAsync(new CrossPreviewResultDto());
+        s.Setup(x => x.GetFatherCandidatesAsync("p1", It.IsAny<FatherCandidateQuery>())).ReturnsAsync(new PagedResultDto<FatherCandidateDto>());
+
+        Assert.IsType<OkObjectResult>(await c.CrossPreview("u1", "p1", new CrossPreviewRequest()));
+        Assert.IsType<OkObjectResult>(await c.GetFatherCandidates("u1", "p1", new FatherCandidateQuery()));
+    }
+
+    [Fact]
+    public void The_cross_dtos_require_the_father_the_mothers_the_batch_id_and_the_population_and_ignore_extra_json()
+    {
+        var ok = new CrossBatchRequest { FatherPlantId = "f", MotherPlantIds = new() { "m" }, ClientBatchId = Guid.NewGuid(), ExpectKeepInPopulationId = 1 };
+        Assert.True(Valid(ok));
+        Assert.False(Valid(new CrossBatchRequest { MotherPlantIds = new() { "m" }, ClientBatchId = Guid.NewGuid(), ExpectKeepInPopulationId = 1 }));
+        Assert.False(Valid(new CrossBatchRequest { FatherPlantId = "f", MotherPlantIds = new(), ClientBatchId = Guid.NewGuid(), ExpectKeepInPopulationId = 1 }));
+        Assert.False(Valid(new CrossBatchRequest { FatherPlantId = "f", MotherPlantIds = Enumerable.Repeat("m", 501).ToList(), ClientBatchId = Guid.NewGuid(), ExpectKeepInPopulationId = 1 }));
+        Assert.False(Valid(new CrossBatchRequest { FatherPlantId = "f", MotherPlantIds = new() { "m" }, ExpectKeepInPopulationId = 1 }));
+        Assert.False(Valid(new CrossBatchRequest { FatherPlantId = "f", MotherPlantIds = new() { "m" }, ClientBatchId = Guid.NewGuid() }));
+        Assert.False(Valid(new CrossBatchRequest { FatherPlantId = new string('x', 256), MotherPlantIds = new() { "m" }, ClientBatchId = Guid.NewGuid(), ExpectKeepInPopulationId = 1 }));
+        Assert.False(Valid(new CrossPreviewRequest { MotherPlantIds = new() { "m" } }));
+
+        var body = JsonSerializer.Deserialize<CrossBatchRequest>(
+            "{\"fatherPlantId\":\"f\",\"motherPlantIds\":[\"m\"],\"clientBatchId\":\"" + Guid.NewGuid() + "\",\"expectKeepInPopulationId\":3,\"isSelf\":true,\"projectId\":\"zz\",\"batchId\":\"" + Guid.NewGuid() + "\"}", Json)!;
+        Assert.Equal("f", body.FatherPlantId);
+        Assert.Equal(new[] { "m" }, body.MotherPlantIds);
+    }
+
+    [Fact]
     public async Task Rule_errors_keep_message_field_code_and_name_plants_only_when_the_rule_does()
     {
         var (c, s) = Pollinations();
@@ -136,7 +208,7 @@ public class SeedControllersTests
     [Fact]
     public void Every_action_is_authorized_never_admin_only_and_every_write_is_rate_limited()
     {
-        var heavy = new[] { nameof(PollinationsController.SelfBatch), nameof(SeedLotsController.SetCounts) };
+        var heavy = new[] { nameof(PollinationsController.SelfBatch), nameof(PollinationsController.CrossBatch), nameof(SeedLotsController.SetCounts) };
         foreach (var type in Controllers)
         {
             Assert.Contains(type.GetCustomAttributes<AuthorizeAttribute>(), a => string.IsNullOrEmpty(a.Policy));
@@ -158,7 +230,8 @@ public class SeedControllersTests
                 // A body (or the batch of 1,000 ids) has a size limit.
                 if (action.GetParameters().Any(p => p.Name == "request"))
                 {
-                    Assert.Equal(action.Name == nameof(PollinationsController.SelfBatch) ? 524288 : 65536, SizeLimit(action));
+                    var big = action.Name is nameof(PollinationsController.SelfBatch) or nameof(PollinationsController.CrossBatch) or nameof(PollinationsController.CrossPreview);
+                    Assert.Equal(big ? 524288 : 65536, SizeLimit(action));
                 }
             }
         }

@@ -124,6 +124,20 @@ public sealed class TestServices
             PollinatedOn = on,
         });
 
+    // One father onto many mothers; the mothers were kept in `populationId`.
+    public Task<SelfBatchResultDto> CrossBatchAsync(string projectId, PlantDto father, IEnumerable<PlantDto> mothers, int populationId,
+        bool reverse = false, bool repeat = false, Guid? batchId = null, DateOnly? on = null) =>
+        Pollinations.CrossBatchAsync(projectId, new CrossBatchRequest
+        {
+            FatherPlantId = father.PlantId,
+            MotherPlantIds = mothers.Select(p => p.PlantId).ToList(),
+            AlsoReverse = reverse,
+            AllowRepeat = repeat,
+            ClientBatchId = batchId ?? Guid.NewGuid(),
+            ExpectKeepInPopulationId = populationId,
+            PollinatedOn = on,
+        });
+
     // A sowing request for lots (id, quantity) into Spring 2027 with no field; a fresh request id.
     public static SowingRequest SowRequest(params (long Lot, int Quantity)[] items) => new()
     {

@@ -14,6 +14,16 @@ public interface IPollinationService
     // ClientBatchId with the same plants is a replay (Replayed = true).
     Task<SelfBatchResultDto> SelfBatchAsync(string projectId, SelfBatchRequest request);
 
+    // One father onto many mothers (and optionally the reverse), all or nothing.
+    // A retry of the same ClientBatchId with the same crosses is a replay.
+    Task<SelfBatchResultDto> CrossBatchAsync(string projectId, CrossBatchRequest request);
+
+    // Where the seedlings of each cross would go, before anything is saved. Writes nothing.
+    Task<CrossPreviewResultDto> CrossPreviewAsync(string projectId, CrossPreviewRequest request);
+
+    // Plants kept in their own population anywhere in the project: possible fathers.
+    Task<PagedResultDto<FatherCandidateDto>> GetFatherCandidatesAsync(string projectId, FatherCandidateQuery query);
+
     // Removes a batch's pollinations. Null when the batch is not found; refused (has_lots) once any lot exists.
     Task<bool> UndoBatchAsync(string projectId, Guid batchId);
 

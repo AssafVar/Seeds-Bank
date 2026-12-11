@@ -55,7 +55,7 @@ public class SelectionDecisionDataTests
 
         // Same parents and the same line: the plant stays in its population.
         await s.Plants.UpdateParentsAsync(p, plant.PlantId,
-            new UpdateParentsRequest { MotherPlantId = b.PlantId, FatherPlantId = a.PlantId, Version = plant.Version, LineId = f1.Line.Id });
+            new UpdateParentsRequest { MotherPlantId = a.PlantId, FatherPlantId = b.PlantId, Version = plant.Version, LineId = f1.Line.Id });
 
         Assert.Equal(plant.PopulationId, (await s.Plants.GetPlantAsync(p, plant.PlantId))!.PopulationId);
         Assert.Single(await s.Db.SelectionDecisions.AsNoTracking().ToListAsync());

@@ -30,6 +30,52 @@ public class SelfBatchRequest
     public int? ExpectKeepInPopulationId { get; set; }
 }
 
+// "Record crosses": one father onto many mothers, all or nothing. The father's
+// population is read from the father plant, never sent.
+public class CrossBatchRequest
+{
+    [Required]
+    [StringLength(255)]
+    public string? FatherPlantId { get; set; }
+
+    [Required]
+    [MinLength(1)]
+    [MaxLength(500)]
+    public List<string> MotherPlantIds { get; set; } = null!;
+
+    // Also record father x each mother (the father plays mother in those rows).
+    public bool AlsoReverse { get; set; }
+
+    // Default: today (UTC). Not in the future.
+    public DateOnly? PollinatedOn { get; set; }
+
+    // The caller's own id for this request: a retry with the same id (same plants) is a replay.
+    [Required]
+    public Guid? ClientBatchId { get; set; }
+
+    // Record again pairs that were already crossed in the same direction.
+    public bool AllowRepeat { get; set; }
+
+    // The population the MOTHERS were kept in; every mother must still be there with a keep decision.
+    [Required]
+    public int? ExpectKeepInPopulationId { get; set; }
+}
+
+// "Becomes" for a cross before it is saved. Read only.
+public class CrossPreviewRequest
+{
+    [Required]
+    [StringLength(255)]
+    public string? FatherPlantId { get; set; }
+
+    [Required]
+    [MinLength(1)]
+    [MaxLength(500)]
+    public List<string> MotherPlantIds { get; set; } = null!;
+
+    public bool AlsoReverse { get; set; }
+}
+
 public class PollinationUpdateRequest
 {
     [Required]
@@ -215,4 +261,51 @@ public class SelfBatchResultDto
 public class BulkCountsResultDto
 {
     public List<SeedLotDto> Items { get; set; } = new();
+}
+
+// One directional pair that was already recorded (the already_crossed answer).
+public class RepeatedPairDto
+{
+    public string MotherPlantId { get; set; } = null!;
+    public string MotherTag { get; set; } = null!;
+    public string FatherPlantId { get; set; } = null!;
+    public string FatherTag { get; set; } = null!;
+    public DateOnly LastPollinatedOn { get; set; }
+    public int Times { get; set; }
+}
+
+public class CrossPreviewItemDto
+{
+    public string MotherPlantId { get; set; } = null!;
+    public string FatherPlantId { get; set; } = null!;
+
+    // forward | reverse
+    public string Direction { get; set; } = null!;
+    public SeedPlacementDto Becomes { get; set; } = null!;
+}
+
+public class CrossPreviewResultDto
+{
+    public List<CrossPreviewItemDto> Items { get; set; } = new();
+}
+
+public class FatherCandidateQuery
+{
+    public int Page { get; set; } = 1;
+    public int PageSize { get; set; } = 25;
+    public string? Q { get; set; }
+    public int? PopulationId { get; set; }
+}
+
+// A plant kept in its own population of the project: a possible father.
+public class FatherCandidateDto
+{
+    public string PlantId { get; set; } = null!;
+    public string Tag { get; set; } = null!;
+    public int PopulationId { get; set; }
+    public string PopulationName { get; set; } = null!;
+    public string LineName { get; set; } = null!;
+    public string? Label { get; set; }
+    public string? Note { get; set; }
+    public int CrossedAsFatherCount { get; set; }
 }

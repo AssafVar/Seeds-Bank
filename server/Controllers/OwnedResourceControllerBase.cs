@@ -71,8 +71,11 @@ public abstract class OwnedResourceControllerBase : ControllerBase
     // Pedigree rule violations: { message, field, code } with the exception's
     // status (400, or 409 for conflicts). Nothing else leaves the server.
     // plantIds is added only when the rule names plants.
+    // pairs is added only for already_crossed.
     protected IActionResult PedigreeError(PedigreeException ex) =>
-        ex.PlantIds is null
+        ex.Pairs is not null
+            ? StatusCode(ex.StatusCode, new { message = ex.Message, field = ex.Field, code = ex.Code, pairs = ex.Pairs })
+        : ex.PlantIds is null
             ? StatusCode(ex.StatusCode, new { message = ex.Message, field = ex.Field, code = ex.Code })
             : StatusCode(ex.StatusCode, new { message = ex.Message, field = ex.Field, code = ex.Code, plantIds = ex.PlantIds });
 }
