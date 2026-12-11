@@ -1,5 +1,5 @@
 import {
-  addDays, describeInventoryLoadError, describeKeptLoadError, describeSeedError, groupSeedStrip, inventorySearch, localToday, normalizeFieldErrors,
+  addDays, becomesText, crossedChipText, describeCrossError, groupBecomes, describeInventoryLoadError, describeKeptLoadError, describeSeedError, groupSeedStrip, inventorySearch, localToday, normalizeFieldErrors,
   notSelfedIds, parentLabel, parseInventoryParams, selfedChipText, shortDate, tagList, validateLotForm,
 } from "./seeds";
 
@@ -161,5 +161,50 @@ describe("describeSeedError item indexes", () => {
   it("keeps the first message per field and knows the sowing fields", () => {
     const err = http(400, { errors: { "Items[1].SeedCount": ["a"], "Items[2].SeedCount": ["b"], Season: ["c"], NewLineName: ["d"] } });
     expect(normalizeFieldErrors(err)).toEqual({ seedCount: "a", season: "c", newLineName: "d" });
+  });
+});
+
+describe("Mark crossed helpers", () => {
+  const placement = (over = {}) => ({ lineName: "Roma Amber", startsNewLine: false, kind: "F", generation: 4, label: "F4", ...over });
+
+  it("words the crossing chip", () => {
+    expect(crossedChipText({ crossedAsMotherCount: 0 })).toBe("Not crossed yet");
+    expect(crossedChipText({ crossedAsMotherCount: 1 })).toBe("Crossed · 1 time");
+    expect(crossedChipText({ crossedAsMotherCount: 2 })).toBe("Crossed · 2 times");
+  });
+
+  it("words a placement and falls back to kind and generation", () => {
+    expect(becomesText(placement())).toBe("F4 in Roma Amber");
+    expect(becomesText(placement({ startsNewLine: true, label: "F1" }))).toBe("New line, F1");
+    expect(becomesText(placement({ label: "" }))).toBe("F4 in Roma Amber");
+    expect(becomesText(null)).toBe("");
+  });
+
+  it("groups identical placements, forward before reverse", () => {
+    const items = [
+      { direction: "reverse", becomes: placement() },
+      { direction: "forward", becomes: placement({ startsNewLine: true, label: "F1" }) },
+      { direction: "forward", becomes: placement({ startsNewLine: true, label: "F1" }) },
+      { direction: "forward", becomes: null },
+    ];
+    expect(groupBecomes(items)).toEqual([
+      expect.objectContaining({ text: "New lines, F1", direction: "forward", count: 2 }),
+      expect.objectContaining({ text: "F4 in Roma Amber", direction: "reverse", count: 1 }),
+    ]);
+  });
+
+  it("collapses new lines that each have their own name (real server shape)", () => {
+    const fresh = (name) => ({ lineName: name, startsNewLine: true, kind: "F", generation: 1, label: "F1" });
+    const items = ["CC-F1-002 x P-001", "CC-F1-003 x P-001", "CC-F1-004 x P-001"].map((n) => ({ direction: "forward", becomes: fresh(n) }));
+    expect(groupBecomes(items)).toEqual([expect.objectContaining({ text: "New lines, F1", count: 3 })]);
+    expect(groupBecomes(items.slice(0, 1))).toEqual([expect.objectContaining({ text: "New line, F1", count: 1 })]);
+  });
+
+  it("reads the repeated pairs and the total from the message", () => {
+    const pair = { motherPlantId: "a", motherTag: "A", fatherPlantId: "b", fatherTag: "B", lastPollinatedOn: "2026-12-03", times: 2 };
+    const e = describeCrossError(http(409, { message: "60 crosses were already recorded.", code: "already_crossed", pairs: [pair, { bad: true }] }));
+    expect(e.pairs).toEqual([pair]);
+    expect(e.total).toBe(60);
+    expect(describeCrossError(http(500)).pairs).toEqual([]);
   });
 });

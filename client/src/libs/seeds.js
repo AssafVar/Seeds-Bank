@@ -4,6 +4,8 @@
 import { errorDetails } from "./traits";
 
 export const SELF_BATCH_MAX = 1000;
+export const CROSS_BATCH_MAX = 1000;
+export const CROSS_REVERSE_MAX = 500;
 export const COUNT_MAX = 100000;
 export const STORAGE_MAX = 100;
 export const NOTE_MAX = 500;
@@ -79,6 +81,39 @@ export function tagList(tags, cap = 3) {
   const shown = tags.slice(0, cap).join(", ");
   const more = tags.length - cap;
   return more > 0 ? `${shown} and ${more} more` : shown;
+}
+
+// ---- Mark crossed ----
+export const crossedChipText = (item) => {
+  const n = item?.crossedAsMotherCount ?? 0;
+  return n > 0 ? `Crossed · ${n === 1 ? "1 time" : `${n} times`}` : "Not crossed yet";
+};
+export const fatherUseText = (n) => `Father in ${n === 1 ? "1 cross" : `${n} crosses`}`;
+export const crossesLabel = (n) => plural(n, "cross", "crosses");
+
+// "New line, F1" or "F4 in Roma Amber" from a SeedPlacementDto; "" without one.
+export function becomesText(p) {
+  if (!p) return "";
+  const label = p.label || `${p.kind ?? ""}${p.generation ?? ""}`;
+  return p.startsNewLine ? `New line, ${label}` : p.lineName ? `${label} in ${p.lineName}` : label;
+}
+
+// Identical placements of a cross-preview collapse into one group, forward before
+// reverse, in order of first appearance: [{ key, text, direction, count }].
+export function groupBecomes(items = []) {
+  const groups = new Map();
+  for (const it of items) {
+    const b = it?.becomes;
+    if (!b) continue;
+    const direction = it.direction === "reverse" ? "reverse" : "forward";
+    // A new line has its own name for every pair, so the name is not part of the key.
+    const key = `${direction}|${b.startsNewLine}|${b.startsNewLine ? "" : b.lineName}|${b.kind}|${b.generation}|${b.label}`;
+    const g = groups.get(key) ?? { key, text: becomesText(b), direction, count: 0, newLine: Boolean(b.startsNewLine) };
+    g.count += 1;
+    groups.set(key, g);
+  }
+  const all = [...groups.values()].map(({ newLine, ...g }) => (newLine && g.count > 1 ? { ...g, text: g.text.replace(/^New line,/, "New lines,") } : g));
+  return [...all.filter((g) => g.direction === "forward"), ...all.filter((g) => g.direction === "reverse")];
 }
 
 export const tagOrder = (a, b) => a.tag.localeCompare(b.tag, undefined, { numeric: true });
@@ -250,4 +285,31 @@ export function describeInventoryLoadError(err) {
   if (status === 403) return { kind: "forbidden", message: "You do not have permission to see this project's seed." };
   if (status === 400 && normalizeFieldErrors(err).q !== undefined) return { kind: "search", message: "That search is too long." };
   return { kind: "failed", message: "Could not load your seed lots. Check your connection and try again." };
+}
+
+// Saving a cross: describeSeedError plus the repeated pairs of a 409 already_crossed
+// (at most 50 sent) and `total`, the count the server's message names.
+export function describeCrossError(err) {
+  const e = describeSeedError(err);
+  const raw = err?.response?.data;
+  const pairs = Array.isArray(raw?.pairs)
+    ? raw.pairs
+        .filter((p) => p && typeof p.motherPlantId === "string" && typeof p.fatherPlantId === "string")
+        .map((p) => ({
+          motherPlantId: p.motherPlantId,
+          motherTag: String(p.motherTag ?? ""),
+          fatherPlantId: p.fatherPlantId,
+          fatherTag: String(p.fatherTag ?? ""),
+          lastPollinatedOn: typeof p.lastPollinatedOn === "string" ? p.lastPollinatedOn : "",
+          times: Number(p.times) || 1,
+        }))
+    : [];
+  const named = typeof raw?.message === "string" ? Number(raw.message.match(/^(\d+)/)?.[1]) : NaN;
+  return { ...e, pairs, total: Math.max(pairs.length, Number.isFinite(named) ? named : 0) };
+}
+
+// Loading the father candidates: { kind, message }.
+export function describeFatherLoadError(err) {
+  if (err?.response?.status === 429) return { kind: "rate", message: "You are going a bit fast. Wait a moment, then try again." };
+  return { kind: "failed", message: "Could not load the plants. Try again." };
 }
