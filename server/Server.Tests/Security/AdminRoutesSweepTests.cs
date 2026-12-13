@@ -10,6 +10,8 @@ using SeedsBank.Server.Controllers;
 using SeedsBank.Server.Hosting;
 using SeedsBank.Server.Models;
 using SeedsBank.Server.Services;
+using SeedsBank.Server.Services.Photos;
+using Moq;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
@@ -72,6 +74,64 @@ public class AdminRoutesSweepTests
                 Assert.True(HasAdminOnly(controller, action), $"{controller.Name}.{action.Name} is a write without AdminOnly");
             }
         }
+    }
+}
+
+// Breeders' photos: no admin route reads or writes them, and an admin token is a stranger on a breeder's routes.
+public class PhotoRoutesAdminSweepTests
+{
+    private static IEnumerable<MethodInfo> Actions() =>
+        typeof(PlantPhotosController).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => m.GetCustomAttributes().OfType<HttpMethodAttribute>().Any());
+
+    public static IEnumerable<object[]> Names() => Actions().Select(a => new object[] { a.Name });
+
+    [Fact]
+    public void The_sweep_finds_the_four_photo_routes()
+    {
+        Assert.Equal(new[] { "DeletePhoto", "GetPhotos", "UpdatePhoto", "UploadPhoto" }, Actions().Select(a => a.Name).OrderBy(n => n));
+    }
+
+    [Fact]
+    public void No_photo_route_is_an_admin_route_and_none_is_anonymous()
+    {
+        var type = typeof(PlantPhotosController);
+        Assert.True(typeof(OwnedResourceControllerBase).IsAssignableFrom(type));
+        Assert.DoesNotContain(type.GetCustomAttributes<AuthorizeAttribute>(), a => a.Policy == "AdminOnly");
+        Assert.Null(type.GetCustomAttribute<AllowAnonymousAttribute>());
+        foreach (var action in Actions())
+        {
+            Assert.Null(action.GetCustomAttribute<AuthorizeAttribute>());
+            Assert.Null(action.GetCustomAttribute<AllowAnonymousAttribute>());
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public async Task An_admin_token_gets_403_on_every_photo_route_for_its_own_id_with_another_users_project_and_for_the_other_users_id(string name)
+    {
+        var action = Actions().Single(a => a.Name == name);
+        var service = new Mock<IPlantPhotoService>(MockBehavior.Strict); // any call to it would throw
+        var projects = new Mock<IProjectsService>();
+        projects.Setup(p => p.IsProjectOwnedAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(false);
+
+        async Task<IActionResult> Call(string routeUserId)
+        {
+            var controller = new PlantPhotosController(service.Object, projects.Object);
+            Controllers.ControllerTestHelpers.SetUser(controller, "admin-1", isAdmin: true);
+            var args = action.GetParameters().Select(p => p.Name switch
+            {
+                "userId" => routeUserId,
+                "projectId" => "someone-elses-project",
+                "plantId" => "plant",
+                _ when p.ParameterType == typeof(Guid) => Guid.NewGuid(),
+                _ => Activator.CreateInstance(p.ParameterType),
+            }).ToArray();
+            return await (Task<IActionResult>)action.Invoke(controller, args)!;
+        }
+
+        Assert.IsType<ForbidResult>(await Call("u1"));          // another user's id
+        Assert.IsType<NotFoundResult>(await Call("admin-1"));   // the admin's own id: a project that is not the admin's is simply not found
     }
 }
 

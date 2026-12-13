@@ -24,6 +24,14 @@ public static class GlobalExceptionHandler
             return;
         }
 
+        // A request body over a [RequestSizeLimit] (the photo upload): the server's own 413, never a 500.
+        if (error is BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge })
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            await context.Response.WriteAsJsonAsync(new { message = "That request is too big.", code = "file_too_large" });
+            return;
+        }
+
         if (error is not null)
         {
             logger.LogError(error, "Unhandled exception on {Path}", context.Request.Path.Value);

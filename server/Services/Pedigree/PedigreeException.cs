@@ -66,6 +66,17 @@ public static class PedigreeCodes
     public const string BatchMismatch = "batch_mismatch";
     public const string SelfCross = "self_cross";
     public const string AlreadyCrossed = "already_crossed";
+
+    // Plant photos (step 3).
+    public const string InvalidImage = "invalid_image";
+    public const string ImageTooLarge = "image_too_large";
+    public const string ImageBusy = "image_busy";
+    public const string FileTooLarge = "file_too_large";
+    public const string PhotoLimit = "photo_limit";
+    public const string AccountPhotoLimit = "account_photo_limit";
+    public const string PhotoIdConflict = "photo_id_conflict";
+    public const string PlantNotFound = "plant_not_found";
+    public const string TraitNotFound = "trait_not_found";
 }
 
 // Which request field an error belongs to (the client puts the message under

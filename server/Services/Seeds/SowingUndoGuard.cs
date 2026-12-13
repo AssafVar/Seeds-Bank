@@ -15,6 +15,7 @@ internal static class SowingUndoGuard
     {
         ("plant_observations", "plant_id"),
         ("selection_decisions", "plant_id"),
+        ("plant_photos", "plant_id"),
         ("project_items", "plant_mother_id"),
         ("project_items", "plant_father_id"),
         ("pollinations", "mother_plant_id"),
@@ -36,6 +37,10 @@ internal static class SowingUndoGuard
             .Where(d => d.ProjectId == projectId && ids.Contains(d.PlantId))
             .Select(d => d.PlantId).Distinct().CountAsync();
 
+        var photographed = await db.PlantPhotos.AsNoTracking()
+            .Where(p => p.ProjectId == projectId && ids.Contains(p.PlantId))
+            .Select(p => p.PlantId).Distinct().CountAsync();
+
         var idSet = ids.ToHashSet(StringComparer.Ordinal);
         var children = await db.ProjectItems.AsNoTracking()
             .Where(i => i.ProjectId == projectId && (ids.Contains(i.MotherPlantId!) || ids.Contains(i.FatherPlantId!)))
@@ -52,6 +57,7 @@ internal static class SowingUndoGuard
 
         var reasons = new List<string>();
         if (observed > 0) reasons.Add(Sentence(observed, "already have observations", "already has observations"));
+        if (photographed > 0) reasons.Add(Sentence(photographed, "already have photos", "already has photos"));
         if (decided > 0) reasons.Add(Sentence(decided, "already have a selection decision", "already has a selection decision"));
         if (parents > 0) reasons.Add(Sentence(parents, "already have children", "already has children"));
         if (pollinated > 0) reasons.Add(Sentence(pollinated, "are already used in a pollination", "is already used in a pollination"));

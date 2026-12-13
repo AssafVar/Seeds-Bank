@@ -692,6 +692,7 @@ public class SowingServiceTests
     {
         new object[] { "observation", "1 seedling already has observations." },
         new object[] { "decision", "1 seedling already has a selection decision." },
+        new object[] { "photo", "1 seedling already has photos." },
         new object[] { "child", "1 seedling already has children." },
         new object[] { "pollination", "1 seedling is already used in a pollination." },
         new object[] { "edit", "1 seedling was edited." },
@@ -713,6 +714,14 @@ public class SowingServiceTests
                 break;
             case "decision":
                 await w.S.KeepAsync(P, target.PopulationId, dto);
+                break;
+            case "photo":
+                w.S.Db.PlantPhotos.Add(new PlantPhoto
+                {
+                    ProjectId = P, PhotoId = Guid.NewGuid(), PlantId = target.PlantId, TakenOn = new DateOnly(2027, 5, 1),
+                    ObjectKey = "plant-photos/u/p/a.jpg", ThumbKey = "plant-photos/u/p/a-t.jpg", Width = 10, Height = 10, Bytes = 100,
+                });
+                await w.S.Db.SaveChangesAsync();
                 break;
             case "child":
                 await w.S.Plants.CreateAsync(P, new CreatePlantsRequest

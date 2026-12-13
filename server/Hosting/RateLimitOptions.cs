@@ -49,6 +49,13 @@ public class RateLimitOptions
 
     [Range(1, 86_400)]
     public int SeedLightWindowSeconds { get; set; } = 60;
+
+    // Plant photo writes (upload, edit, delete), per signed-in user.
+    [Range(1, 100_000)]
+    public int PhotoWritePermitLimit { get; set; } = 60;
+
+    [Range(1, 86_400)]
+    public int PhotoWriteWindowSeconds { get; set; } = 60;
 }
 
 // Per-account backoff for failed logins, on top of the per-IP limit. Section "LoginThrottle".

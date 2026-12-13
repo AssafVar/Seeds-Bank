@@ -29,5 +29,17 @@ public static class ImageTypeValidator
         return match is null ? null : (match.ContentType, match.Extensions[0]);
     }
 
+    /// <summary>
+    /// The content type of an upload from its bytes alone (file name and the sent Content-Type are ignored):
+    /// only JPEG, PNG and WebP. GIF, SVG, HEIC and everything else give null.
+    /// </summary>
+    public static string? DetectByContent(ReadOnlySpan<byte> bytes)
+    {
+        if (bytes.StartsWith(new byte[] { 0xFF, 0xD8, 0xFF })) return "image/jpeg";
+        if (bytes.StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A })) return "image/png";
+        if (bytes.Length >= 12 && bytes.StartsWith("RIFF"u8) && bytes.Slice(8, 4).SequenceEqual("WEBP"u8)) return "image/webp";
+        return null;
+    }
+
     private static bool StartsWith(byte[] data, ReadOnlySpan<byte> prefix) => data.AsSpan().StartsWith(prefix);
 }

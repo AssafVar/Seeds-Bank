@@ -103,6 +103,28 @@ public sealed class SeedLightRateLimiter : IDisposable
     public void Dispose() => _limiter.Dispose();
 }
 
+// Plant photo writes: upload (which re-encodes), edit and delete.
+public sealed class PhotoWriteRateLimiter : IDisposable
+{
+    private readonly PartitionedRateLimiter<string> _limiter;
+
+    public PhotoWriteRateLimiter(IOptions<RateLimitOptions> options)
+    {
+        var o = options.Value;
+        _limiter = PartitionedRateLimiter.Create<string, string>(userId =>
+            RateLimitPartition.GetFixedWindowLimiter(userId, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = o.PhotoWritePermitLimit,
+                Window = TimeSpan.FromSeconds(o.PhotoWriteWindowSeconds),
+                QueueLimit = 0,
+            }));
+    }
+
+    public RateLimitLease Acquire(string userId) => _limiter.AttemptAcquire(userId);
+
+    public void Dispose() => _limiter.Dispose();
+}
+
 public abstract class UserRateLimitFilterBase : IActionFilter
 {
     private readonly Func<string, RateLimitLease> _acquire;
@@ -148,4 +170,33 @@ public class SeedHeavyRateLimitFilter : UserRateLimitFilterBase
 public class SeedLightRateLimitFilter : UserRateLimitFilterBase
 {
     public SeedLightRateLimitFilter(SeedLightRateLimiter limiter) : base(limiter.Acquire) { }
+}
+
+// A resource filter, not an action filter: it must answer 429 BEFORE the multipart
+// body is read and bound, so a flood of uploads costs no buffering.
+public class PhotoWriteRateLimitFilter : IResourceFilter
+{
+    private readonly PhotoWriteRateLimiter _limiter;
+
+    public PhotoWriteRateLimitFilter(PhotoWriteRateLimiter limiter) => _limiter = limiter;
+
+    public void OnResourceExecuting(ResourceExecutingContext context)
+    {
+        var userId = context.HttpContext.User.FindFirstValue(UserTokenValidator.UserIdClaim);
+        if (userId is null) return; // the action answers 401 itself
+
+        using var lease = _limiter.Acquire(userId);
+        if (lease.IsAcquired) return;
+
+        if (lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+        }
+        context.Result = new ObjectResult(new { message = HostingExtensions.TooManyAttemptsMessage })
+        {
+            StatusCode = StatusCodes.Status429TooManyRequests,
+        };
+    }
+
+    public void OnResourceExecuted(ResourceExecutedContext context) { }
 }

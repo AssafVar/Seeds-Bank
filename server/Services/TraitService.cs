@@ -284,6 +284,8 @@ public class TraitService : ITraitService
             {
                 _db.PlantObservations.RemoveRange(_db.PlantObservations.Where(o => o.ProjectId == projectId && o.TraitId == traitId));
                 _db.TraitOptions.RemoveRange(_db.TraitOptions.Where(o => o.TraitId == traitId));
+                // The database clears a photo's trait link (ON DELETE SET NULL (trait_id)) and keeps the photo.
+                foreach (var photo in _db.PlantPhotos.Where(p => p.ProjectId == projectId && p.TraitId == traitId)) photo.TraitId = null;
             }
             _db.TraitDefinitions.Remove(trait);
             await ServiceWrites.TouchProjectAsync(_db, projectId, DateTime.UtcNow);

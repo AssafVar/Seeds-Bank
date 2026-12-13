@@ -6,6 +6,7 @@ using SeedsBank.Server.Email;
 using SeedsBank.Server.Hosting;
 using SeedsBank.Server.Services;
 using SeedsBank.Server.Services.Pedigree;
+using SeedsBank.Server.Services.Photos;
 using SeedsBank.Server.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -20,6 +21,12 @@ builder.Services.AddAppAuthentication(builder.Configuration);
 
 // Quotas and ancestor-walk caps for the breeding feature (section "Pedigree").
 builder.Services.Configure<PedigreeOptions>(builder.Configuration.GetSection(PedigreeOptions.SectionName));
+
+// The photo pipeline limits (section "Photos"): file size, pixel cap, concurrency, timeout.
+builder.Services.Configure<PhotoOptions>(builder.Configuration.GetSection(PhotoOptions.SectionName));
+builder.Services.AddSingleton<IPlantImageProcessor, SkiaPlantImageProcessor>();
+builder.Services.AddScoped<IPlantPhotoService, PlantPhotoService>();
+builder.Services.AddScoped<IPhotoObjectCleaner, PhotoObjectCleaner>();
 
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProjectsService, ProjectsService>();

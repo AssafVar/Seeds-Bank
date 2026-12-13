@@ -4,6 +4,7 @@ using SeedsBank.Server.DTOs;
 using SeedsBank.Server.Models;
 using SeedsBank.Server.Services;
 using SeedsBank.Server.Services.Pedigree;
+using SeedsBank.Server.Services.Photos;
 
 namespace SeedsBank.Server.Tests.Services;
 
@@ -15,7 +16,13 @@ public sealed class TestServices
         Db = db;
         Options = options ?? new PedigreeOptions();
         Lines = new LineService(db, Microsoft.Extensions.Options.Options.Create(Options));
-        Plants = new PlantService(db, Lines, Microsoft.Extensions.Options.Options.Create(Options));
+        Storage = new FakeFileStorage();
+        Plants = new PlantService(db, Lines, Microsoft.Extensions.Options.Options.Create(Options), 
+            new PhotoObjectCleaner(Storage, Microsoft.Extensions.Logging.Abstractions.NullLogger<PhotoObjectCleaner>.Instance));
+        Images = new SkiaPlantImageProcessor(Microsoft.Extensions.Options.Options.Create(new PhotoOptions()));
+        Photos = new PlantPhotoService(db, Storage, Images, Microsoft.Extensions.Options.Options.Create(Options),
+            Microsoft.Extensions.Options.Options.Create(new PhotoOptions()),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<PlantPhotoService>.Instance);
         Traits = new TraitService(db);
         Observations = new ObservationService(db);
         Selection = new SelectionService(db);
@@ -31,8 +38,11 @@ public sealed class TestServices
 
     public AppDbContext Db { get; }
     public PedigreeOptions Options { get; }
+    public FakeFileStorage Storage { get; }
     public LineService Lines { get; }
     public PlantService Plants { get; }
+    public SkiaPlantImageProcessor Images { get; }
+    public PlantPhotoService Photos { get; }
     public TraitService Traits { get; }
     public ObservationService Observations { get; }
     public SelectionService Selection { get; }
