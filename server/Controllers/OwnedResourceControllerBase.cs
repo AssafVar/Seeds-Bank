@@ -72,7 +72,13 @@ public abstract class OwnedResourceControllerBase : ControllerBase
     // status (400, or 409 for conflicts). Nothing else leaves the server.
     // plantIds is added only when the rule names plants.
     // pairs is added only for already_crossed.
-    protected IActionResult PedigreeError(PedigreeException ex) =>
+    protected IActionResult PedigreeError(PedigreeException ex)
+    {
+        if (ex.RetryAfterSeconds is { } seconds) Response.Headers.RetryAfter = seconds.ToString();
+        return PedigreeBody(ex);
+    }
+
+    private IActionResult PedigreeBody(PedigreeException ex) =>
         ex.Pairs is not null
             ? StatusCode(ex.StatusCode, new { message = ex.Message, field = ex.Field, code = ex.Code, pairs = ex.Pairs })
         : ex.PlantIds is null

@@ -187,34 +187,3 @@ public class SiteContentServiceTests
         Assert.False(await service.DeleteGalleryImageAsync(999));
     }
 }
-
-internal class FakeFileStorage : IFileStorage
-{
-    public record StoredObject(byte[] Bytes, string ContentType);
-
-    public Dictionary<string, StoredObject> Objects { get; } = new();
-    public bool FailDeletes { get; set; }
-    public TimeSpan? LastUrlLifetime { get; private set; }
-
-    public static string UrlFor(string key) => $"https://storage.test/bucket/{key}?signature=x";
-
-    public async Task UploadAsync(string key, Stream content, string contentType, CancellationToken ct = default)
-    {
-        using var copy = new MemoryStream();
-        await content.CopyToAsync(copy, ct);
-        Objects[key] = new StoredObject(copy.ToArray(), contentType);
-    }
-
-    public Task<string> GetReadUrlAsync(string key, TimeSpan lifetime)
-    {
-        LastUrlLifetime = lifetime;
-        return Task.FromResult(UrlFor(key));
-    }
-
-    public Task DeleteAsync(string key, CancellationToken ct = default)
-    {
-        if (FailDeletes) throw new IOException("storage is down");
-        Objects.Remove(key);
-        return Task.CompletedTask;
-    }
-}

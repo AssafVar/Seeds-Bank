@@ -103,6 +103,49 @@ public sealed class SeedLightRateLimiter : IDisposable
     public void Dispose() => _limiter.Dispose();
 }
 
+// Plant photo budgets, per signed-in user: uploads (each one is a decode) and edit/delete.
+public sealed class PhotoUploadRateLimiter : IDisposable
+{
+    private readonly PartitionedRateLimiter<string> _limiter;
+
+    public PhotoUploadRateLimiter(IOptions<RateLimitOptions> options)
+    {
+        var o = options.Value;
+        _limiter = PartitionedRateLimiter.Create<string, string>(userId =>
+            RateLimitPartition.GetFixedWindowLimiter(userId, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = o.PhotoUploadPermitLimit,
+                Window = TimeSpan.FromSeconds(o.PhotoUploadWindowSeconds),
+                QueueLimit = 0,
+            }));
+    }
+
+    public RateLimitLease Acquire(string userId) => _limiter.AttemptAcquire(userId);
+
+    public void Dispose() => _limiter.Dispose();
+}
+
+public sealed class PhotoWriteRateLimiter : IDisposable
+{
+    private readonly PartitionedRateLimiter<string> _limiter;
+
+    public PhotoWriteRateLimiter(IOptions<RateLimitOptions> options)
+    {
+        var o = options.Value;
+        _limiter = PartitionedRateLimiter.Create<string, string>(userId =>
+            RateLimitPartition.GetFixedWindowLimiter(userId, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = o.PhotoWritePermitLimit,
+                Window = TimeSpan.FromSeconds(o.PhotoWriteWindowSeconds),
+                QueueLimit = 0,
+            }));
+    }
+
+    public RateLimitLease Acquire(string userId) => _limiter.AttemptAcquire(userId);
+
+    public void Dispose() => _limiter.Dispose();
+}
+
 public abstract class UserRateLimitFilterBase : IActionFilter
 {
     private readonly Func<string, RateLimitLease> _acquire;
@@ -148,4 +191,62 @@ public class SeedHeavyRateLimitFilter : UserRateLimitFilterBase
 public class SeedLightRateLimitFilter : UserRateLimitFilterBase
 {
     public SeedLightRateLimitFilter(SeedLightRateLimiter limiter) : base(limiter.Acquire) { }
+}
+
+// Resource filters, not action filters: they must answer 429 BEFORE the multipart
+// body is read and bound, so a flood of uploads costs no buffering.
+public abstract class PhotoRateLimitFilterBase : IResourceFilter
+{
+    private readonly Func<string, RateLimitLease> _acquire;
+
+    protected PhotoRateLimitFilterBase(Func<string, RateLimitLease> acquire) => _acquire = acquire;
+
+    public void OnResourceExecuting(ResourceExecutingContext context)
+    {
+        var userId = context.HttpContext.User.FindFirstValue(UserTokenValidator.UserIdClaim);
+        if (userId is null) return; // the action answers 401 itself
+
+        using var lease = _acquire(userId);
+        if (lease.IsAcquired) return;
+
+        if (lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            context.HttpContext.Response.Headers.RetryAfter = ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
+        }
+        context.Result = new ObjectResult(new { message = HostingExtensions.TooManyAttemptsMessage })
+        {
+            StatusCode = StatusCodes.Status429TooManyRequests,
+        };
+    }
+
+    public void OnResourceExecuted(ResourceExecutedContext context) { }
+}
+
+public class PhotoWriteRateLimitFilter : PhotoRateLimitFilterBase
+{
+    public PhotoWriteRateLimitFilter(PhotoWriteRateLimiter limiter) : base(limiter.Acquire) { }
+}
+
+public class PhotoUploadRateLimitFilter : PhotoRateLimitFilterBase
+{
+    public PhotoUploadRateLimitFilter(PhotoUploadRateLimiter limiter) : base(limiter.Acquire) { }
+}
+
+// The upload's body cap, answered before the form is read. Kestrel enforces [RequestSizeLimit] too, but MVC's
+// form binder turns that failure into a generic 400 validation error, so a declared length over the cap is
+// refused here with the 413 the client expects.
+public class PhotoBodySizeFilter : IResourceFilter
+{
+    public void OnResourceExecuting(ResourceExecutingContext context)
+    {
+        if (context.HttpContext.Request.ContentLength > Controllers.PlantPhotosController.MaxBody)
+        {
+            context.Result = new ObjectResult(new { message = "That picture is too big. Use one under 8 MB.", code = "file_too_large" })
+            {
+                StatusCode = StatusCodes.Status413PayloadTooLarge,
+            };
+        }
+    }
+
+    public void OnResourceExecuted(ResourceExecutedContext context) { }
 }

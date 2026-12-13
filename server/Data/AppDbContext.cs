@@ -28,6 +28,7 @@ public class AppDbContext : DbContext
     public DbSet<TraitOption> TraitOptions => Set<TraitOption>();
     public DbSet<PlantObservation> PlantObservations => Set<PlantObservation>();
     public DbSet<SelectionDecision> SelectionDecisions => Set<SelectionDecision>();
+    public DbSet<PlantPhoto> PlantPhotos => Set<PlantPhoto>();
     public DbSet<Pollination> Pollinations => Set<Pollination>();
     public DbSet<SeedLot> SeedLots => Set<SeedLot>();
     public DbSet<Sowing> Sowings => Set<Sowing>();
@@ -107,6 +108,7 @@ public class AppDbContext : DbContext
         ConfigureTraits(modelBuilder);
         ConfigureSelection(modelBuilder);
         ConfigureSeeds(modelBuilder);
+        ConfigurePhotos(modelBuilder);
         ConfigureSowings(modelBuilder);
     }
 
@@ -310,6 +312,38 @@ public class AppDbContext : DbContext
             {
                 t.HasCheckConstraint("CK_selection_decisions_decision", $"decision IN ({SqlList(Models.SelectionDecisions.All)})");
                 t.HasCheckConstraint("CK_selection_decisions_note_length", "note IS NULL OR char_length(note) <= 500");
+            });
+        });
+    }
+
+    // Plant photos. The key is (project, photo): the client chooses the photo id,
+    // so it is only unique inside its own project and another user's id can
+    // neither collide with nor reveal it. The composite keys tie the plant and
+    // the trait to the photo's own project. A plant's delete cascades to its
+    // photos; a trait's delete only clears trait_id: the migration declares
+    // ON DELETE SET NULL (trait_id) by hand (EF cannot model a column list), so
+    // the model says NoAction and TraitService clears it for the in-memory provider.
+    private static void ConfigurePhotos(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<PlantPhoto>(e =>
+        {
+            e.HasKey(p => new { p.ProjectId, p.PhotoId });
+            e.HasOne<Project>().WithMany().HasForeignKey(p => p.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ProjectItem>().WithMany()
+                .HasForeignKey(p => new { p.ProjectId, p.PlantId })
+                .HasPrincipalKey(i => new { i.ProjectId, i.PlantId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<TraitDefinition>().WithMany()
+                .HasForeignKey(p => new { p.ProjectId, p.TraitId })
+                .HasPrincipalKey(t => new { t.ProjectId, t.Id })
+                .OnDelete(DeleteBehavior.NoAction);
+            e.HasIndex(p => new { p.ProjectId, p.PlantId, p.CreatedAt, p.PhotoId });
+            e.HasIndex(p => p.ObjectKey).IsUnique();
+            e.Property(p => p.CreatedAt).HasDefaultValueSql("now() at time zone 'utc'");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_plant_photos_caption_length", "caption IS NULL OR char_length(caption) <= 200");
+                t.HasCheckConstraint("CK_plant_photos_size", "width > 0 AND height > 0 AND bytes > 0");
             });
         });
     }

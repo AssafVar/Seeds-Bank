@@ -20,7 +20,16 @@ public static class GlobalExceptionHandler
         {
             logger.LogWarning("Pedigree rule {Code} escaped a controller on {Path}", pedigree.Code, context.Request.Path.Value);
             context.Response.StatusCode = pedigree.StatusCode;
+            if (pedigree.RetryAfterSeconds is { } retry) context.Response.Headers.RetryAfter = retry.ToString();
             await context.Response.WriteAsJsonAsync(new { message = pedigree.Message, field = pedigree.Field, code = pedigree.Code });
+            return;
+        }
+
+        // A request body over a [RequestSizeLimit] (the photo upload): the server's own 413, never a 500.
+        if (error is BadHttpRequestException { StatusCode: StatusCodes.Status413PayloadTooLarge })
+        {
+            context.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+            await context.Response.WriteAsJsonAsync(new { message = "That request is too big.", code = "file_too_large" });
             return;
         }
 

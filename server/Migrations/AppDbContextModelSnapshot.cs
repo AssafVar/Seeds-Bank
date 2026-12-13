@@ -452,6 +452,83 @@ namespace SeedsBank.Server.Migrations
                         });
                 });
 
+            modelBuilder.Entity("SeedsBank.Server.Models.PlantPhoto", b =>
+                {
+                    b.Property<string>("ProjectId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("project_id");
+
+                    b.Property<Guid>("PhotoId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("photo_id");
+
+                    b.Property<int>("Bytes")
+                        .HasColumnType("integer")
+                        .HasColumnName("bytes");
+
+                    b.Property<string>("Caption")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("caption");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("now() at time zone 'utc'");
+
+                    b.Property<int>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<string>("ObjectKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("object_key");
+
+                    b.Property<string>("PlantId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("plant_id");
+
+                    b.Property<DateOnly>("TakenOn")
+                        .HasColumnType("date")
+                        .HasColumnName("taken_on");
+
+                    b.Property<string>("ThumbKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("thumb_key");
+
+                    b.Property<int?>("TraitId")
+                        .HasColumnType("integer")
+                        .HasColumnName("trait_id");
+
+                    b.Property<int>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
+                    b.HasKey("ProjectId", "PhotoId");
+
+                    b.HasIndex("ObjectKey")
+                        .IsUnique();
+
+                    b.HasIndex("ProjectId", "TraitId");
+
+                    b.HasIndex("ProjectId", "PlantId", "CreatedAt", "PhotoId");
+
+                    b.ToTable("plant_photos", t =>
+                        {
+                            t.HasCheckConstraint("CK_plant_photos_caption_length", "caption IS NULL OR char_length(caption) <= 200");
+
+                            t.HasCheckConstraint("CK_plant_photos_size", "width > 0 AND height > 0 AND bytes > 0");
+                        });
+                });
+
             modelBuilder.Entity("SeedsBank.Server.Models.Pollination", b =>
                 {
                     b.Property<long>("Id")
@@ -1383,6 +1460,28 @@ namespace SeedsBank.Server.Migrations
                         .WithMany()
                         .HasForeignKey("TraitId", "OptionId")
                         .HasPrincipalKey("TraitId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.PlantPhoto", b =>
+                {
+                    b.HasOne("SeedsBank.Server.Models.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SeedsBank.Server.Models.ProjectItem", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "PlantId")
+                        .HasPrincipalKey("ProjectId", "PlantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SeedsBank.Server.Models.TraitDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "TraitId")
+                        .HasPrincipalKey("ProjectId", "Id")
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 

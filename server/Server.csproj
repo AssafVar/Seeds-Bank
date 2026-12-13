@@ -22,6 +22,8 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
     <PackageReference Include="Swashbuckle.AspNetCore" Version="6.7.3" />
     <!-- Pulled in by MailKit/MimeKit at 10.0.0, which has DoS advisories (CVE-2026-84008, CVE-2026-70162). -->
     <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.13" />

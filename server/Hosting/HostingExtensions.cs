@@ -60,6 +60,11 @@ public static class HostingExtensions
         services.AddScoped<SeedHeavyRateLimitFilter>();
         services.AddSingleton<SeedLightRateLimiter>();
         services.AddScoped<SeedLightRateLimitFilter>();
+        services.AddSingleton<PhotoWriteRateLimiter>();
+        services.AddScoped<PhotoWriteRateLimitFilter>();
+        services.AddScoped<PhotoBodySizeFilter>();
+        services.AddSingleton<PhotoUploadRateLimiter>();
+        services.AddScoped<PhotoUploadRateLimitFilter>();
         services.AddHealthChecks();
         services.AddRateLimiter(options =>
         {

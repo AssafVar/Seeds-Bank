@@ -67,6 +67,9 @@ internal sealed class SeedRow
 // PR 2 follows it too): the project row (UPDATE projects, LockProjectAsync),
 // then the pollination row / the lot rows (in id order), then the line
 // counters (in line-id order), then the plants. Never take them the other way round.
+// The one lock outside this chain is the account's advisory lock (plant photo uploads:
+// pg_advisory_xact_lock on 'plant-photos:'+userId). It is taken right after the project
+// row and nothing else is locked after it, so it cannot form a cycle.
 internal static class SeedQueries
 {
     // Every pollination of the project, once per lot, or once with no lot. All

@@ -16,6 +16,12 @@ public class PedigreeOptions
     public int MaxLotsPerPollination { get; set; } = 500;
     public int MaxLotsPerSowing { get; set; } = 50;
 
+    // Plant photos (step 3). Per plant: 400 photo_limit. Per project: 400
+    // quota_exceeded. Per account (all its projects): 400 account_photo_limit.
+    public int MaxPhotosPerPlant { get; set; } = 5;
+    public int MaxPhotosPerProject { get; set; } = 2_000;
+    public int MaxPhotosPerAccount { get; set; } = 10_000;
+
     // Ancestor walk caps: past either, the walk fails closed.
     public int MaxAncestorDepth { get; set; } = 1_000;
     public int MaxAncestorNodes { get; set; } = 50_000;

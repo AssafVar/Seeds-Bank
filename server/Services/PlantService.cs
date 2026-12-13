@@ -4,6 +4,7 @@ using SeedsBank.Server.Data;
 using SeedsBank.Server.DTOs;
 using SeedsBank.Server.Models;
 using SeedsBank.Server.Services.Pedigree;
+using SeedsBank.Server.Services.Photos;
 
 namespace SeedsBank.Server.Services;
 
@@ -16,10 +17,13 @@ public class PlantService : IPlantService
     private readonly ILineService _lines;
     private readonly PedigreeOptions _options;
     private readonly PlacementPlanner _planner;
+    private readonly IPhotoObjectCleaner _photoCleaner;
     private readonly PlantCreator _creator;
 
-    public PlantService(AppDbContext db, ILineService lines, IOptions<PedigreeOptions> options)
+    public PlantService(AppDbContext db, ILineService lines, IOptions<PedigreeOptions> options,
+        IPhotoObjectCleaner photoCleaner)
     {
+        _photoCleaner = photoCleaner;
         _db = db;
         _lines = lines;
         _options = options.Value;
@@ -366,7 +370,8 @@ public class PlantService : IPlantService
         // Everything is read inside the retry body, so a pollination recorded
         // for this plant while we work (the database then refuses the delete)
         // is found on the next attempt instead of ending in a conflict.
-        return await ServiceWrites.RunAsync(_db, TagRetries, ServiceWrites.WriteConflict, async () =>
+        var photoKeys = new List<string>();
+        var result = await ServiceWrites.RunAsync(_db, TagRetries, ServiceWrites.WriteConflict, async () =>
         {
             var plant = await scope.FindPlantAsync(plantId, track: true);
             if (plant is null) return new DeletePlantResult(DeletePlantStatus.NotFound, 0);
@@ -425,12 +430,28 @@ public class PlantService : IPlantService
             if (!_db.Database.IsRelational())
             {
                 _db.SelectionDecisions.RemoveRange(_db.SelectionDecisions.Where(d => d.ProjectId == projectId && d.PlantId == plantId));
+                _db.PlantPhotos.RemoveRange(_db.PlantPhotos.Where(p => p.ProjectId == projectId && p.PlantId == plantId));
             }
+
+            // The database cascades the plant's photo rows; remember where their pictures are.
+            photoKeys.Clear();
+            photoKeys.AddRange((await _db.PlantPhotos.AsNoTracking()
+                    .Where(p => p.ProjectId == projectId && p.PlantId == plantId)
+                    .Select(p => new { p.ObjectKey, p.ThumbKey }).ToListAsync())
+                .SelectMany(p => new[] { p.ObjectKey, p.ThumbKey }));
             _db.ProjectItems.Remove(plant);
             await ServiceWrites.TouchProjectAsync(_db, projectId, DateTime.UtcNow);
             await _db.SaveChangesAsync();
             return new DeletePlantResult(DeletePlantStatus.Deleted, children.Count);
         });
+
+        // The plant and its photo rows are gone; the pictures follow, best effort. (Cleanup that survives a
+        // failure here is the storage outbox of server PR 2.)
+        if (result.Status == DeletePlantStatus.Deleted && photoKeys.Count > 0)
+        {
+            await _photoCleaner.DeleteAsync(photoKeys);
+        }
+        return result;
     }
 
     // ---- helpers ----

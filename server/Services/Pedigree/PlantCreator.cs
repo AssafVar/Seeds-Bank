@@ -48,6 +48,7 @@ internal sealed class PlantCreator
         await using var transaction = atomic && !callerOwnsTransaction ? await _db.Database.BeginTransactionAsync() : null;
         // The global lock order starts at the project row (this save touches it anyway):
         // taking it before the counter keeps a create and a sowing from waiting on each other.
+        // (A photo upload takes the account's advisory lock right after the project row; see SeedQueries.)
         if (transaction is not null) await SeedQueries.LockProjectAsync(_db, projectId, DateTime.UtcNow);
         int seq;
         if (atomic)

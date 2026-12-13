@@ -93,4 +93,24 @@ public class GlobalExceptionHandlerTests
                 p => p.ParameterType.Name.StartsWith("ILogger"));
         }
     }
+
+    [Fact]
+    public async Task A_body_over_the_size_limit_is_a_413_with_a_fixed_message_not_a_500()
+    {
+        var (status, body, _) = await RunAsync(new BadHttpRequestException("Request body too large. The max request body size is 8650000 bytes.", StatusCodes.Status413PayloadTooLarge));
+
+        Assert.Equal(413, status);
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("file_too_large", json.RootElement.GetProperty("code").GetString());
+        Assert.DoesNotContain("8650000", body);
+    }
+
+    [Fact]
+    public async Task Any_other_bad_request_exception_is_still_a_generic_500()
+    {
+        var (status, body, _) = await RunAsync(new BadHttpRequestException("Malformed", StatusCodes.Status400BadRequest));
+
+        Assert.Equal(500, status);
+        Assert.DoesNotContain("Malformed", body);
+    }
 }
