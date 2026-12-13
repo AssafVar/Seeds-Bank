@@ -11,6 +11,12 @@ public class PhotoOptions
 {
     public const string SectionName = "Photos";
 
+    // The release gate: while false, POST (upload) answers 503 uploads_disabled. List, edit and delete stay on.
+    public bool UploadsEnabled { get; set; }
+
+    // At most this many of one user's pictures are decoded at once; another upload gets 429 + Retry-After.
+    public int MaxDecodesPerUser { get; set; } = 1;
+
     // The upload as sent. Past it: 400 file_too_large.
     public int MaxFileBytes { get; set; } = 8 * 1024 * 1024;
 
@@ -199,7 +205,7 @@ public sealed class SkiaPlantImageProcessor : IPlantImageProcessor, IDisposable
         new("file", PedigreeCodes.FileTooLarge, "That picture is too big. Use one under 8 MB.");
 
     private static PedigreeException Busy() =>
-        new("file", PedigreeCodes.ImageBusy, "The server is busy with other pictures. Try again in a moment.", 503);
+        new("file", PedigreeCodes.ImageBusy, "The server is busy with other pictures. Try again in a moment.", 503) { RetryAfterSeconds = 5 };
 
     public void Dispose() => _slots.Dispose();
 }

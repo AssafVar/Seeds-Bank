@@ -45,14 +45,16 @@ public class PlantPhotoServiceTests
     }
 
     // With the real Skia pipeline unless `counting` asks for the counter.
-    private static async Task<World> NewAsync(PedigreeOptions? options = null, bool counting = false, PhotoOptions? photoOptions = null)
+    private static async Task<World> NewAsync(PedigreeOptions? options = null, bool counting = false, PhotoOptions? photoOptions = null, UserDecodeGate? gate = null, bool uploadsEnabled = true)
     {
         var s = TestServices.Create(options);
         await s.ProjectAsync(User, Project);
         var counter = new CountingProcessor();
+        photoOptions ??= new PhotoOptions();
+        photoOptions.UploadsEnabled = uploadsEnabled;
         IPlantImageProcessor processor = counting ? counter : s.Images;
         var service = new PlantPhotoService(s.Db, s.Storage, processor, Options.Create(s.Options),
-            Options.Create(photoOptions ?? new PhotoOptions()), NullLogger<PlantPhotoService>.Instance);
+            Options.Create(photoOptions), NullLogger<PlantPhotoService>.Instance, gate ?? new UserDecodeGate());
         return new World
         {
             S = s, Service = service, Counter = counter,
@@ -682,5 +684,231 @@ public class PlantPhotoServiceTests
         Assert.DoesNotContain(".", hashed);
         Assert.Equal(64, hashed.Length);
         Assert.Equal(64, PlantPhotoService.KeySegment("").Length);
+    }
+
+    // ---- the release gate ----
+
+    [Fact]
+    public async Task While_uploads_are_off_the_upload_is_a_503_uploads_disabled_with_retry_after_and_does_nothing()
+    {
+        var w = await NewAsync(counting: true, uploadsEnabled: false);
+
+        var ex = await Rejects(() => Send(w, Upload()), PedigreeCodes.UploadsDisabled, 503);
+
+        Assert.Equal(60, ex.RetryAfterSeconds);
+        Assert.Equal(0, w.Counter.Calls);
+        Assert.Empty(w.Storage.Objects);
+        Assert.Empty(await w.Db.PlantPhotos.ToListAsync());
+    }
+
+    [Fact]
+    public async Task While_uploads_are_off_list_edit_and_delete_still_work()
+    {
+        var w = await NewAsync(counting: true, uploadsEnabled: false);
+        var id = Guid.NewGuid();
+        w.Db.PlantPhotos.Add(new PlantPhoto
+        {
+            ProjectId = Project, PhotoId = id, PlantId = w.Plant.PlantId, TakenOn = new DateOnly(2026, 1, 1),
+            ObjectKey = "plant-photos/x/a.jpg", ThumbKey = "plant-photos/x/a-t.jpg", Width = 1, Height = 1, Bytes = 1,
+        });
+        await w.Db.SaveChangesAsync();
+
+        Assert.Single((await w.Service.ListAsync(Project, w.Plant.PlantId))!);
+        var edited = await w.Service.UpdateAsync(Project, w.Plant.PlantId, id, new UpdatePlantPhotoRequest { TakenOn = new DateOnly(2026, 2, 2), Caption = "ok" });
+        Assert.Equal("ok", edited!.Caption);
+        Assert.True(await w.Service.DeleteAsync(Project, w.Plant.PlantId, id));
+    }
+
+    [Fact]
+    public async Task When_uploads_are_on_the_upload_works()
+    {
+        var w = await NewAsync(counting: true, uploadsEnabled: true);
+
+        Assert.True((await Send(w, Upload()))!.Created);
+    }
+
+    [Fact]
+    public void Uploads_are_off_unless_the_option_is_switched_on()
+    {
+        Assert.False(new PhotoOptions().UploadsEnabled);
+        Assert.Equal(1, new PhotoOptions().MaxDecodesPerUser);
+    }
+
+    // ---- one decode at a time per user ----
+
+    [Fact]
+    public async Task A_second_upload_while_the_users_decode_is_running_is_429_with_retry_after_and_stores_nothing()
+    {
+        var gate = new UserDecodeGate();
+        var w = await NewAsync(counting: true, gate: gate);
+        using var running = gate.TryEnter(User, 1);
+
+        var ex = await Rejects(() => Send(w, Upload()), PedigreeCodes.UploadInProgress, 429);
+
+        Assert.Equal(3, ex.RetryAfterSeconds);
+        Assert.Equal(0, w.Counter.Calls);
+        Assert.Empty(w.Storage.Objects);
+        // Another user is not held up by this one's decode.
+        await w.S.ProjectAsync("u2", "p2");
+        var theirs = await w.S.FounderAsync("p2");
+        Assert.True((await w.Service.UploadAsync("p2", "u2", theirs.PlantId, Upload()))!.Created);
+    }
+
+    [Fact]
+    public async Task The_decode_slot_is_freed_after_every_upload_even_a_refused_one()
+    {
+        var gate = new UserDecodeGate();
+        var w = await NewAsync(gate: gate);
+
+        await Rejects(() => Send(w, Upload(PhotoFixtures.Gif())), PedigreeCodes.InvalidImage, 400);
+        Assert.True((await Send(w, Upload()))!.Created);
+
+        using var slot = gate.TryEnter(User, 1); // free again: this would be null if a slot had leaked
+        Assert.NotNull(slot);
+    }
+
+    [Fact]
+    public async Task The_per_user_decode_limit_is_an_option()
+    {
+        var gate = new UserDecodeGate();
+        var w = await NewAsync(counting: true, gate: gate, photoOptions: new PhotoOptions { MaxDecodesPerUser = 2 });
+        using var one = gate.TryEnter(User, 2);
+
+        Assert.True((await Send(w, Upload()))!.Created); // one of two slots taken: still room
+        using var two = gate.TryEnter(User, 2);
+        await Rejects(() => Send(w, Upload()), PedigreeCodes.UploadInProgress, 429);
+    }
+
+    [Fact]
+    public async Task A_replay_is_not_held_up_by_a_running_decode()
+    {
+        var gate = new UserDecodeGate();
+        var w = await NewAsync(counting: true, gate: gate);
+        var id = Guid.NewGuid();
+        await Send(w, Upload(photoId: id));
+        using var running = gate.TryEnter(User, 1);
+
+        Assert.False((await Send(w, Upload(photoId: id)))!.Created);
+    }
+
+    // ---- a fault after the commit never deletes a committed photo's objects ----
+
+    [Fact]
+    public async Task A_fault_after_the_commit_keeps_the_row_and_its_objects_and_the_retry_is_a_replay()
+    {
+        var w = await NewAsync();
+        var id = Guid.NewGuid();
+        w.Service.AfterCommit = () => throw new InvalidOperationException("late fault");
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Send(w, Upload(photoId: id)));
+
+        var row = await w.Db.PlantPhotos.AsNoTracking().SingleAsync();
+        Assert.Equal(2, w.Storage.Objects.Count);
+        Assert.Contains(row.ObjectKey, w.Storage.Objects.Keys);
+        Assert.Contains(row.ThumbKey, w.Storage.Objects.Keys);
+        Assert.Empty(w.Storage.DeletedKeys);
+
+        w.Service.AfterCommit = null;
+        var retry = (await Send(w, Upload(photoId: id)))!;
+        Assert.False(retry.Created);
+        Assert.Equal(2, w.Storage.Objects.Count);
+    }
+
+    [Fact]
+    public async Task When_another_request_won_with_the_same_photo_id_its_objects_are_never_deleted()
+    {
+        var w = await NewAsync(counting: true);
+        var id = Guid.NewGuid();
+        w.Storage.Objects["plant-photos/x/winner.jpg"] = new FakeFileStorage.StoredObject(new byte[] { 1 }, "image/jpeg");
+        w.Storage.Objects["plant-photos/x/winner-t.jpg"] = new FakeFileStorage.StoredObject(new byte[] { 1 }, "image/jpeg");
+        w.Counter.OnProcess = () =>
+        {
+            w.Db.PlantPhotos.Add(new PlantPhoto
+            {
+                ProjectId = Project, PhotoId = id, PlantId = w.Plant.PlantId, TakenOn = new DateOnly(2026, 1, 1),
+                ObjectKey = "plant-photos/x/winner.jpg", ThumbKey = "plant-photos/x/winner-t.jpg", Width = 1, Height = 1, Bytes = 1,
+            });
+            w.Db.SaveChanges();
+        };
+
+        Assert.False((await Send(w, Upload(photoId: id)))!.Created);
+
+        Assert.Equal(new[] { "plant-photos/x/winner-t.jpg", "plant-photos/x/winner.jpg" }, w.Storage.Objects.Keys.OrderBy(k => k));
+    }
+
+    // ---- replay comes before the trait ----
+
+    [Fact]
+    public async Task A_replay_still_answers_200_after_its_trait_was_archived_or_deleted()
+    {
+        var w = await NewAsync();
+        var archived = await w.S.AddTraitAsync(Project, "Leaf", "text");
+        var doomed = await w.S.AddTraitAsync(Project, "Fruit", "text");
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        await Send(w, Upload(photoId: first, traitId: archived.Id));
+        await Send(w, Upload(photoId: second, traitId: doomed.Id));
+        (await w.Db.TraitDefinitions.SingleAsync(t => t.Id == archived.Id)).IsArchived = true;
+        await w.Db.SaveChangesAsync();
+        await w.S.Traits.DeleteAsync(Project, doomed.Id, confirm: true);
+
+        var a = (await Send(w, Upload(photoId: first, traitId: archived.Id)))!;
+        var b = (await Send(w, Upload(photoId: second, traitId: doomed.Id)))!;
+
+        Assert.False(a.Created);
+        Assert.False(b.Created);
+        Assert.Equal(archived.Id, a.Photo.TraitId);
+        Assert.Null(b.Photo.TraitId);
+    }
+
+    // ---- the plant may disappear while the picture is processed ----
+
+    [Fact]
+    public async Task A_plant_deleted_during_the_decode_is_a_clean_not_found_and_nothing_is_left()
+    {
+        var w = await NewAsync(counting: true);
+        w.Counter.OnProcess = () =>
+        {
+            // Another request deletes the plant while this picture is being processed.
+            var plant = w.Db.ProjectItems.Single(i => i.PlantId == w.Plant.PlantId);
+            w.Db.ProjectItems.Remove(plant);
+            w.Db.SaveChanges();
+        };
+
+        var result = await Send(w, Upload());
+
+        Assert.Null(result);
+        Assert.Empty(await w.Db.PlantPhotos.ToListAsync());
+        Assert.Empty(w.Storage.Objects);
+        Assert.Equal(2, w.Storage.DeletedKeys.Count);
+    }
+
+    // ---- long ids never make a key too long ----
+
+    [Fact]
+    public async Task A_255_character_plant_id_still_gives_keys_under_300_characters()
+    {
+        var w = await NewAsync();
+        var longId = new string('a', 255);
+        var template = await w.Db.ProjectItems.AsNoTracking().SingleAsync(i => i.PlantId == w.Plant.PlantId);
+        w.Db.ProjectItems.Add(new ProjectItem
+        {
+            PlantId = longId, ProjectId = Project, Tag = "LONG-1", PopulationId = template.PopulationId,
+        });
+        await w.Db.SaveChangesAsync();
+
+        Assert.True((await Send(w, Upload(), plantId: longId))!.Created);
+
+        var row = await w.Db.PlantPhotos.AsNoTracking().SingleAsync();
+        Assert.True(row.ObjectKey.Length < 300 && row.ThumbKey.Length < 300, $"{row.ObjectKey.Length}/{row.ThumbKey.Length}");
+        Assert.DoesNotContain(longId, row.ObjectKey);
+    }
+
+    [Fact]
+    public void A_segment_of_65_characters_is_hashed_and_one_of_64_is_kept()
+    {
+        Assert.Equal(new string('a', 64), PlantPhotoService.KeySegment(new string('a', 64)));
+        Assert.Equal(64, PlantPhotoService.KeySegment(new string('a', 65)).Length);
+        Assert.NotEqual(new string('a', 65), PlantPhotoService.KeySegment(new string('a', 65)));
     }
 }

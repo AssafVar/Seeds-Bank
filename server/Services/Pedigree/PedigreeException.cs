@@ -72,6 +72,8 @@ public static class PedigreeCodes
     public const string ImageTooLarge = "image_too_large";
     public const string ImageBusy = "image_busy";
     public const string FileTooLarge = "file_too_large";
+    public const string UploadsDisabled = "uploads_disabled";
+    public const string UploadInProgress = "upload_in_progress";
     public const string PhotoLimit = "photo_limit";
     public const string AccountPhotoLimit = "account_photo_limit";
     public const string PhotoIdConflict = "photo_id_conflict";
@@ -107,6 +109,9 @@ public sealed class PedigreeException : Exception
         Code = code;
         StatusCode = statusCode;
     }
+
+    // Sent as a Retry-After header when set (429 and 503 answers).
+    public int? RetryAfterSeconds { get; init; }
 
     public string? Field { get; }
     public string Code { get; }

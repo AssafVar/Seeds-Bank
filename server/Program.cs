@@ -25,6 +25,7 @@ builder.Services.Configure<PedigreeOptions>(builder.Configuration.GetSection(Ped
 // The photo pipeline limits (section "Photos"): file size, pixel cap, concurrency, timeout.
 builder.Services.Configure<PhotoOptions>(builder.Configuration.GetSection(PhotoOptions.SectionName));
 builder.Services.AddSingleton<IPlantImageProcessor, SkiaPlantImageProcessor>();
+builder.Services.AddSingleton<UserDecodeGate>();
 builder.Services.AddScoped<IPlantPhotoService, PlantPhotoService>();
 builder.Services.AddScoped<IPhotoObjectCleaner, PhotoObjectCleaner>();
 

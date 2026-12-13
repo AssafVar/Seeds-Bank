@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SeedsBank.Server.DTOs;
@@ -14,7 +15,7 @@ public class PlantPhotosController : OwnedResourceControllerBase
 {
     // A request body over this is refused by the server itself (413) before it is read.
     // The file is capped at 8 MB (400 file_too_large); the rest is form overhead.
-    private const long MaxBody = 8_650_000;
+    internal const long MaxBody = 8_650_000;
 
     private readonly IPlantPhotoService _photos;
 
@@ -34,7 +35,8 @@ public class PlantPhotosController : OwnedResourceControllerBase
 
     // 201 with the photo; 200 with the stored photo when this photo id was already uploaded (a replay).
     [HttpPost]
-    [ServiceFilter(typeof(PhotoWriteRateLimitFilter))]
+    [ServiceFilter(typeof(PhotoBodySizeFilter), Order = -1)]
+    [ServiceFilter(typeof(PhotoUploadRateLimitFilter))]
     [RequestSizeLimit(MaxBody)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxBody, ValueCountLimit = 8)]
     public async Task<IActionResult> UploadPhoto(string userId, string projectId, string plantId, [FromForm] UploadPlantPhotoRequest request)
@@ -43,7 +45,8 @@ public class PlantPhotosController : OwnedResourceControllerBase
         return await GuardedAsync(async () =>
         {
             // The folder name in storage comes from the verified claim, never from the route string.
-            var callerId = User.FindFirst("userId")!.Value;
+            var callerId = User.FindFirstValue(UserTokenValidator.UserIdClaim);
+            if (callerId is null) return Forbid();
             var result = await _photos.UploadAsync(projectId, callerId, plantId, request, HttpContext.RequestAborted);
             if (result is null) return NotFound();
             return result.Created ? StatusCode(StatusCodes.Status201Created, result.Photo) : Ok(result.Photo);

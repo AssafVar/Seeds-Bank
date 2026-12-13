@@ -21,11 +21,14 @@ public class PlantPhotoService : IPlantPhotoService
     private readonly PedigreeOptions _quotas;
     private readonly PhotoOptions _photoOptions;
     private readonly ILogger<PlantPhotoService> _logger;
+    private readonly UserDecodeGate _decodes;
 
     public PlantPhotoService(
         AppDbContext db, IFileStorage storage, IPlantImageProcessor images,
-        IOptions<PedigreeOptions> quotas, IOptions<PhotoOptions> photoOptions, ILogger<PlantPhotoService> logger)
+        IOptions<PedigreeOptions> quotas, IOptions<PhotoOptions> photoOptions, ILogger<PlantPhotoService> logger,
+        UserDecodeGate decodes)
     {
+        _decodes = decodes;
         _db = db;
         _storage = storage;
         _images = images;
@@ -52,6 +55,12 @@ public class PlantPhotoService : IPlantPhotoService
     public async Task<UploadPhotoResult?> UploadAsync(
         string projectId, string userId, string plantId, UploadPlantPhotoRequest request, CancellationToken ct = default)
     {
+        // 0. The release gate: no upload until it is switched on.
+        if (!_photoOptions.UploadsEnabled)
+        {
+            throw new PedigreeException(null, PedigreeCodes.UploadsDisabled, "Photo upload is not available yet.", 503) { RetryAfterSeconds = 60 };
+        }
+
         // 1. The shape of the request, before anything is looked up.
         if (request.PhotoId == Guid.Empty)
             throw new PedigreeException("photoId", PedigreeCodes.InvalidInput, "Send an id for this photo.");
@@ -63,21 +72,27 @@ public class PlantPhotoService : IPlantPhotoService
         var caption = SeedRules.Text(request.Caption, 200, "caption", "A caption");
         var takenOn = SeedRules.Date(request.TakenOn, "takenOn");
 
-        // 2. The plant and the trait, in this project only.
+        // 2. The plant, in this project only.
         if (await new ProjectScope(_db, projectId).FindPlantAsync(plantId) is null) return null;
-        if (request.TraitId is { } traitId) await RequireLinkableTraitAsync(projectId, traitId);
 
-        // 3. Replay, before any cap: a retry never fails on a limit it already used.
+        // 3. Replay, before the trait and before any cap: a retry never fails on a trait or a limit it already used.
         var existing = await FindAsync(projectId, request.PhotoId);
         if (existing is not null) return Replay(existing, plantId);
 
-        // 4. Cheap early caps, so a full plant costs no CPU. Re-checked under the lock below.
+        // 4. A new photo: its trait, then the cheap early caps, so a full plant costs no CPU. Both are re-checked under the lock below.
+        if (request.TraitId is { } traitId) await RequireLinkableTraitAsync(projectId, traitId);
         await EnsureRoomAsync(projectId, userId, plantId);
 
-        // 5. The pipeline and the two objects. Nothing of the upload is kept but the pixels.
+        // 5. The pipeline, one decode at a time per user. Nothing of the upload is kept but the pixels.
         ProcessedImage image;
-        await using (var stream = file.OpenReadStream())
+        using (var slot = _decodes.TryEnter(userId, _photoOptions.MaxDecodesPerUser))
         {
+            if (slot is null)
+            {
+                throw new PedigreeException("file", PedigreeCodes.UploadInProgress,
+                    "Another picture of yours is still being processed. Try again in a moment.", 429) { RetryAfterSeconds = 3 };
+            }
+            await using var stream = file.OpenReadStream();
             image = await _images.ProcessAsync(stream, ct);
         }
 
@@ -90,7 +105,7 @@ public class PlantPhotoService : IPlantPhotoService
             await UploadObjectAsync(objectKey, image.Display, ct);
             await UploadObjectAsync(thumbKey, image.Thumb, ct);
 
-            // 6. One transaction under the project lock: replay and caps again, then the row.
+            // 6. One transaction under the project lock: plant, replay and caps again, then the row.
             var result = await ServiceWrites.RunAsync(_db, WriteAttempts, ServiceWrites.WriteConflict, async () =>
             {
                 await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync(ct) : null;
@@ -104,8 +119,11 @@ public class PlantPhotoService : IPlantPhotoService
                 }
 
                 var again = await FindAsync(projectId, request.PhotoId);
-                if (again is not null) return (Photo: again, Created: false);
+                if (again is not null) return (Photo: again, Created: false, PlantGone: false);
 
+                // The plant may have been deleted while the picture was being processed.
+                if (await new ProjectScope(_db, projectId).FindPlantAsync(plantId) is null) return (Photo: (PlantPhoto?)null, Created: false, PlantGone: true);
+                if (request.TraitId is { } linked) await RequireLinkableTraitAsync(projectId, linked);
                 await EnsureRoomAsync(projectId, userId, plantId);
 
                 var row = new PlantPhoto
@@ -126,22 +144,48 @@ public class PlantPhotoService : IPlantPhotoService
                 _db.PlantPhotos.Add(row);
                 await _db.SaveChangesAsync(ct);
                 if (transaction is not null) await transaction.CommitAsync(ct);
-                return (Photo: row, Created: true);
+                return (Photo: (PlantPhoto?)row, Created: true, PlantGone: false);
             });
 
+            if (AfterCommit is not null) await AfterCommit();
+
+            if (result.PlantGone)
+            {
+                await TryDeleteAsync(objectKey, thumbKey);
+                return null;
+            }
             if (!result.Created)
             {
-                // Another request with the same photo id won: ours is not needed.
-                await TryDeleteAsync(objectKey, thumbKey);
+                // Another request with the same photo id won. Ours is not in any row, so its objects go;
+                // the winner's objects are never touched.
+                if (result.Photo!.ObjectKey != objectKey) await TryDeleteAsync(objectKey, thumbKey);
                 return Replay(result.Photo, plantId);
             }
-            return new UploadPhotoResult(ToDto(result.Photo), true);
+            return new UploadPhotoResult(ToDto(result.Photo!), true);
         }
         catch
         {
-            // A cap lost a race, the database failed, the client went away: nothing may stay in storage.
-            await TryDeleteAsync(objectKey, thumbKey); // deleting a missing object is harmless
+            // A cap lost a race, the database failed, the client went away: nothing may stay in storage,
+            // but NEVER an object a committed row points to (a failure after the commit). When the check
+            // itself fails, keeping an orphan is safer than breaking a photo.
+            if (!await RowPointsAtAsync(objectKey)) await TryDeleteAsync(objectKey, thumbKey);
             throw;
+        }
+    }
+
+    // Tests only: runs after the row is committed, to play a fault that comes too late for a rollback.
+    internal Func<Task>? AfterCommit { get; set; }
+
+    private async Task<bool> RowPointsAtAsync(string objectKey)
+    {
+        try
+        {
+            _db.ChangeTracker.Clear();
+            return await _db.PlantPhotos.AsNoTracking().AnyAsync(p => p.ObjectKey == objectKey || p.ThumbKey == objectKey);
+        }
+        catch
+        {
+            return true;
         }
     }
 
@@ -251,7 +295,7 @@ public class PlantPhotoService : IPlantPhotoService
     // Folder names in storage are the server's own ids; anything outside [A-Za-z0-9_-] is hashed so a
     // key can never carry a slash or a dot-dot.
     internal static string KeySegment(string id) =>
-        id.Length > 0 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')
+        id.Length is > 0 and <= 64 && id.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')
             ? id
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id))).ToLowerInvariant();
 

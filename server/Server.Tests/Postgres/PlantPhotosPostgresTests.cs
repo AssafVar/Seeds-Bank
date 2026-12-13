@@ -31,12 +31,21 @@ public class PlantPhotosPostgresTests
             Task.FromResult(new ProcessedImage(new byte[] { 0xFF, 0xD8, 0xFF, 1 }, new byte[] { 0xFF, 0xD8, 0xFF, 2 }, 40, 30));
     }
 
+    private sealed class HookProcessor(Action onProcess) : IPlantImageProcessor
+    {
+        public Task<ProcessedImage> ProcessAsync(Stream upload, CancellationToken ct = default)
+        {
+            onProcess();
+            return Task.FromResult(new ProcessedImage(new byte[] { 0xFF, 0xD8, 0xFF, 1 }, new byte[] { 0xFF, 0xD8, 0xFF, 2 }, 40, 30));
+        }
+    }
+
     private static async Task<List<T>> Query<T>(AppDbContext db, string sql) => await db.Database.SqlQueryRaw<T>(sql).ToListAsync();
 
     // One request: its own context (and connection) and service, sharing the storage.
     private static PlantPhotoService Another(PostgresTestDb pg, FakeFileStorage storage, PedigreeOptions? options = null) =>
         new(pg.NewContext(), storage, new TinyProcessor(), Options.Create(options ?? new PedigreeOptions()),
-            Options.Create(new PhotoOptions()), NullLogger<PlantPhotoService>.Instance);
+            Options.Create(new PhotoOptions { UploadsEnabled = true }), NullLogger<PlantPhotoService>.Instance, new UserDecodeGate());
 
     private static UploadPlantPhotoRequest Upload(Guid? id = null, int? traitId = null) => new()
     {
@@ -120,6 +129,11 @@ public class PlantPhotosPostgresTests
         await w.S.ProjectAsync("u2", "p2");
         var theirs = await w.S.FounderAsync("p2");
         await using var db = pg.NewContext();
+
+        // The head schema (every migration applied) has the trait link as ON DELETE SET NULL (trait_id).
+        var traitKey = (await Query<string>(db,
+            "SELECT pg_get_constraintdef(oid) AS \"Value\" FROM pg_constraint WHERE conrelid = 'plant_photos'::regclass AND conname LIKE 'FK_plant_photos_trait%'")).Single();
+        Assert.Equal("FOREIGN KEY (project_id, trait_id) REFERENCES trait_definitions(project_id, id) ON DELETE SET NULL (trait_id)", traitKey);
 
         // The plant belongs to p2, the row says p1.
         Assert.Equal(ForeignKey, await CodeOf(db, Insert("p1", theirs.PlantId, Guid.NewGuid())));
@@ -318,5 +332,23 @@ public class PlantPhotosPostgresTests
         Assert.Equal(6, w.Storage.Objects.Count);
         // Another account is not held back by u1's total.
         Assert.True((await Another(pg, w.Storage, options).UploadAsync("p2", "u2", stranger.PlantId, Upload()))!.Created);
+    }
+
+    [PostgresFact]
+    public async Task A_plant_deleted_during_the_decode_is_a_clean_null_and_leaves_no_object_or_row()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        var w = await NewAsync(pg);
+        var service = new PlantPhotoService(pg.NewContext(), w.Storage,
+            new HookProcessor(() => pg.NewContext().Database.ExecuteSqlRaw($"DELETE FROM project_items WHERE plant_id = '{w.Plant.PlantId}'")),
+            Options.Create(new PedigreeOptions()), Options.Create(new PhotoOptions { UploadsEnabled = true }),
+            NullLogger<PlantPhotoService>.Instance, new UserDecodeGate());
+
+        var result = await service.UploadAsync("p1", "u1", w.Plant.PlantId, Upload());
+
+        Assert.Null(result);
+        await using var db = pg.NewContext();
+        Assert.Equal(0, await db.PlantPhotos.CountAsync());
+        Assert.Empty(w.Storage.Objects);
     }
 }

@@ -173,6 +173,35 @@ public class PlantPhotosControllerTests
         s.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData(PedigreeCodes.ImageBusy, 503, 5)]
+    [InlineData(PedigreeCodes.UploadInProgress, 429, 3)]
+    [InlineData(PedigreeCodes.UploadsDisabled, 503, 60)]
+    public async Task A_busy_or_disabled_answer_carries_retry_after(string code, int status, int seconds)
+    {
+        var (c, s) = Build();
+        s.Setup(x => x.UploadAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<UploadPlantPhotoRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PedigreeException(null, code, "Later.", status) { RetryAfterSeconds = seconds });
+
+        var result = Assert.IsType<ObjectResult>(await c.UploadPhoto("u1", "p1", "plant1", Request()));
+
+        Assert.Equal(status, result.StatusCode);
+        Assert.Equal(code, Prop<string>(result.Value, "code"));
+        Assert.Equal(seconds.ToString(), c.Response.Headers.RetryAfter.ToString());
+    }
+
+    [Fact]
+    public async Task An_answer_without_a_retry_hint_has_no_retry_after()
+    {
+        var (c, s) = Build();
+        s.Setup(x => x.UploadAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<UploadPlantPhotoRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PedigreeException("file", PedigreeCodes.InvalidImage, "No."));
+
+        await c.UploadPhoto("u1", "p1", "plant1", Request());
+
+        Assert.False(c.Response.Headers.ContainsKey("Retry-After"));
+    }
+
     // ---- limits and attributes ----
 
     private static long? BodyLimit(MethodInfo action) =>
@@ -187,13 +216,15 @@ public class PlantPhotosControllerTests
         var form = upload.GetCustomAttribute<RequestFormLimitsAttribute>()!;
         Assert.Equal(8_650_000, form.MultipartBodyLengthLimit);
         Assert.Equal(8, form.ValueCountLimit);
-        Assert.Contains(upload.GetCustomAttributes<ServiceFilterAttribute>(), f => f.ServiceType == typeof(PhotoWriteRateLimitFilter));
+        Assert.Contains(upload.GetCustomAttributes<ServiceFilterAttribute>(), f => f.ServiceType == typeof(PhotoUploadRateLimitFilter));
+        Assert.Contains(upload.GetCustomAttributes<ServiceFilterAttribute>(), f => f.ServiceType == typeof(PhotoBodySizeFilter));
+        Assert.DoesNotContain(upload.GetCustomAttributes<ServiceFilterAttribute>(), f => f.ServiceType == typeof(PhotoWriteRateLimitFilter));
     }
 
     [Fact]
     public void Every_photo_write_is_rate_limited_and_the_edit_body_is_capped()
     {
-        foreach (var name in new[] { nameof(PlantPhotosController.UploadPhoto), nameof(PlantPhotosController.UpdatePhoto), nameof(PlantPhotosController.DeletePhoto) })
+        foreach (var name in new[] { nameof(PlantPhotosController.UpdatePhoto), nameof(PlantPhotosController.DeletePhoto) })
         {
             var action = typeof(PlantPhotosController).GetMethod(name)!;
             Assert.Contains(action.GetCustomAttributes<ServiceFilterAttribute>(), f => f.ServiceType == typeof(PhotoWriteRateLimitFilter));
@@ -267,6 +298,29 @@ public class PlantPhotosControllerTests
         var o = new RateLimitOptions();
 
         Assert.Equal((60, 60), (o.PhotoWritePermitLimit, o.PhotoWriteWindowSeconds));
+    }
+
+    [Fact]
+    public void The_upload_limit_defaults_to_20_a_minute_and_is_separate_from_edit_and_delete()
+    {
+        var o = new RateLimitOptions();
+        Assert.Equal((20, 60), (o.PhotoUploadPermitLimit, o.PhotoUploadWindowSeconds));
+        Assert.Equal((60, 60), (o.PhotoWritePermitLimit, o.PhotoWriteWindowSeconds));
+
+        var options = Options.Create(new RateLimitOptions { PhotoUploadPermitLimit = 1 });
+        var upload = new PhotoUploadRateLimitFilter(new PhotoUploadRateLimiter(options));
+        var write = new PhotoWriteRateLimitFilter(new PhotoWriteRateLimiter(options));
+        var first = Context("u1");
+        upload.OnResourceExecuting(first);
+        var second = Context("u1");
+        upload.OnResourceExecuting(second);
+        var edit = Context("u1");
+        write.OnResourceExecuting(edit);
+
+        Assert.Null(first.Result);
+        Assert.Equal(429, Assert.IsType<ObjectResult>(second.Result).StatusCode);
+        Assert.True(int.Parse(second.HttpContext.Response.Headers.RetryAfter.ToString()) > 0);
+        Assert.Null(edit.Result); // spending the upload budget does not touch the edit budget
     }
 
     [Fact]

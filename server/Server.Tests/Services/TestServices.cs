@@ -21,8 +21,8 @@ public sealed class TestServices
             new PhotoObjectCleaner(Storage, Microsoft.Extensions.Logging.Abstractions.NullLogger<PhotoObjectCleaner>.Instance));
         Images = new SkiaPlantImageProcessor(Microsoft.Extensions.Options.Options.Create(new PhotoOptions()));
         Photos = new PlantPhotoService(db, Storage, Images, Microsoft.Extensions.Options.Options.Create(Options),
-            Microsoft.Extensions.Options.Options.Create(new PhotoOptions()),
-            Microsoft.Extensions.Logging.Abstractions.NullLogger<PlantPhotoService>.Instance);
+            Microsoft.Extensions.Options.Options.Create(new PhotoOptions { UploadsEnabled = true }),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<PlantPhotoService>.Instance, new UserDecodeGate());
         Traits = new TraitService(db);
         Observations = new ObservationService(db);
         Selection = new SelectionService(db);

@@ -285,6 +285,7 @@ public class PlantImageProcessorTests
 
             Assert.Equal(PedigreeCodes.ImageBusy, ex.Code);
             Assert.Equal(503, ex.StatusCode);
+            Assert.Equal(5, ex.RetryAfterSeconds);
         }
         finally
         {

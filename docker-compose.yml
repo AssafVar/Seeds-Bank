@@ -37,6 +37,17 @@ services:
       - "127.0.0.1:1026:1025"
       - "127.0.0.1:8026:8025"
 
+# The API runs outside compose locally (dotnet run). To run the image here or in production, give it a
+# memory limit: a 24 MP photo decodes to about 100 MB of native memory, two decodes run at once, and the
+# .NET runtime needs a few hundred MB more. 1 GB leaves headroom; do not go below 768 MB.
+#
+#   server:
+#     image: seeds-bank
+#     mem_limit: 1g          # compose; on Swarm/Kubernetes use deploy.resources.limits.memory: 1G
+#     memswap_limit: 1g
+#     environment:
+#       Photos__UploadsEnabled: "false"   # the release gate: leave off until server PR 2 is deployed
+
 volumes:
   postgres-data:
   storage-data:

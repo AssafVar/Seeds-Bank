@@ -20,6 +20,7 @@ public static class GlobalExceptionHandler
         {
             logger.LogWarning("Pedigree rule {Code} escaped a controller on {Path}", pedigree.Code, context.Request.Path.Value);
             context.Response.StatusCode = pedigree.StatusCode;
+            if (pedigree.RetryAfterSeconds is { } retry) context.Response.Headers.RetryAfter = retry.ToString();
             await context.Response.WriteAsJsonAsync(new { message = pedigree.Message, field = pedigree.Field, code = pedigree.Code });
             return;
         }
