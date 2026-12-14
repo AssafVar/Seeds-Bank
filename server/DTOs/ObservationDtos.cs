@@ -20,6 +20,9 @@ public class ObservationDto
     public string? Note { get; set; }
     [JsonConverter(typeof(UtcDateTimeConverter))]
     public DateTime CreatedAt { get; set; }
+
+    // The id the client sent with the value, or null.
+    public Guid? ClientId { get; set; }
 }
 
 // The newest observation of one trait on a plant (newest = latest observed
@@ -57,6 +60,10 @@ public class ObservationInput
     // typed (default) or measured.
     [StringLength(20)]
     public string? Source { get; set; }
+
+    // Optional. An id the client makes once per value: sending the same item again (a retry after a lost
+    // answer) returns the stored value instead of adding a second. Unique per project.
+    public Guid? ClientId { get; set; }
 }
 
 public class CreateObservationsRequest

@@ -64,4 +64,9 @@ public class PlantObservation
 
     [Column("created_at")]
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+
+    // The id the client made for this value (offline queue, retries). Unique per project; null for a value typed
+    // without one. A retry with the same id finds the stored row instead of adding a second.
+    [Column("client_id")]
+    public Guid? ClientId { get; set; }
 }

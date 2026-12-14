@@ -70,6 +70,10 @@ internal sealed class SeedRow
 // The one lock outside this chain is the account's advisory lock (plant photo uploads:
 // pg_advisory_xact_lock on 'plant-photos:'+userId). It is taken right after the project
 // row and nothing else is locked after it, so it cannot form a cycle.
+// Observation writes (typed create and the offline sync) take the project row first and then only read
+// plants and traits; the insert's foreign keys share-lock those rows (the "plants" step). They take no
+// account lock: scores have no per-user cap. The project row is what serialises two requests that carry
+// the same client id, so the second one finds the first one's row and answers as a replay.
 internal static class SeedQueries
 {
     // Every pollination of the project, once per lot, or once with no lot. All
