@@ -165,6 +165,9 @@ public class OfflineBundleServiceTests
         Assert.DoesNotContain(bundle.Traits, t => t.Id == retired.Id);
         Assert.DoesNotContain(bundle.Plants.Items.SelectMany(i => i.Traits), t => t.TraitId == retired.Id);
         Assert.Contains(bundle.Plants.Items.SelectMany(i => i.Traits), t => t.TraitId == weight.Id);
-        Assert.DoesNotContain("77", JsonSerializer.Serialize(bundle));
+        // Check the values themselves: a substring search over the whole JSON also hits serverTime
+        // (e.g. "...24.3177135Z" contains "77") and made this test flaky.
+        Assert.DoesNotContain(bundle.Plants.Items.SelectMany(i => i.Traits),
+            t => Convert.ToString(t.Value, System.Globalization.CultureInfo.InvariantCulture) == "77");
     }
 }
