@@ -29,6 +29,7 @@ public class AppDbContext : DbContext
     public DbSet<PlantObservation> PlantObservations => Set<PlantObservation>();
     public DbSet<SelectionDecision> SelectionDecisions => Set<SelectionDecision>();
     public DbSet<PlantPhoto> PlantPhotos => Set<PlantPhoto>();
+    public DbSet<StorageDeletion> StorageDeletions => Set<StorageDeletion>();
     public DbSet<Pollination> Pollinations => Set<Pollination>();
     public DbSet<SeedLot> SeedLots => Set<SeedLot>();
     public DbSet<Sowing> Sowings => Set<Sowing>();
@@ -345,6 +346,17 @@ public class AppDbContext : DbContext
                 t.HasCheckConstraint("CK_plant_photos_caption_length", "caption IS NULL OR char_length(caption) <= 200");
                 t.HasCheckConstraint("CK_plant_photos_size", "width > 0 AND height > 0 AND bytes > 0");
             });
+        });
+
+        // The storage outbox. A trigger on plant_photos fills it (see the AddStorageDeletionOutbox migration).
+        modelBuilder.Entity<StorageDeletion>(e =>
+        {
+            e.HasKey(d => d.Id);
+            e.Property(d => d.Attempts).HasDefaultValue(0);
+            e.Property(d => d.CreatedAt).HasDefaultValueSql("now() at time zone 'utc'");
+            e.Property(d => d.NextAttemptAt).HasDefaultValueSql("now() at time zone 'utc'");
+            e.HasIndex(d => d.NextAttemptAt);
+            e.HasIndex(d => d.ObjectKey);
         });
     }
 

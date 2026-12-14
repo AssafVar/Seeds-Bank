@@ -146,6 +146,29 @@ public sealed class PhotoWriteRateLimiter : IDisposable
     public void Dispose() => _limiter.Dispose();
 }
 
+// Photo links and (later) the offline bundle: a looser per-user budget than a write, because scrolling a long
+// list asks for links again and again.
+public sealed class OfflineRateLimiter : IDisposable
+{
+    private readonly PartitionedRateLimiter<string> _limiter;
+
+    public OfflineRateLimiter(IOptions<RateLimitOptions> options)
+    {
+        var o = options.Value;
+        _limiter = PartitionedRateLimiter.Create<string, string>(userId =>
+            RateLimitPartition.GetFixedWindowLimiter(userId, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = o.OfflinePermitLimit,
+                Window = TimeSpan.FromSeconds(o.OfflineWindowSeconds),
+                QueueLimit = 0,
+            }));
+    }
+
+    public RateLimitLease Acquire(string userId) => _limiter.AttemptAcquire(userId);
+
+    public void Dispose() => _limiter.Dispose();
+}
+
 public abstract class UserRateLimitFilterBase : IActionFilter
 {
     private readonly Func<string, RateLimitLease> _acquire;
@@ -232,13 +255,38 @@ public class PhotoUploadRateLimitFilter : PhotoRateLimitFilterBase
     public PhotoUploadRateLimitFilter(PhotoUploadRateLimiter limiter) : base(limiter.Acquire) { }
 }
 
+public class OfflineRateLimitFilter : PhotoRateLimitFilterBase
+{
+    public OfflineRateLimitFilter(OfflineRateLimiter limiter) : base(limiter.Acquire) { }
+}
+
 // The upload's body cap, answered before the form is read. Kestrel enforces [RequestSizeLimit] too, but MVC's
 // form binder turns that failure into a generic 400 validation error, so a declared length over the cap is
 // refused here with the 413 the client expects.
 public class PhotoBodySizeFilter : IResourceFilter
 {
+    // The slowest upload we wait for: a client that sends less than 5 KB a second (after a 10 s grace) is cut off,
+    // so a slow-loris cannot hold a connection and a decode slot for minutes. Kestrel's own default is 240 B/s.
+    // Set per request, only on this route; a phone on a poor but working connection (20 KB/s and up) is fine.
+    internal const double MinBytesPerSecond = 5_120;
+    internal static readonly TimeSpan MinRateGrace = TimeSpan.FromSeconds(10);
+
     public void OnResourceExecuting(ResourceExecutingContext context)
     {
+        // Null on a server without the feature (the in-process test server); Kestrel has it.
+        var rate = context.HttpContext.Features.Get<Microsoft.AspNetCore.Server.Kestrel.Core.Features.IHttpMinRequestBodyDataRateFeature>();
+        if (rate is not null)
+        {
+            try
+            {
+                rate.MinDataRate = new Microsoft.AspNetCore.Server.Kestrel.Core.MinDataRate(MinBytesPerSecond, MinRateGrace);
+            }
+            catch (NotSupportedException)
+            {
+                // A protocol that cannot change the floor per request keeps Kestrel's own default.
+            }
+        }
+
         if (context.HttpContext.Request.ContentLength > Controllers.PlantPhotosController.MaxBody)
         {
             context.Result = new ObjectResult(new { message = "That picture is too big. Use one under 8 MB.", code = "file_too_large" })

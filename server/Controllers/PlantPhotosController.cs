@@ -33,6 +33,15 @@ public class PlantPhotosController : OwnedResourceControllerBase
         return photos is null ? NotFound() : Ok(photos);
     }
 
+    // One photo with fresh links: how a client renews a link that has expired.
+    [HttpGet("{photoId:guid}")]
+    public async Task<IActionResult> GetPhoto(string userId, string projectId, string plantId, Guid photoId)
+    {
+        if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
+        var photo = await _photos.GetAsync(projectId, plantId, photoId);
+        return photo is null ? NotFound() : Ok(photo);
+    }
+
     // 201 with the photo; 200 with the stored photo when this photo id was already uploaded (a replay).
     [HttpPost]
     [ServiceFilter(typeof(PhotoBodySizeFilter), Order = -1)]

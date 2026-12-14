@@ -14,6 +14,13 @@ public class FakeFileStorage : IFileStorage
     public Func<string, bool>? FailUploadWhen { get; set; }
     public List<string> DeletedKeys { get; } = new();
     public TimeSpan? LastUrlLifetime { get; private set; }
+    public string? LastUrlContentType { get; private set; }
+    public List<string> UrlKeys { get; } = new();
+
+    // When each object was stored (what a bucket listing reports). Tests set an old time to age an object.
+    public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
+    public Dictionary<string, DateTime> Modified { get; } = new();
+    public bool FailList { get; set; }
 
     public static string UrlFor(string key) => $"https://storage.test/bucket/{key}?signature=x";
 
@@ -22,12 +29,18 @@ public class FakeFileStorage : IFileStorage
         if (FailUploadWhen?.Invoke(key) == true) throw new IOException("storage is down");
         using var copy = new MemoryStream();
         await content.CopyToAsync(copy, ct);
-        lock (Objects) Objects[key] = new StoredObject(copy.ToArray(), contentType);
+        lock (Objects)
+        {
+            Objects[key] = new StoredObject(copy.ToArray(), contentType);
+            Modified[key] = Clock();
+        }
     }
 
-    public Task<string> GetReadUrlAsync(string key, TimeSpan lifetime)
+    public Task<string> GetReadUrlAsync(string key, TimeSpan lifetime, string? contentType = null)
     {
         LastUrlLifetime = lifetime;
+        LastUrlContentType = contentType;
+        lock (Objects) UrlKeys.Add(key);
         return Task.FromResult(UrlFor(key));
     }
 
@@ -40,5 +53,22 @@ public class FakeFileStorage : IFileStorage
             DeletedKeys.Add(key);
         }
         return Task.CompletedTask;
+    }
+
+    public async IAsyncEnumerable<StoredObjectInfo> ListAsync(
+        string prefix, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        if (FailList) throw new IOException("storage is down");
+        List<StoredObjectInfo> snapshot;
+        lock (Objects)
+        {
+            snapshot = Objects.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal)
+                .Select(k => new StoredObjectInfo(k, Modified.GetValueOrDefault(k, DateTime.UtcNow))).ToList();
+        }
+        foreach (var o in snapshot)
+        {
+            await Task.Yield();
+            yield return o;
+        }
     }
 }

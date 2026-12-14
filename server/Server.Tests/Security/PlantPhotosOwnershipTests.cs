@@ -111,4 +111,58 @@ public class PlantPhotosOwnershipTests
         await TestServices.Rejects(() => t.S.Photos.UploadAsync(TwoUsers.ProjectA, TwoUsers.UserA, t.AFather.PlantId, Upload()), PedigreeCodes.QuotaExceeded);
         Assert.True((await t.S.Photos.UploadAsync(TwoUsers.ProjectB, TwoUsers.UserB, t.B1.PlantId, Upload()))!.Created);
     }
+
+    [Fact]
+    public async Task B_cannot_get_As_photo_or_its_links_through_any_of_B_plants_or_projects()
+    {
+        var w = await NewAsync();
+        var s = w.T.S;
+        var before = await SnapshotAsync(w.T);
+        s.Storage.UrlKeys.Clear();
+
+        foreach (var (project, plant) in new[]
+        {
+            (TwoUsers.ProjectB, w.T.AMother.PlantId),
+            (TwoUsers.ProjectB, w.T.B1.PlantId),
+            (TwoUsers.ProjectB2, w.T.B2Founder.PlantId),
+            (TwoUsers.ProjectA, w.T.AFather.PlantId),
+        })
+        {
+            Assert.Null(await s.Photos.GetAsync(project, plant, w.APhoto));
+        }
+
+        Assert.Empty(s.Storage.UrlKeys); // no link was ever made for A's picture
+        Assert.Equal(before, await SnapshotAsync(w.T));
+    }
+
+    [Fact]
+    public async Task B_asking_for_As_photo_id_in_a_batch_gets_nothing_and_the_same_answer_as_for_an_id_that_does_not_exist()
+    {
+        var w = await NewAsync();
+        var s = w.T.S;
+        s.Storage.UrlKeys.Clear();
+
+        var withA = await s.Photos.GetUrlsAsync(TwoUsers.ProjectB, new PhotoUrlsRequest { PhotoIds = new[] { w.APhoto }, Size = "display" });
+        var made = await s.Photos.GetUrlsAsync(TwoUsers.ProjectB, new PhotoUrlsRequest { PhotoIds = new[] { Guid.NewGuid() }, Size = "display" });
+        var otherProject = await s.Photos.GetUrlsAsync(TwoUsers.ProjectB2, new PhotoUrlsRequest { PhotoIds = new[] { w.APhoto }, Size = "thumb" });
+
+        Assert.Empty(withA.Items);
+        Assert.Empty(made.Items);
+        Assert.Empty(otherProject.Items);
+        Assert.Empty(s.Storage.UrlKeys);
+        // A's own project does get the link, so the omission above is about ownership and not a broken id.
+        Assert.Single((await s.Photos.GetUrlsAsync(TwoUsers.ProjectA, new PhotoUrlsRequest { PhotoIds = new[] { w.APhoto }, Size = "display" })).Items);
+    }
+
+    [Fact]
+    public async Task A_plants_photo_count_and_cover_are_only_ever_A_s_own()
+    {
+        var w = await NewAsync();
+
+        var b = await w.T.S.Plants.GetPlantsAsync(TwoUsers.ProjectB, new PlantListQuery { PageSize = 100 });
+
+        Assert.All(b.Items, p => { Assert.Equal(0, p.PhotoCount); Assert.Null(p.CoverPhotoId); });
+        var a = await w.T.S.Plants.GetPlantAsync(TwoUsers.ProjectA, w.T.AMother.PlantId);
+        Assert.Equal((1, (Guid?)w.APhoto), (a!.PhotoCount, a.CoverPhotoId));
+    }
 }

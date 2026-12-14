@@ -11,6 +11,7 @@ using SeedsBank.Server.Models;
 using SeedsBank.Server.Services;
 using SeedsBank.Server.Services.Pedigree;
 using SeedsBank.Server.Services.Photos;
+using SeedsBank.Server.Storage;
 using SeedsBank.Server.Tests.Services;
 
 namespace SeedsBank.Server.Tests.Postgres;
@@ -39,6 +40,10 @@ public class PlantPhotosPostgresTests
             return Task.FromResult(new ProcessedImage(new byte[] { 0xFF, 0xD8, 0xFF, 1 }, new byte[] { 0xFF, 0xD8, 0xFF, 2 }, 40, 30));
         }
     }
+
+    // The storage outbox worker, run by hand on its own context.
+    private static Task<int> DrainAsync(PostgresTestDb pg, FakeFileStorage storage) =>
+        new StorageCleaner(pg.NewContext(), storage, Options.Create(new StorageCleanupOptions()), NullLogger<StorageCleaner>.Instance, TimeProvider.System).DrainOnceAsync();
 
     private static async Task<List<T>> Query<T>(AppDbContext db, string sql) => await db.Database.SqlQueryRaw<T>(sql).ToListAsync();
 
@@ -167,11 +172,15 @@ public class PlantPhotosPostgresTests
         Assert.Equal(6, w.Storage.Objects.Count);
 
         var plants = new PlantService(pg.NewContext(), new LineService(pg.NewContext(), Options.Create(new PedigreeOptions())),
-            Options.Create(new PedigreeOptions()), new PhotoObjectCleaner(w.Storage, NullLogger<PhotoObjectCleaner>.Instance));
+            Options.Create(new PedigreeOptions()));
         Assert.Equal(DeletePlantStatus.Deleted, (await plants.DeleteAsync("p1", w.Plant.PlantId, confirm: false)).Status);
 
         await using var db = pg.NewContext();
         Assert.Equal(kept.PhotoId, (await db.PlantPhotos.AsNoTracking().SingleAsync()).PhotoId);
+        // The objects go through the outbox (queued by the trigger), not inline: the worker deletes them.
+        Assert.Equal(6, w.Storage.Objects.Count);
+        Assert.Equal(4, await db.StorageDeletions.CountAsync());
+        await new StorageCleaner(pg.NewContext(), w.Storage, Options.Create(new StorageCleanupOptions()), NullLogger<StorageCleaner>.Instance, TimeProvider.System).DrainOnceAsync();
         Assert.Equal(2, w.Storage.Objects.Count);
 
         await db.Database.ExecuteSqlRawAsync("DELETE FROM project_items WHERE project_id = 'p1'");
@@ -244,6 +253,7 @@ public class PlantPhotosPostgresTests
         Assert.Equal(3, outcomes.Count(o => o == PedigreeCodes.PhotoLimit));
         await using var db = pg.NewContext();
         Assert.Equal(5, await db.PlantPhotos.CountAsync());
+        await DrainAsync(pg, w.Storage);
         // Five photos, two objects each; the three losers left nothing behind.
         Assert.Equal(10, w.Storage.Objects.Count);
         Assert.Equal((await db.PlantPhotos.AsNoTracking().ToListAsync()).SelectMany(p => new[] { p.ObjectKey, p.ThumbKey }).OrderBy(k => k),
@@ -263,6 +273,7 @@ public class PlantPhotosPostgresTests
         Assert.Equal(1, results.Count(r => r!.Created));
         Assert.All(results, r => Assert.Equal(id, r!.Photo.PhotoId));
         await using var db = pg.NewContext();
+        await DrainAsync(pg, w.Storage);
         Assert.Equal(1, await db.PlantPhotos.CountAsync());
         Assert.Equal(2, w.Storage.Objects.Count);
     }
@@ -283,6 +294,7 @@ public class PlantPhotosPostgresTests
         await using var db = pg.NewContext();
         var winner = (await db.PlantPhotos.AsNoTracking().SingleAsync()).PlantId;
         Assert.Equal(2, outcomes.Count(o => o == winner));
+        await DrainAsync(pg, w.Storage);
         Assert.Equal(2, outcomes.Count(o => o == PedigreeCodes.PhotoIdConflict));
         Assert.Equal(2, w.Storage.Objects.Count);
     }
@@ -303,6 +315,7 @@ public class PlantPhotosPostgresTests
         Assert.Equal(3, outcomes.Count(o => o == "created"));
         Assert.Equal(5, outcomes.Count(o => o == PedigreeCodes.QuotaExceeded));
         await using var db = pg.NewContext();
+        await DrainAsync(pg, w.Storage);
         Assert.Equal(3, await db.PlantPhotos.CountAsync());
         Assert.Equal(6, w.Storage.Objects.Count);
     }
@@ -328,6 +341,7 @@ public class PlantPhotosPostgresTests
         Assert.Equal(3, outcomes.Count(o => o == "created"));
         Assert.Equal(7, outcomes.Count(o => o == PedigreeCodes.AccountPhotoLimit));
         await using var db = pg.NewContext();
+        await DrainAsync(pg, w.Storage);
         Assert.Equal(3, await db.PlantPhotos.CountAsync());
         Assert.Equal(6, w.Storage.Objects.Count);
         // Another account is not held back by u1's total.
@@ -348,6 +362,7 @@ public class PlantPhotosPostgresTests
 
         Assert.Null(result);
         await using var db = pg.NewContext();
+        await DrainAsync(pg, w.Storage);
         Assert.Equal(0, await db.PlantPhotos.CountAsync());
         Assert.Empty(w.Storage.Objects);
     }

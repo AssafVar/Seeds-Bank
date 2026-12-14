@@ -80,26 +80,33 @@ public class AdminRoutesSweepTests
 // Breeders' photos: no admin route reads or writes them, and an admin token is a stranger on a breeder's routes.
 public class PhotoRoutesAdminSweepTests
 {
-    private static IEnumerable<MethodInfo> Actions() =>
-        typeof(PlantPhotosController).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
-            .Where(m => m.GetCustomAttributes().OfType<HttpMethodAttribute>().Any());
+    private static readonly Type[] PhotoControllers = { typeof(PlantPhotosController), typeof(ProjectPhotosController) };
 
-    public static IEnumerable<object[]> Names() => Actions().Select(a => new object[] { a.Name });
+    private static IEnumerable<(Type Controller, MethodInfo Action)> Actions() =>
+        PhotoControllers.SelectMany(c => c.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => m.GetCustomAttributes().OfType<HttpMethodAttribute>().Any())
+            .Select(m => (c, m)));
+
+    public static IEnumerable<object[]> Names() => Actions().Select(a => new object[] { a.Controller.Name, a.Action.Name });
 
     [Fact]
-    public void The_sweep_finds_the_four_photo_routes()
+    public void The_sweep_finds_the_six_photo_routes()
     {
-        Assert.Equal(new[] { "DeletePhoto", "GetPhotos", "UpdatePhoto", "UploadPhoto" }, Actions().Select(a => a.Name).OrderBy(n => n));
+        Assert.Equal(
+            new[] { "DeletePhoto", "GetPhoto", "GetPhotos", "GetUrls", "UpdatePhoto", "UploadPhoto" },
+            Actions().Select(a => a.Action.Name).OrderBy(n => n));
     }
 
     [Fact]
     public void No_photo_route_is_an_admin_route_and_none_is_anonymous()
     {
-        var type = typeof(PlantPhotosController);
-        Assert.True(typeof(OwnedResourceControllerBase).IsAssignableFrom(type));
-        Assert.DoesNotContain(type.GetCustomAttributes<AuthorizeAttribute>(), a => a.Policy == "AdminOnly");
-        Assert.Null(type.GetCustomAttribute<AllowAnonymousAttribute>());
-        foreach (var action in Actions())
+        foreach (var type in PhotoControllers)
+        {
+            Assert.True(typeof(OwnedResourceControllerBase).IsAssignableFrom(type));
+            Assert.DoesNotContain(type.GetCustomAttributes<AuthorizeAttribute>(), a => a.Policy == "AdminOnly");
+            Assert.Null(type.GetCustomAttribute<AllowAnonymousAttribute>());
+        }
+        foreach (var (_, action) in Actions())
         {
             Assert.Null(action.GetCustomAttribute<AuthorizeAttribute>());
             Assert.Null(action.GetCustomAttribute<AllowAnonymousAttribute>());
@@ -108,16 +115,16 @@ public class PhotoRoutesAdminSweepTests
 
     [Theory]
     [MemberData(nameof(Names))]
-    public async Task An_admin_token_gets_403_on_every_photo_route_for_its_own_id_with_another_users_project_and_for_the_other_users_id(string name)
+    public async Task An_admin_token_gets_403_on_every_photo_route_for_its_own_id_with_another_users_project_and_for_the_other_users_id(string controllerName, string name)
     {
-        var action = Actions().Single(a => a.Name == name);
+        var (type, action) = Actions().Single(a => a.Controller.Name == controllerName && a.Action.Name == name);
         var service = new Mock<IPlantPhotoService>(MockBehavior.Strict); // any call to it would throw
         var projects = new Mock<IProjectsService>();
         projects.Setup(p => p.IsProjectOwnedAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(false);
 
         async Task<IActionResult> Call(string routeUserId)
         {
-            var controller = new PlantPhotosController(service.Object, projects.Object);
+            var controller = (ControllerBase)Activator.CreateInstance(type, service.Object, projects.Object)!;
             Controllers.ControllerTestHelpers.SetUser(controller, "admin-1", isAdmin: true);
             var args = action.GetParameters().Select(p => p.Name switch
             {

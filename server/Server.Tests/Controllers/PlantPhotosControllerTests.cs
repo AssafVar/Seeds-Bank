@@ -122,6 +122,42 @@ public class PlantPhotosControllerTests
     }
 
     [Fact]
+    public async Task Get_one_photo_is_200_with_links_and_404_for_an_unknown_plant_or_photo()
+    {
+        var (c, s) = Build();
+        var dto = Dto();
+        dto.Url = "https://storage.test/a"; dto.ThumbUrl = "https://storage.test/b";
+        s.Setup(x => x.GetAsync("p1", "plant1", Id)).ReturnsAsync(dto);
+        s.Setup(x => x.GetAsync("p1", "plant1", It.Is<Guid>(g => g != Id))).ReturnsAsync((PlantPhotoDto?)null);
+        s.Setup(x => x.GetAsync("p1", "nope", Id)).ReturnsAsync((PlantPhotoDto?)null);
+
+        var ok = Assert.IsType<OkObjectResult>(await c.GetPhoto("u1", "p1", "plant1", Id));
+        Assert.Same(dto, ok.Value);
+        Assert.IsType<NotFoundResult>(await c.GetPhoto("u1", "p1", "plant1", Guid.NewGuid()));
+        Assert.IsType<NotFoundResult>(await c.GetPhoto("u1", "p1", "nope", Id));
+    }
+
+    [Fact]
+    public async Task Get_one_photo_checks_the_caller_and_the_project_before_the_service()
+    {
+        var (c, s) = Build();
+
+        Assert.IsType<ForbidResult>(await c.GetPhoto("u2", "p1", "plant1", Id));
+        Assert.IsType<NotFoundResult>(await c.GetPhoto("u1", "someone-elses", "plant1", Id));
+
+        s.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public void Get_one_photo_is_a_guid_route_so_a_non_guid_never_reaches_it()
+    {
+        var route = typeof(PlantPhotosController).GetMethod(nameof(PlantPhotosController.GetPhoto))!
+            .GetCustomAttributes(typeof(HttpGetAttribute), false).Cast<HttpGetAttribute>().Single();
+
+        Assert.Equal("{photoId:guid}", route.Template);
+    }
+
+    [Fact]
     public async Task Edit_is_200_404_and_the_rule_shape()
     {
         var (c, s) = Build();
@@ -262,11 +298,11 @@ public class PlantPhotosControllerTests
     }
 
     [Fact]
-    public void The_photo_answer_has_no_keys_and_no_links()
+    public void The_photo_answer_has_no_keys_and_its_only_links_are_the_two_signed_ones_with_an_expiry()
     {
         var names = typeof(PlantPhotoDto).GetProperties().Select(p => p.Name).OrderBy(n => n).ToArray();
 
-        Assert.Equal(new[] { "Bytes", "Caption", "CreatedAt", "Height", "PhotoId", "PlantId", "TakenOn", "TraitId", "Width" }, names);
+        Assert.Equal(new[] { "Bytes", "Caption", "CreatedAt", "Height", "PhotoId", "PlantId", "TakenOn", "ThumbUrl", "TraitId", "Url", "UrlExpiresAt", "Width" }, names);
     }
 
     [Fact]

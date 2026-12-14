@@ -16,6 +16,15 @@ public interface IPlantPhotoService
     /// </summary>
     Task<UploadPhotoResult?> UploadAsync(string projectId, string userId, string plantId, UploadPlantPhotoRequest request, CancellationToken ct = default);
 
+    /// <summary>One photo with fresh links (to renew an expired one); null when the plant or photo is not in the project.</summary>
+    Task<PlantPhotoDto?> GetAsync(string projectId, string plantId, Guid photoId);
+
+    /// <summary>
+    /// Links for up to 60 photos of the project, one query. An id that is unknown or belongs to another project is
+    /// left out of the answer, so a foreign id looks exactly like one that does not exist.
+    /// </summary>
+    Task<PhotoUrlsResponse> GetUrlsAsync(string projectId, PhotoUrlsRequest request);
+
     Task<PlantPhotoDto?> UpdateAsync(string projectId, string plantId, Guid photoId, UpdatePlantPhotoRequest request);
 
     Task<bool> DeleteAsync(string projectId, string plantId, Guid photoId);

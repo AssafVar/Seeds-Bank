@@ -155,6 +155,10 @@ public class RankedPlantDto
     public List<RankingContributionDto> Contributions { get; set; } = new();
     public List<RankingCutReasonDto> CutReasons { get; set; } = new();
     public RankedPlantDecisionDto? Decision { get; set; }
+
+    // The plant's photos, as on PlantDto.
+    public int PhotoCount { get; set; }
+    public Guid? CoverPhotoId { get; set; }
 }
 
 public class RankingDto

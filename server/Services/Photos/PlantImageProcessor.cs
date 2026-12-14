@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.Extensions.Options;
 using SeedsBank.Server.Services.Pedigree;
 using SeedsBank.Server.Storage;
@@ -7,31 +8,49 @@ namespace SeedsBank.Server.Services.Photos;
 
 // Limits of the photo pipeline, section "Photos". The defaults are the
 // reviewed ones; they exist as options so a small host can lower them.
+// Validated at startup (like the rate limits): a bad value stops the app instead of
+// quietly removing a safety limit. The upper bounds are the hard limits of the design.
 public class PhotoOptions
 {
     public const string SectionName = "Photos";
 
-    // The release gate: while false, POST (upload) answers 503 uploads_disabled. List, edit and delete stay on.
-    public bool UploadsEnabled { get; set; }
+    // The release switch: while false, POST (upload) answers 503 uploads_disabled. List, edit and delete stay on.
+    // On by default; ops can turn uploads off (Photos__UploadsEnabled=false) without a deploy of code.
+    public bool UploadsEnabled { get; set; } = true;
 
     // At most this many of one user's pictures are decoded at once; another upload gets 429 + Retry-After.
+    [Range(1, 4)]
     public int MaxDecodesPerUser { get; set; } = 1;
 
-    // The upload as sent. Past it: 400 file_too_large.
+    // The upload as sent. Past it: 400 file_too_large. Cannot go above 8 MB: the request body cap (8.65 MB) is built on it.
+    [Range(1_024, 8 * 1024 * 1024)]
     public int MaxFileBytes { get; set; } = 8 * 1024 * 1024;
 
     // Decoded size. Read from the header BEFORE decoding; past either: 400 image_too_large.
+    [Range(1_000, 24_000_000)]
     public int MaxPixels { get; set; } = 24_000_000;
+
+    [Range(100, 12_000)]
     public int MaxSide { get; set; } = 12_000;
 
+    [Range(100, 4_000)]
     public int DisplayLongEdge { get; set; } = 1_600;
+
+    [Range(10, 95)]
     public int DisplayQuality { get; set; } = 82;
+
+    [Range(50, 1_000)]
     public int ThumbLongEdge { get; set; } = 320;
+
+    [Range(10, 95)]
     public int ThumbQuality { get; set; } = 75;
 
     // At most this many images are decoded at once; a job waits at most
     // TimeoutSeconds for a slot (503 image_busy) and runs at most that long (400 invalid_image).
+    [Range(1, 8)]
     public int MaxConcurrentJobs { get; set; } = 2;
+
+    [Range(1, 120)]
     public int TimeoutSeconds { get; set; } = 20;
 }
 

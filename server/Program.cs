@@ -23,11 +23,10 @@ builder.Services.AddAppAuthentication(builder.Configuration);
 builder.Services.Configure<PedigreeOptions>(builder.Configuration.GetSection(PedigreeOptions.SectionName));
 
 // The photo pipeline limits (section "Photos"): file size, pixel cap, concurrency, timeout.
-builder.Services.Configure<PhotoOptions>(builder.Configuration.GetSection(PhotoOptions.SectionName));
+builder.Services.AddPhotoOptions(builder.Configuration);
 builder.Services.AddSingleton<IPlantImageProcessor, SkiaPlantImageProcessor>();
 builder.Services.AddSingleton<UserDecodeGate>();
 builder.Services.AddScoped<IPlantPhotoService, PlantPhotoService>();
-builder.Services.AddScoped<IPhotoObjectCleaner, PhotoObjectCleaner>();
 
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProjectsService, ProjectsService>();
@@ -49,6 +48,7 @@ builder.Services.AddScoped<IWorkerService, WorkerService>();
 builder.Services.AddScoped<IFieldWorkLogService, FieldWorkLogService>();
 builder.Services.AddSingleton<IJwtTokenService, JwtTokenService>();
 builder.Services.AddFileStorage(builder.Configuration);
+builder.Services.AddStorageCleanup(builder.Configuration);
 builder.Services.AddEmail(builder.Configuration);
 
 builder.Services.AddControllers().AddJsonOptions(options =>

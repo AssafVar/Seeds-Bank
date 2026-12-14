@@ -62,3 +62,28 @@ public class SecurityHeadersMiddleware
         return _next(context);
     }
 }
+
+// Answers under /api carry a breeder's data (and the signed links to their photos), so no browser, service
+// worker or proxy may keep them: Cache-Control: no-store, unless the action chose its own. The liveness probe
+// and the static app files (not under /api) are left alone.
+public class ApiNoStoreMiddleware
+{
+    private readonly RequestDelegate _next;
+
+    public ApiNoStoreMiddleware(RequestDelegate next) => _next = next;
+
+    public Task InvokeAsync(HttpContext context)
+    {
+        var path = context.Request.Path;
+        if (path.StartsWithSegments("/api") && !path.StartsWithSegments("/api/health"))
+        {
+            context.Response.OnStarting(() =>
+            {
+                var headers = context.Response.Headers;
+                if (!headers.ContainsKey("Cache-Control")) headers["Cache-Control"] = "no-store";
+                return Task.CompletedTask;
+            });
+        }
+        return _next(context);
+    }
+}

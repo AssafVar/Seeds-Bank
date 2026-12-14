@@ -3,8 +3,10 @@ using System.Text.Json.Serialization;
 
 namespace SeedsBank.Server.DTOs;
 
-// A plant photo as the client sees it. No storage keys and no links: the
-// bytes are not part of this answer.
+// A plant photo as the client sees it. No storage keys. Url (the display
+// picture) and ThumbUrl are signed links that stop working at UrlExpiresAt
+// (60 seconds after they were issued); they are made for each answer, never
+// stored, and the answer is never cached (Cache-Control: no-store).
 public class PlantPhotoDto
 {
     public Guid PhotoId { get; set; }
@@ -17,6 +19,37 @@ public class PlantPhotoDto
     public int Bytes { get; set; }
     [JsonConverter(typeof(UtcDateTimeConverter))]
     public DateTime CreatedAt { get; set; }
+    public string Url { get; set; } = null!;
+    public string ThumbUrl { get; set; } = null!;
+    [JsonConverter(typeof(UtcDateTimeConverter))]
+    public DateTime UrlExpiresAt { get; set; }
+}
+
+// Links for many photos of one project at once (the pictures of the plants on screen).
+public class PhotoUrlsRequest
+{
+    [Required]
+    [MinLength(1)]
+    [MaxLength(60)]
+    public Guid[]? PhotoIds { get; set; }
+
+    // thumb | display
+    [Required]
+    [AllowedValues("thumb", "display")]
+    public string? Size { get; set; }
+}
+
+public class PhotoUrlDto
+{
+    public Guid PhotoId { get; set; }
+    public string Url { get; set; } = null!;
+    [JsonConverter(typeof(UtcDateTimeConverter))]
+    public DateTime ExpiresAt { get; set; }
+}
+
+public class PhotoUrlsResponse
+{
+    public List<PhotoUrlDto> Items { get; set; } = new();
 }
 
 // multipart/form-data. PhotoId is chosen by the client so a retry is
