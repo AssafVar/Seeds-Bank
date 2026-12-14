@@ -65,6 +65,8 @@ public static class HostingExtensions
         services.AddScoped<PhotoBodySizeFilter>();
         services.AddSingleton<PhotoUploadRateLimiter>();
         services.AddScoped<PhotoUploadRateLimitFilter>();
+        services.AddSingleton<OfflineRateLimiter>();
+        services.AddScoped<OfflineRateLimitFilter>();
         services.AddHealthChecks();
         services.AddRateLimiter(options =>
         {
@@ -133,6 +135,7 @@ public static class HostingExtensions
         }
 
         app.UseMiddleware<SecurityHeadersMiddleware>();
+        app.UseMiddleware<ApiNoStoreMiddleware>();
         app.UseDefaultFiles();
         app.UseStaticFiles(AppFileOptions);
         // After forwarded headers (real client IP), before authentication.

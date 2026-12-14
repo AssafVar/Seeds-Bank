@@ -14,6 +14,7 @@ public class StartupChecksTests
         var values = new Dictionary<string, string?>
         {
             ["Storage:ServiceUrl"] = "https://account.r2.cloudflarestorage.com",
+            ["Storage:PublicOrigin"] = "https://account.r2.cloudflarestorage.com",
             ["Storage:Bucket"] = "seeds-bank",
             ["Storage:AccessKey"] = "key",
             ["Storage:SecretKey"] = "secret",
@@ -41,7 +42,7 @@ public class StartupChecksTests
     [Fact]
     public void Plain_http_storage_is_allowed_in_development_only()
     {
-        var local = new Dictionary<string, string?> { ["Storage:ServiceUrl"] = "http://localhost:9100" };
+        var local = new Dictionary<string, string?> { ["Storage:ServiceUrl"] = "http://localhost:9100", ["Storage:PublicOrigin"] = "http://localhost:9100" };
         StartupChecks.Validate(Config(GoodKey, Conn, local), isDevelopment: true);
 
         Assert.Contains("https", Rejects(local).Message);
@@ -57,10 +58,28 @@ public class StartupChecksTests
 
     [Theory]
     [InlineData("https://files.example.test")]
-    [InlineData("http://localhost:9100")]
-    public void Storage_public_origin_accepts_a_bare_origin(string origin)
+    [InlineData("https://files.example.test:8443")]
+    public void Storage_public_origin_accepts_the_bare_origin_of_the_service_url(string origin)
     {
-        StartupChecks.Validate(Config(GoodKey, Conn, new() { ["Storage:PublicOrigin"] = origin }), isDevelopment: false);
+        StartupChecks.Validate(Config(GoodKey, Conn, new() { ["Storage:ServiceUrl"] = origin + "/", ["Storage:PublicOrigin"] = origin }), isDevelopment: false);
+    }
+
+    [Fact]
+    public void Storage_public_origin_must_be_the_origin_of_the_service_url()
+    {
+        // A different host, scheme or port would make the CSP block every signed photo link.
+        foreach (var origin in new[] { "https://files.example.test", "http://account.r2.cloudflarestorage.com", "https://account.r2.cloudflarestorage.com:8443" })
+        {
+            var ex = Rejects(new() { ["Storage:PublicOrigin"] = origin });
+            Assert.Contains("origin of Storage:ServiceUrl", ex.Message);
+        }
+    }
+
+    [Fact]
+    public void Storage_public_origin_is_required_outside_development_and_may_be_left_out_locally()
+    {
+        Assert.Contains("Storage:PublicOrigin is not set", Rejects(new() { ["Storage:PublicOrigin"] = "" }).Message);
+        StartupChecks.Validate(Config(GoodKey, Conn, new() { ["Storage:PublicOrigin"] = "" }), isDevelopment: true);
     }
 
     [Theory]

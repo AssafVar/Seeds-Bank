@@ -42,6 +42,9 @@ public class PlantPhotoServiceTests
         public required PlantDto Other { get; init; }
         public FakeFileStorage Storage => S.Storage;
         public AppDbContext Db => S.Db;
+
+        // Deleted objects leave through the storage outbox; the worker is run by hand.
+        public Task<int> DrainAsync() => S.Cleaner.DrainOnceAsync();
     }
 
     // With the real Skia pipeline unless `counting` asks for the counter.
@@ -416,6 +419,7 @@ public class PlantPhotoServiceTests
         await Rejects(() => Send(w, Upload()), PedigreeCodes.PhotoLimit, 400);
 
         Assert.Equal(1, await w.Db.PlantPhotos.CountAsync());
+        await w.DrainAsync(); // the outbox worker deletes the objects that no row points to
         Assert.Empty(w.Storage.Objects); // both of this upload's objects were deleted again
         Assert.Equal(2, w.Storage.DeletedKeys.Count);
     }
@@ -439,6 +443,7 @@ public class PlantPhotoServiceTests
 
         Assert.False(result.Created);
         Assert.Equal(1, await w.Db.PlantPhotos.CountAsync());
+        await w.DrainAsync();
         Assert.Empty(w.Storage.Objects);
     }
 
@@ -453,6 +458,7 @@ public class PlantPhotoServiceTests
         await Assert.ThrowsAsync<IOException>(() => Send(w, Upload()));
 
         Assert.Empty(await w.Db.PlantPhotos.ToListAsync());
+        await w.DrainAsync();
         Assert.Empty(w.Storage.Objects);
     }
 
@@ -486,16 +492,20 @@ public class PlantPhotoServiceTests
     }
 
     [Fact]
-    public async Task No_answer_carries_a_key_or_a_link()
+    public async Task No_answer_carries_a_key_and_the_only_links_are_the_signed_ones()
     {
         var w = await NewAsync();
         var photo = (await Send(w, Upload()))!.Photo;
+        var row = await w.Db.PlantPhotos.AsNoTracking().SingleAsync();
 
         var json = System.Text.Json.JsonSerializer.Serialize(new object[] { photo, (await w.Service.ListAsync(Project, w.Plant.PlantId))! });
 
-        Assert.DoesNotContain("plant-photos", json);
-        Assert.DoesNotContain("http", json);
-        Assert.DoesNotContain("key", json, StringComparison.OrdinalIgnoreCase);
+        // The two signed links are the only place a storage path may show; with them taken out nothing is left.
+        var stripped = json.Replace(FakeFileStorage.UrlFor(row.ObjectKey), "").Replace(FakeFileStorage.UrlFor(row.ThumbKey), "");
+        Assert.Contains(FakeFileStorage.UrlFor(row.ObjectKey), json);
+        Assert.DoesNotContain("plant-photos", stripped);
+        Assert.DoesNotContain("http", stripped);
+        Assert.DoesNotContain("key", stripped, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -566,6 +576,7 @@ public class PlantPhotoServiceTests
         Assert.True(await w.Service.DeleteAsync(Project, w.Plant.PlantId, photo.PhotoId));
 
         Assert.Empty(await w.Db.PlantPhotos.ToListAsync());
+        await w.DrainAsync();
         Assert.Empty(w.Storage.Objects);
         Assert.True((await Send(w, Upload()))!.Created);
         Assert.False(await w.Service.DeleteAsync(Project, w.Plant.PlantId, photo.PhotoId)); // already gone
@@ -659,6 +670,7 @@ public class PlantPhotoServiceTests
         Assert.Equal(DeletePlantStatus.Deleted, result.Status);
         var left = await w.Db.PlantPhotos.AsNoTracking().ToListAsync();
         Assert.Equal(keep.PhotoId, Assert.Single(left).PhotoId);
+        await w.DrainAsync();
         Assert.Equal(new[] { keptObjects.ObjectKey, keptObjects.ThumbKey }.OrderBy(k => k), w.Storage.Objects.Keys.OrderBy(k => k));
     }
 
@@ -728,9 +740,10 @@ public class PlantPhotoServiceTests
     }
 
     [Fact]
-    public void Uploads_are_off_unless_the_option_is_switched_on()
+    public void Uploads_are_on_by_default_and_the_option_can_switch_them_off()
     {
-        Assert.False(new PhotoOptions().UploadsEnabled);
+        Assert.True(new PhotoOptions().UploadsEnabled);
+        Assert.False(new PhotoOptions { UploadsEnabled = false }.UploadsEnabled);
         Assert.Equal(1, new PhotoOptions().MaxDecodesPerUser);
     }
 
@@ -832,6 +845,7 @@ public class PlantPhotoServiceTests
         };
 
         Assert.False((await Send(w, Upload(photoId: id)))!.Created);
+        await w.DrainAsync();
 
         Assert.Equal(new[] { "plant-photos/x/winner-t.jpg", "plant-photos/x/winner.jpg" }, w.Storage.Objects.Keys.OrderBy(k => k));
     }
@@ -879,6 +893,7 @@ public class PlantPhotoServiceTests
 
         Assert.Null(result);
         Assert.Empty(await w.Db.PlantPhotos.ToListAsync());
+        await w.DrainAsync();
         Assert.Empty(w.Storage.Objects);
         Assert.Equal(2, w.Storage.DeletedKeys.Count);
     }

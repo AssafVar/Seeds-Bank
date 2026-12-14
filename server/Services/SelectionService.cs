@@ -3,6 +3,7 @@ using SeedsBank.Server.Data;
 using SeedsBank.Server.DTOs;
 using SeedsBank.Server.Models;
 using SeedsBank.Server.Services.Pedigree;
+using SeedsBank.Server.Services.Photos;
 using SeedsBank.Server.Services.Selection;
 
 namespace SeedsBank.Server.Services;
@@ -97,8 +98,10 @@ public class SelectionService : ISelectionService
 
         var page = Math.Clamp(query.Page, 1, InputRules.MaxPage);
         var size = Math.Clamp(query.PageSize, 1, MaxPageSize);
-        var items = filtered.Skip((int)((long)(page - 1) * size)).Take(size)
-            .Select(o => ToDto(o, decisions.GetValueOrDefault(o.PlantId), lastChange)).ToList();
+        var pageOutcomes = filtered.Skip((int)((long)(page - 1) * size)).Take(size).ToList();
+        // One grouped query for the page's photo counts and covers.
+        var photos = await PhotoSummaries.LoadAsync(_db, projectId, pageOutcomes.Select(o => o.PlantId).ToList());
+        var items = pageOutcomes.Select(o => ToDto(o, decisions.GetValueOrDefault(o.PlantId), lastChange, photos.GetValueOrDefault(o.PlantId))).ToList();
 
         return new RankingDto
         {
@@ -136,10 +139,12 @@ public class SelectionService : ISelectionService
 
     private static DateTime? Latest(params DateTime?[] moments) => moments.Where(m => m is not null).DefaultIfEmpty().Max();
 
-    private static RankedPlantDto ToDto(PlantOutcome o, SelectionDecision? decision, DateTime? lastChange) => new()
+    private static RankedPlantDto ToDto(PlantOutcome o, SelectionDecision? decision, DateTime? lastChange, PhotoSummaries.Summary? photos) => new()
     {
         PlantId = o.PlantId,
         Tag = o.Tag,
+        PhotoCount = photos?.Count ?? 0,
+        CoverPhotoId = photos?.CoverPhotoId,
         Rank = o.Rank,
         Score = o.Score,
         Incomplete = o.Incomplete,

@@ -5,6 +5,7 @@ using SeedsBank.Server.DTOs;
 using SeedsBank.Server.Models;
 using SeedsBank.Server.Services.Pedigree;
 using SeedsBank.Server.Services.Photos;
+using SeedsBank.Server.Storage;
 
 namespace SeedsBank.Server.Services;
 
@@ -17,13 +18,10 @@ public class PlantService : IPlantService
     private readonly ILineService _lines;
     private readonly PedigreeOptions _options;
     private readonly PlacementPlanner _planner;
-    private readonly IPhotoObjectCleaner _photoCleaner;
     private readonly PlantCreator _creator;
 
-    public PlantService(AppDbContext db, ILineService lines, IOptions<PedigreeOptions> options,
-        IPhotoObjectCleaner photoCleaner)
+    public PlantService(AppDbContext db, ILineService lines, IOptions<PedigreeOptions> options)
     {
-        _photoCleaner = photoCleaner;
         _db = db;
         _lines = lines;
         _options = options.Value;
@@ -370,7 +368,6 @@ public class PlantService : IPlantService
         // Everything is read inside the retry body, so a pollination recorded
         // for this plant while we work (the database then refuses the delete)
         // is found on the next attempt instead of ending in a conflict.
-        var photoKeys = new List<string>();
         var result = await ServiceWrites.RunAsync(_db, TagRetries, ServiceWrites.WriteConflict, async () =>
         {
             var plant = await scope.FindPlantAsync(plantId, track: true);
@@ -425,32 +422,21 @@ public class PlantService : IPlantService
                 pollination.RowVersion++;
             }
 
-            // The database cascades the plant's decisions; the in-memory test
-            // provider has no cascade for untracked rows.
+            // The database cascades the plant's decisions and photo rows (and a trigger queues the photos'
+            // stored pictures for deletion); the in-memory test provider has neither, so do both by hand.
             if (!_db.Database.IsRelational())
             {
                 _db.SelectionDecisions.RemoveRange(_db.SelectionDecisions.Where(d => d.ProjectId == projectId && d.PlantId == plantId));
-                _db.PlantPhotos.RemoveRange(_db.PlantPhotos.Where(p => p.ProjectId == projectId && p.PlantId == plantId));
+                var photos = await _db.PlantPhotos.Where(p => p.ProjectId == projectId && p.PlantId == plantId).ToListAsync();
+                _db.PlantPhotos.RemoveRange(photos);
+                StorageOutbox.Enqueue(_db, photos.SelectMany(p => new[] { p.ObjectKey, p.ThumbKey }), DateTime.UtcNow);
             }
-
-            // The database cascades the plant's photo rows; remember where their pictures are.
-            photoKeys.Clear();
-            photoKeys.AddRange((await _db.PlantPhotos.AsNoTracking()
-                    .Where(p => p.ProjectId == projectId && p.PlantId == plantId)
-                    .Select(p => new { p.ObjectKey, p.ThumbKey }).ToListAsync())
-                .SelectMany(p => new[] { p.ObjectKey, p.ThumbKey }));
             _db.ProjectItems.Remove(plant);
             await ServiceWrites.TouchProjectAsync(_db, projectId, DateTime.UtcNow);
             await _db.SaveChangesAsync();
             return new DeletePlantResult(DeletePlantStatus.Deleted, children.Count);
         });
 
-        // The plant and its photo rows are gone; the pictures follow, best effort. (Cleanup that survives a
-        // failure here is the storage outbox of server PR 2.)
-        if (result.Status == DeletePlantStatus.Deleted && photoKeys.Count > 0)
-        {
-            await _photoCleaner.DeleteAsync(photoKeys);
-        }
         return result;
     }
 
@@ -511,6 +497,7 @@ public class PlantService : IPlantService
         }
 
         var latest = await LatestValues.LoadAsync(db: _db, projectId, ids);
+        var photos = await PhotoSummaries.LoadAsync(_db, projectId, ids);
 
         ParentRefDto? Ref(string? id, string? removedTag) =>
             id is not null
@@ -533,6 +520,8 @@ public class PlantService : IPlantService
             Father = Ref(i.FatherPlantId, i.FatherRemovedTag),
             IsSelf = i.MotherPlantId is not null && i.MotherPlantId == i.FatherPlantId,
             ChildCount = childCounts.GetValueOrDefault(i.PlantId),
+            PhotoCount = photos.GetValueOrDefault(i.PlantId)?.Count ?? 0,
+            CoverPhotoId = photos.GetValueOrDefault(i.PlantId)?.CoverPhotoId,
             Traits = latest.GetValueOrDefault(i.PlantId) ?? new List<LatestValueDto>(),
             Version = i.RowVersion,
             CreatedAt = i.CreatedAt,

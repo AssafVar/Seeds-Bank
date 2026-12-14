@@ -16,6 +16,9 @@ public class PlantDto
     public ParentRefDto? Father { get; set; }
     public bool IsSelf { get; set; }
     public int ChildCount { get; set; }
+    // How many photos the plant has, and the cover: the first one added (null with no photos).
+    public int PhotoCount { get; set; }
+    public Guid? CoverPhotoId { get; set; }
     // The newest value of each non-archived trait that has an observation.
     public List<LatestValueDto> Traits { get; set; } = new();
     public int Version { get; set; }

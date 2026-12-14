@@ -46,7 +46,7 @@ services:
 #     mem_limit: 1g          # compose; on Swarm/Kubernetes use deploy.resources.limits.memory: 1G
 #     memswap_limit: 1g
 #     environment:
-#       Photos__UploadsEnabled: "false"   # the release gate: leave off until server PR 2 is deployed
+#       # Photos__UploadsEnabled: "false"   # uploads are ON by default now; set this only to switch them off (ops kill switch)
 
 volumes:
   postgres-data:

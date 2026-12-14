@@ -15,6 +15,11 @@ public class PlantPhotoService : IPlantPhotoService
 {
     private const int WriteAttempts = 3;
 
+    // A link works for this long and no longer. Fixed, not configurable: it is a security control.
+    internal static readonly TimeSpan UrlLifetime = TimeSpan.FromSeconds(60);
+    internal const int MaxUrlBatch = 60;
+    private const string ImageContentType = "image/jpeg";
+
     private readonly AppDbContext _db;
     private readonly IFileStorage _storage;
     private readonly IPlantImageProcessor _images;
@@ -47,7 +52,46 @@ public class PlantPhotoService : IPlantPhotoService
             .Where(p => p.ProjectId == projectId && p.PlantId == plantId)
             .OrderBy(p => p.CreatedAt).ThenBy(p => p.PhotoId)
             .ToListAsync();
-        return rows.Select(ToDto).ToList();
+        var dtos = new List<PlantPhotoDto>(rows.Count);
+        foreach (var row in rows) dtos.Add(await ToDtoAsync(row));
+        return dtos;
+    }
+
+    // ---- one photo, and links for many ----
+
+    public async Task<PlantPhotoDto?> GetAsync(string projectId, string plantId, Guid photoId)
+    {
+        var row = await _db.PlantPhotos.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.ProjectId == projectId && p.PlantId == plantId && p.PhotoId == photoId);
+        return row is null ? null : await ToDtoAsync(row);
+    }
+
+    public async Task<PhotoUrlsResponse> GetUrlsAsync(string projectId, PhotoUrlsRequest request)
+    {
+        var thumb = request.Size switch
+        {
+            "thumb" => true,
+            "display" => false,
+            _ => throw new PedigreeException("size", PedigreeCodes.InvalidInput, "Size must be thumb or display."),
+        };
+        var ids = (request.PhotoIds ?? []).Distinct().ToList();
+        if (ids.Count is 0 or > MaxUrlBatch)
+            throw new PedigreeException("photoIds", PedigreeCodes.InvalidInput, $"Ask for 1 to {MaxUrlBatch} photos at a time.");
+
+        // One query, always with the project id: another project's photo is simply not in the result.
+        var rows = await _db.PlantPhotos.AsNoTracking()
+            .Where(p => p.ProjectId == projectId && ids.Contains(p.PhotoId))
+            .Select(p => new { p.PhotoId, p.ObjectKey, p.ThumbKey })
+            .ToListAsync();
+
+        var expires = DateTime.UtcNow + UrlLifetime;
+        var response = new PhotoUrlsResponse();
+        foreach (var row in rows)
+        {
+            var url = await _storage.GetReadUrlAsync(thumb ? row.ThumbKey : row.ObjectKey, UrlLifetime, ImageContentType);
+            response.Items.Add(new PhotoUrlDto { PhotoId = row.PhotoId, Url = url, ExpiresAt = expires });
+        }
+        return response;
     }
 
     // ---- upload ----
@@ -77,7 +121,7 @@ public class PlantPhotoService : IPlantPhotoService
 
         // 3. Replay, before the trait and before any cap: a retry never fails on a trait or a limit it already used.
         var existing = await FindAsync(projectId, request.PhotoId);
-        if (existing is not null) return Replay(existing, plantId);
+        if (existing is not null) return await ReplayAsync(existing, plantId);
 
         // 4. A new photo: its trait, then the cheap early caps, so a full plant costs no CPU. Both are re-checked under the lock below.
         if (request.TraitId is { } traitId) await RequireLinkableTraitAsync(projectId, traitId);
@@ -151,24 +195,24 @@ public class PlantPhotoService : IPlantPhotoService
 
             if (result.PlantGone)
             {
-                await TryDeleteAsync(objectKey, thumbKey);
+                await QueueDeletionAsync(objectKey, thumbKey);
                 return null;
             }
             if (!result.Created)
             {
                 // Another request with the same photo id won. Ours is not in any row, so its objects go;
                 // the winner's objects are never touched.
-                if (result.Photo!.ObjectKey != objectKey) await TryDeleteAsync(objectKey, thumbKey);
-                return Replay(result.Photo, plantId);
+                if (result.Photo!.ObjectKey != objectKey) await QueueDeletionAsync(objectKey, thumbKey);
+                return await ReplayAsync(result.Photo, plantId);
             }
-            return new UploadPhotoResult(ToDto(result.Photo!), true);
+            return new UploadPhotoResult(await ToDtoAsync(result.Photo!), true);
         }
         catch
         {
             // A cap lost a race, the database failed, the client went away: nothing may stay in storage,
             // but NEVER an object a committed row points to (a failure after the commit). When the check
             // itself fails, keeping an orphan is safer than breaking a photo.
-            if (!await RowPointsAtAsync(objectKey)) await TryDeleteAsync(objectKey, thumbKey);
+            if (!await RowPointsAtAsync(objectKey)) await QueueDeletionAsync(objectKey, thumbKey);
             throw;
         }
     }
@@ -211,7 +255,7 @@ public class PlantPhotoService : IPlantPhotoService
             await _db.SaveChangesAsync();
             return true;
         });
-        return ToDto(photo);
+        return await ToDtoAsync(photo);
     }
 
     // ---- delete ----
@@ -221,12 +265,11 @@ public class PlantPhotoService : IPlantPhotoService
         var photo = await _db.PlantPhotos.FirstOrDefaultAsync(p => p.ProjectId == projectId && p.PlantId == plantId && p.PhotoId == photoId);
         if (photo is null) return false;
 
-        var keys = new[] { photo.ObjectKey, photo.ThumbKey };
+        // The row is the truth. Its two objects are queued in the same save (the database trigger does it in
+        // PostgreSQL; the in-memory test provider has none) and StorageCleaner deletes them, retrying on failure.
         _db.PlantPhotos.Remove(photo);
+        StorageOutbox.EnqueueWhereNoTrigger(_db, new[] { photo.ObjectKey, photo.ThumbKey }, DateTime.UtcNow);
         await _db.SaveChangesAsync();
-        // The row is the truth: it is gone. The objects follow, best effort. (Cleanup that survives a failure
-        // here is the storage outbox of server PR 2.)
-        await TryDeleteAsync(keys);
         return true;
     }
 
@@ -237,14 +280,14 @@ public class PlantPhotoService : IPlantPhotoService
 
     // Same photo id: on the same plant it is a replay (the stored photo, the new bytes ignored);
     // on another plant of the project it is a clash.
-    private static UploadPhotoResult Replay(PlantPhoto existing, string plantId)
+    private async Task<UploadPhotoResult> ReplayAsync(PlantPhoto existing, string plantId)
     {
         if (existing.PlantId != plantId)
         {
             throw PedigreeException.Conflict("photoId", PedigreeCodes.PhotoIdConflict,
                 "That photo id was already used for a different plant.");
         }
-        return new UploadPhotoResult(ToDto(existing), false);
+        return new UploadPhotoResult(await ToDtoAsync(existing), false);
     }
 
     private async Task RequireLinkableTraitAsync(string projectId, int traitId)
@@ -290,7 +333,22 @@ public class PlantPhotoService : IPlantPhotoService
         await _storage.UploadAsync(key, stream, "image/jpeg", ct);
     }
 
-    private Task TryDeleteAsync(params string[] keys) => PhotoStorage.TryDeleteAsync(_storage, _logger, keys);
+    // Objects that no row points to (a lost race, a failed save): queue them for StorageCleaner. A failure here
+    // must not hide the real result, and an orphan that is not queued is found by the sweep (after an hour).
+    private async Task QueueDeletionAsync(params string[] keys)
+    {
+        try
+        {
+            _db.ChangeTracker.Clear();
+            StorageOutbox.Enqueue(_db, keys, DateTime.UtcNow);
+            await _db.SaveChangesAsync();
+        }
+        catch (Exception ex)
+        {
+            _db.ChangeTracker.Clear();
+            _logger.LogWarning("Plant photo objects could not be queued for deletion ({ExceptionType}).", ex.GetType().Name);
+        }
+    }
 
     // Folder names in storage are the server's own ids; anything outside [A-Za-z0-9_-] is hashed so a
     // key can never carry a slash or a dot-dot.
@@ -299,7 +357,18 @@ public class PlantPhotoService : IPlantPhotoService
             ? id
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(id))).ToLowerInvariant();
 
-    internal static PlantPhotoDto ToDto(PlantPhoto p) => new()
+    // The answer for one photo, with two fresh signed links (display and thumbnail) that last 60 seconds.
+    // Only called for a row the caller has already been shown to own. The links are never stored or logged.
+    private async Task<PlantPhotoDto> ToDtoAsync(PlantPhoto p)
+    {
+        var dto = ToDto(p);
+        dto.Url = await _storage.GetReadUrlAsync(p.ObjectKey, UrlLifetime, ImageContentType);
+        dto.ThumbUrl = await _storage.GetReadUrlAsync(p.ThumbKey, UrlLifetime, ImageContentType);
+        dto.UrlExpiresAt = DateTime.UtcNow + UrlLifetime;
+        return dto;
+    }
+
+    private static PlantPhotoDto ToDto(PlantPhoto p) => new()
     {
         PhotoId = p.PhotoId,
         PlantId = p.PlantId,
@@ -311,44 +380,4 @@ public class PlantPhotoService : IPlantPhotoService
         Bytes = p.Bytes,
         CreatedAt = p.CreatedAt,
     };
-}
-
-// Best-effort removal of stored objects, for callers that must not hold a logger themselves
-// (PlantService). Logs only the exception type: keys, ids and file names never.
-public interface IPhotoObjectCleaner
-{
-    Task DeleteAsync(IReadOnlyCollection<string> keys);
-}
-
-public sealed class PhotoObjectCleaner : IPhotoObjectCleaner
-{
-    private readonly IFileStorage _storage;
-    private readonly ILogger<PhotoObjectCleaner> _logger;
-
-    public PhotoObjectCleaner(IFileStorage storage, ILogger<PhotoObjectCleaner> logger)
-    {
-        _storage = storage;
-        _logger = logger;
-    }
-
-    public Task DeleteAsync(IReadOnlyCollection<string> keys) => PhotoStorage.TryDeleteAsync(_storage, _logger, keys.ToArray());
-}
-
-// Best-effort removal of stored objects. Logs only the exception type: keys, ids and file names never.
-internal static class PhotoStorage
-{
-    public static async Task TryDeleteAsync(IFileStorage storage, ILogger logger, params string[] keys)
-    {
-        foreach (var key in keys)
-        {
-            try
-            {
-                await storage.DeleteAsync(key);
-            }
-            catch (Exception ex)
-            {
-                logger.LogWarning("A plant photo object could not be deleted ({ExceptionType}).", ex.GetType().Name);
-            }
-        }
-    }
 }

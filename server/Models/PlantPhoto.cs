@@ -9,6 +9,10 @@ namespace SeedsBank.Server.Models;
 // under keys the server made up; the row keeps the keys and nothing else about
 // the picture (no camera data, no file name).
 //
+// The database trigger plant_photos_queue_object_deletion (migration AddStorageDeletionOutbox) reads
+// object_key and thumb_key by name: renaming either column needs a migration that redefines that function,
+// or deleted photos stop queueing their objects for cleanup.
+//
 // TraitId is a soft link ("this photo shows trait X"): deleting the trait only
 // clears it (the migration declares ON DELETE SET NULL (trait_id)).
 [Table("plant_photos")]

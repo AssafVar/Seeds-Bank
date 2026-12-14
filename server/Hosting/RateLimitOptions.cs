@@ -63,6 +63,13 @@ public class RateLimitOptions
 
     [Range(1, 86_400)]
     public int PhotoWriteWindowSeconds { get; set; } = 60;
+
+    // Photo links for a screenful of plants (and, later, the offline bundle), per signed-in user.
+    [Range(1, 100_000)]
+    public int OfflinePermitLimit { get; set; } = 300;
+
+    [Range(1, 86_400)]
+    public int OfflineWindowSeconds { get; set; } = 60;
 }
 
 // Per-account backoff for failed logins, on top of the per-IP limit. Section "LoginThrottle".

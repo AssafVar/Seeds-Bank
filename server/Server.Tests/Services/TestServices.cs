@@ -5,6 +5,7 @@ using SeedsBank.Server.Models;
 using SeedsBank.Server.Services;
 using SeedsBank.Server.Services.Pedigree;
 using SeedsBank.Server.Services.Photos;
+using SeedsBank.Server.Storage;
 
 namespace SeedsBank.Server.Tests.Services;
 
@@ -17,8 +18,10 @@ public sealed class TestServices
         Options = options ?? new PedigreeOptions();
         Lines = new LineService(db, Microsoft.Extensions.Options.Options.Create(Options));
         Storage = new FakeFileStorage();
-        Plants = new PlantService(db, Lines, Microsoft.Extensions.Options.Options.Create(Options), 
-            new PhotoObjectCleaner(Storage, Microsoft.Extensions.Logging.Abstractions.NullLogger<PhotoObjectCleaner>.Instance));
+        Plants = new PlantService(db, Lines, Microsoft.Extensions.Options.Options.Create(Options));
+        Clock = new TestClock();
+        Cleaner = new StorageCleaner(db, Storage, Microsoft.Extensions.Options.Options.Create(new StorageCleanupOptions()),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<StorageCleaner>.Instance, Clock);
         Images = new SkiaPlantImageProcessor(Microsoft.Extensions.Options.Options.Create(new PhotoOptions()));
         Photos = new PlantPhotoService(db, Storage, Images, Microsoft.Extensions.Options.Options.Create(Options),
             Microsoft.Extensions.Options.Options.Create(new PhotoOptions { UploadsEnabled = true }),
@@ -39,6 +42,8 @@ public sealed class TestServices
     public AppDbContext Db { get; }
     public PedigreeOptions Options { get; }
     public FakeFileStorage Storage { get; }
+    public TestClock Clock { get; }
+    public StorageCleaner Cleaner { get; }
     public LineService Lines { get; }
     public PlantService Plants { get; }
     public SkiaPlantImageProcessor Images { get; }

@@ -9,11 +9,23 @@ public interface IFileStorage
 {
     Task UploadAsync(string key, Stream content, string contentType, CancellationToken ct = default);
 
-    /// <summary>Short-lived signed URL the browser can show inline (e.g. in an &lt;img&gt;).</summary>
-    Task<string> GetReadUrlAsync(string key, TimeSpan lifetime);
+    /// <summary>
+    /// Short-lived signed URL the browser can show inline (e.g. in an &lt;img&gt;). With contentType the link pins
+    /// the response's Content-Type (and shows it inline) whatever the object's own metadata says.
+    /// </summary>
+    Task<string> GetReadUrlAsync(string key, TimeSpan lifetime, string? contentType = null);
 
     Task DeleteAsync(string key, CancellationToken ct = default);
+
+    /// <summary>A direct existence check (HEAD) of one object. False only when the storage says it is not there; any other failure throws.</summary>
+    Task<bool> ExistsAsync(string key, CancellationToken ct = default);
+
+    /// <summary>Every object whose key starts with prefix, in key order, across all pages of the listing.</summary>
+    IAsyncEnumerable<StoredObjectInfo> ListAsync(string prefix, CancellationToken ct = default);
 }
+
+/// <summary>An object as a listing reports it. LastModified is UTC.</summary>
+public sealed record StoredObjectInfo(string Key, DateTime LastModified);
 
 public class StorageOptions
 {
@@ -49,7 +61,7 @@ public class S3FileStorage(IAmazonS3 s3, IOptions<StorageOptions> storageOptions
         }, ct);
     }
 
-    public Task<string> GetReadUrlAsync(string key, TimeSpan lifetime)
+    public Task<string> GetReadUrlAsync(string key, TimeSpan lifetime, string? contentType = null)
     {
         var request = new GetPreSignedUrlRequest
         {
@@ -60,9 +72,54 @@ public class S3FileStorage(IAmazonS3 s3, IOptions<StorageOptions> storageOptions
             // The SDK signs https:// URLs by default; follow the configured endpoint (plain http for local dev).
             Protocol = options.ServiceUrl.StartsWith("http://", StringComparison.OrdinalIgnoreCase) ? Protocol.HTTP : Protocol.HTTPS,
         };
+        if (contentType is not null)
+        {
+            // Signed into the link: the bucket answers with this type and shows it inline, nothing else.
+            request.ResponseHeaderOverrides.ContentType = contentType;
+            request.ResponseHeaderOverrides.ContentDisposition = "inline";
+        }
         return s3.GetPreSignedURLAsync(request);
     }
 
     public async Task DeleteAsync(string key, CancellationToken ct = default) =>
         await s3.DeleteObjectAsync(options.Bucket, key, ct);
+
+    public async Task<bool> ExistsAsync(string key, CancellationToken ct = default)
+    {
+        try
+        {
+            await s3.GetObjectMetadataAsync(options.Bucket, key, ct);
+            return true;
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+    }
+
+    public async IAsyncEnumerable<StoredObjectInfo> ListAsync(
+        string prefix, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
+    {
+        string? token = null;
+        do
+        {
+            var page = await s3.ListObjectsV2Async(new ListObjectsV2Request
+            {
+                BucketName = options.Bucket,
+                Prefix = prefix,
+                ContinuationToken = token,
+            }, ct);
+            foreach (var o in page.S3Objects ?? [])
+            {
+                yield return new StoredObjectInfo(o.Key, DateTime.SpecifyKind(o.LastModified ?? DateTime.UtcNow, DateTimeKind.Utc));
+            }
+            if (page.IsTruncated == true && string.IsNullOrEmpty(page.NextContinuationToken))
+            {
+                // More pages are promised but there is no way to get them: the listing is incomplete.
+                // Never let it pass for a complete one (callers treat the failure as "do not trust this listing").
+                throw new InvalidOperationException("The storage listing was cut short (truncated without a continuation token).");
+            }
+            token = page.IsTruncated == true ? page.NextContinuationToken : null;
+        } while (token is not null);
+    }
 }
