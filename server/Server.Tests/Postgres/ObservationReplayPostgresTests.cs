@@ -43,9 +43,9 @@ public class ObservationReplayPostgresTests
     {
         ClientId = id,
         PlantId = w.Plant.PlantId,
-        TraitId = w.Weight.Id,
+        TraitId = Obs.J(w.Weight.Id.ToString()),
         Value = Obs.J(value),
-        ObservedOn = new DateOnly(2026, 12, 10),
+        ObservedOn = Obs.J("\"2026-12-10\""),
     };
 
     private static string Insert(string project, string plant, int trait, string? clientId) =>

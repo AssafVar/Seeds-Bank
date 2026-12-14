@@ -105,6 +105,21 @@ public static class InputRules
 
     public static bool HasInvisibleOrControl(string text)
     {
+        // Text that is not valid Unicode (a lone surrogate) counts as unacceptable: EnumerateRunes would turn it
+        // into U+FFFD and let it through.
+        for (var i = 0; i < text.Length; i++)
+        {
+            if (char.IsHighSurrogate(text[i]))
+            {
+                if (i + 1 < text.Length && char.IsLowSurrogate(text[i + 1])) i++;
+                else return true;
+            }
+            else if (char.IsLowSurrogate(text[i]))
+            {
+                return true;
+            }
+        }
+
         foreach (var rune in text.EnumerateRunes())
         {
             switch (Rune.GetUnicodeCategory(rune))

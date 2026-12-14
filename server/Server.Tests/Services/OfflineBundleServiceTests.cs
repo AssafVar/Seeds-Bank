@@ -149,4 +149,22 @@ public class OfflineBundleServiceTests
         Assert.Empty(bundle.Plants.Items);
         Assert.Equal(1, bundle.Plants.TotalCount);
     }
+
+    [Fact]
+    public async Task A_value_of_an_archived_trait_is_not_in_the_bundle_and_neither_is_the_trait()
+    {
+        var (s, p, plants, weight, _) = await NewAsync(1);
+        var retired = await s.AddTraitAsync(p, "Retired", "number");
+        await s.ScoreAsync(p, plants, retired, 77);
+        await s.ScoreAsync(p, plants, weight, 5);
+        retired.IsArchived = true;
+        await s.Db.SaveChangesAsync();
+
+        var bundle = (await s.Bundles.GetBundleAsync(p, plants[0].PopulationId, 1, 500))!;
+
+        Assert.DoesNotContain(bundle.Traits, t => t.Id == retired.Id);
+        Assert.DoesNotContain(bundle.Plants.Items.SelectMany(i => i.Traits), t => t.TraitId == retired.Id);
+        Assert.Contains(bundle.Plants.Items.SelectMany(i => i.Traits), t => t.TraitId == weight.Id);
+        Assert.DoesNotContain("77", JsonSerializer.Serialize(bundle));
+    }
 }

@@ -48,17 +48,20 @@ public class ObservationReplayTests
         return input;
     }
 
+    private static System.Text.Json.JsonElement? Js(object? value) =>
+        value is null ? null : Obs.J(System.Text.Json.JsonSerializer.Serialize(value));
+
     private static SyncObservationItem Item(Guid id, string plantId, int traitId, string? valueJson = null, int? optionId = null,
         string? on = null, DateTimeOffset? recordedAt = null, string? source = null) => new()
     {
         ClientId = id,
         PlantId = plantId,
-        TraitId = traitId,
+        TraitId = Js(traitId),
         Value = valueJson is null ? null : Obs.J(valueJson),
-        OptionId = optionId,
-        ObservedOn = on is null ? null : DateOnly.Parse(on),
-        RecordedAt = recordedAt,
-        Source = source,
+        OptionId = Js(optionId),
+        ObservedOn = Js(on),
+        RecordedAt = recordedAt is null ? null : Js(recordedAt.Value.ToString("O")),
+        Source = Js(source),
     };
 
     private static SyncObservationsRequest Sync(params SyncObservationItem[] items) => new() { Items = items.ToList() };
@@ -201,17 +204,43 @@ public class ObservationReplayTests
     }
 
     [Fact]
-    public async Task Create_replay_is_checked_again_a_trait_archived_since_is_refused()
+    public async Task Create_replay_of_a_saved_value_still_answers_when_its_trait_was_archived_or_its_range_tightened_since()
     {
         var w = await NewWorldAsync();
         var id = Guid.NewGuid();
-        await w.Obs.CreateBatchAsync(w.P, w.Plant.PlantId, Req(WithId(Obs.Number(w.Weight.Id, 5), id)));
+        var first = await w.Obs.CreateBatchAsync(w.P, w.Plant.PlantId, Req(WithId(Obs.Number(w.Weight.Id, 50), id)));
+        await w.S.Traits.UpdateAsync(w.P, w.Weight.Id, new UpdateTraitRequest { Name = "Weight", Unit = "g", Min = 0, Max = 10 });
+        var tightened = await w.Obs.CreateBatchAsync(w.P, w.Plant.PlantId, Req(WithId(Obs.Number(w.Weight.Id, 50), id)));
         await SetArchivedAsync(w, w.Weight, true);
 
-        var ex = await Assert.ThrowsAsync<PedigreeException>(() =>
-            w.Obs.CreateBatchAsync(w.P, w.Plant.PlantId, Req(WithId(Obs.Number(w.Weight.Id, 5), id))));
+        var archived = await w.Obs.CreateBatchAsync(w.P, w.Plant.PlantId, Req(WithId(Obs.Number(w.Weight.Id, 50), id)));
 
-        Assert.Equal(PedigreeCodes.TraitArchived, ex.Code);
+        Assert.True(tightened!.AllReplayed);
+        Assert.True(archived!.AllReplayed);
+        Assert.Equal(first!.Items[0].Id, archived.Items[0].Id);
+        Assert.Equal(1, await CountAsync(w));
+        // A different value under that id is still a conflict, and a NEW item is still checked in full.
+        var ex = await Assert.ThrowsAsync<PedigreeException>(() => w.Obs.CreateBatchAsync(w.P, w.Plant.PlantId, Req(WithId(Obs.Number(w.Weight.Id, 51), id))));
+        Assert.Equal(PedigreeCodes.ClientIdConflict, ex.Code);
+        var fresh = await Assert.ThrowsAsync<PedigreeException>(() => w.Obs.CreateBatchAsync(w.P, w.Plant.PlantId, Req(WithId(Obs.Number(w.Weight.Id, 5), Guid.NewGuid()))));
+        Assert.Equal(PedigreeCodes.TraitArchived, fresh.Code);
+    }
+
+    [Fact]
+    public async Task Create_a_lone_surrogate_in_the_text_value_or_the_note_is_400_invalid_input()
+    {
+        var w = await NewWorldAsync();
+        var text = Obs.Text(w.Remarks.Id, "x");
+        text.Value = Obs.J("\"x\\ud800y\"");
+        var note = Obs.Number(w.Weight.Id, 5);
+        note.Note = "x\ud800y";
+
+        foreach (var bad in new[] { text, note })
+        {
+            var ex = await Assert.ThrowsAsync<PedigreeException>(() => w.Obs.CreateBatchAsync(w.P, w.Plant.PlantId, Req(bad)));
+            Assert.Equal((400, PedigreeCodes.InvalidInput), (ex.StatusCode, ex.Code));
+        }
+        Assert.Equal(0, await CountAsync(w));
     }
 
     [Fact]
@@ -341,24 +370,31 @@ public class ObservationReplayTests
     }
 
     [Fact]
-    public async Task Sync_replay_is_checked_again_plant_deleted_or_trait_archived_since_is_refused_and_nothing_comes_back()
+    public async Task Sync_replay_after_the_plant_was_deleted_is_refused_but_after_the_trait_was_archived_or_the_range_tightened_it_is_a_replay()
     {
         var w = await NewWorldAsync();
         var onPlant = Guid.NewGuid();
         var onOther = Guid.NewGuid();
+        var onWeight = Guid.NewGuid();
         await w.Obs.SyncAsync(w.P, Sync(
-            Item(onPlant, w.Plant.PlantId, w.Weight.Id, "5", on: "2026-12-10"),
-            Item(onOther, w.Other.PlantId, w.Vigour.Id, optionId: w.Vigour.Options[0].Id, on: "2026-12-10")));
+            Item(onPlant, w.Plant.PlantId, w.Weight.Id, "50", on: "2026-12-10"),
+            Item(onOther, w.Other.PlantId, w.Vigour.Id, optionId: w.Vigour.Options[0].Id, on: "2026-12-10"),
+            Item(onWeight, w.Other.PlantId, w.Weight.Id, "60", on: "2026-12-10")));
         await w.S.Plants.DeleteAsync(w.P, w.Plant.PlantId, true);
+        await w.S.Traits.UpdateAsync(w.P, w.Weight.Id, new UpdateTraitRequest { Name = "Weight", Unit = "g", Min = 0, Max = 10 });
         await SetArchivedAsync(w, w.Vigour, true);
 
         var r = (await w.Obs.SyncAsync(w.P, Sync(
-            Item(onPlant, w.Plant.PlantId, w.Weight.Id, "5", on: "2026-12-10"),
-            Item(onOther, w.Other.PlantId, w.Vigour.Id, optionId: w.Vigour.Options[0].Id, on: "2026-12-10")))).Results;
+            Item(onPlant, w.Plant.PlantId, w.Weight.Id, "50", on: "2026-12-10"),
+            Item(onOther, w.Other.PlantId, w.Vigour.Id, optionId: w.Vigour.Options[0].Id, on: "2026-12-10"),
+            Item(onWeight, w.Other.PlantId, w.Weight.Id, "60", on: "2026-12-10")))).Results;
 
-        Assert.Equal(new[] { "plant_not_found", "trait_archived" }, r.Select(x => x.Code));
-        Assert.All(r, x => Assert.Equal("rejected", x.Status));
-        Assert.All(r, x => Assert.Null(x.Observation));
+        Assert.Equal(new[] { "rejected", "replayed", "replayed" }, r.Select(x => x.Status));
+        Assert.Equal("plant_not_found", r[0].Code);
+        Assert.Null(r[0].Observation);
+        Assert.NotNull(r[1].Observation);
+        Assert.Equal(60m, r[2].Observation!.Value);
+        Assert.Equal(2, await CountAsync(w));
     }
 
     [Fact]
@@ -540,7 +576,7 @@ public class ObservationReplayTests
     {
         var w = await NewWorldAsync();
         var item = Item(Guid.NewGuid(), w.Plant.PlantId, w.Weight.Id, "5");
-        item.Note = new string('n', 501);
+        item.Note = Js(new string('n', 501));
 
         var r = (await w.Obs.SyncAsync(w.P, Sync(item, Item(Guid.NewGuid(), w.Plant.PlantId, w.Weight.Id, "6")))).Results;
 
@@ -570,5 +606,71 @@ public class ObservationReplayTests
         await w.Obs.SyncAsync(w.P, Sync(Item(Guid.NewGuid(), w.Plant.PlantId, w.Weight.Id, "5")));
 
         Assert.Equal(Now.UtcDateTime, (await w.S.Db.Projects.AsNoTracking().SingleAsync(p => p.ProjectId == w.P)).LastUpdate);
+    }
+
+    // ---- one bad item never wedges the batch ----
+
+    private static SyncObservationItem Raw(Guid id, string plantId, string json)
+    {
+        var item = System.Text.Json.JsonSerializer.Deserialize<SyncObservationItem>(json)!;
+        item.ClientId = id;
+        item.PlantId = plantId;
+        return item;
+    }
+
+    [Fact]
+    public async Task Sync_a_lone_surrogate_in_the_text_value_or_the_note_refuses_that_item_and_saves_the_rest()
+    {
+        var w = await NewWorldAsync();
+        var badText = Item(Guid.NewGuid(), w.Plant.PlantId, w.Remarks.Id, "\"x\\ud800y\"");
+        var badNote = Raw(Guid.NewGuid(), w.Plant.PlantId, "{\"traitId\":" + w.Weight.Id + ",\"value\":4,\"note\":\"a\\ud800b\"}");
+        var good = Item(Guid.NewGuid(), w.Plant.PlantId, w.Weight.Id, "6", on: "2026-12-10");
+
+        var r = (await w.Obs.SyncAsync(w.P, Sync(badText, good, badNote))).Results;
+
+        Assert.Equal(new[] { "rejected", "created", "rejected" }, r.Select(x => x.Status));
+        Assert.Equal("invalid_input", r[0].Code);
+        Assert.Equal("invalid_input", r[2].Code);
+        Assert.Equal(1, await CountAsync(w));
+    }
+
+    [Theory]
+    [InlineData("{\"traitId\":\"abc\",\"value\":1}")]
+    [InlineData("{\"traitId\":1.5,\"value\":1}")]
+    [InlineData("{\"value\":1}")]
+    [InlineData("{\"traitId\":TRAIT,\"value\":1,\"note\":42}")]
+    [InlineData("{\"traitId\":TRAIT,\"value\":1,\"source\":[1]}")]
+    [InlineData("{\"traitId\":TRAIT,\"value\":1,\"observedOn\":\"not a date\"}")]
+    [InlineData("{\"traitId\":TRAIT,\"value\":1,\"observedOn\":5}")]
+    [InlineData("{\"traitId\":TRAIT,\"value\":1,\"recordedAt\":\"yesterday\"}")]
+    [InlineData("{\"traitId\":TRAIT,\"value\":1,\"recordedAt\":12}")]
+    [InlineData("{\"traitId\":TRAIT,\"optionId\":\"x\"}")]
+    public async Task Sync_a_wrongly_typed_field_refuses_only_that_item(string json)
+    {
+        var w = await NewWorldAsync();
+        var bad = Raw(Guid.NewGuid(), w.Plant.PlantId, json.Replace("TRAIT", w.Weight.Id.ToString()));
+
+        var r = (await w.Obs.SyncAsync(w.P, Sync(bad, Item(Guid.NewGuid(), w.Plant.PlantId, w.Weight.Id, "6", on: "2026-12-10")))).Results;
+
+        Assert.Equal("rejected", r[0].Status);
+        Assert.Equal("invalid_input", r[0].Code);
+        Assert.Equal("created", r[1].Status);
+        Assert.Equal(1, await CountAsync(w));
+    }
+
+    // ---- the clock flag ----
+
+    [Fact]
+    public async Task Sync_says_clamped_only_when_the_phone_clock_was_moved()
+    {
+        var w = await NewWorldAsync();
+
+        var r = (await w.Obs.SyncAsync(w.P, Sync(
+            Item(Guid.NewGuid(), w.Plant.PlantId, w.Weight.Id, "1", on: "2026-12-10", recordedAt: Now.AddDays(3)),
+            Item(Guid.NewGuid(), w.Plant.PlantId, w.Weight.Id, "2", on: "2026-12-10", recordedAt: Now.AddDays(-90)),
+            Item(Guid.NewGuid(), w.Plant.PlantId, w.Weight.Id, "3", on: "2026-12-10", recordedAt: Now.AddHours(-2)),
+            Item(Guid.NewGuid(), w.Plant.PlantId, w.Weight.Id, "4", on: "2026-12-10")))).Results;
+
+        Assert.Equal(new bool?[] { true, true, null, null }, r.Select(x => x.Clamped));
     }
 }

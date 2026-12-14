@@ -6,23 +6,24 @@ namespace SeedsBank.Server.DTOs;
 
 // ---- sync: the offline queue of scores ----
 
-// One queued score. Everything is untrusted input: it is checked exactly like a value typed online. The fields
-// carry no length annotations on purpose: one bad item is refused on its own and must not fail the whole batch.
+// One queued score. Everything is untrusted input: it is checked exactly like a value typed online. The
+// fields other than the ids bind as plain JSON on purpose: a wrong type, a bad date or a bad text refuses
+// that item alone (invalid_input) and must not fail the whole batch with a 400.
 public class SyncObservationItem
 {
     // Required: made once on the phone when the score was tapped.
     public Guid ClientId { get; set; }
     public string? PlantId { get; set; }
-    public int TraitId { get; set; }
+    public JsonElement? TraitId { get; set; }
     public JsonElement? Value { get; set; }
-    public int? OptionId { get; set; }
-    public DateOnly? ObservedOn { get; set; }
-    public string? Note { get; set; }
-    public string? Source { get; set; }
+    public JsonElement? OptionId { get; set; }
+    public JsonElement? ObservedOn { get; set; }
+    public JsonElement? Note { get; set; }
+    public JsonElement? Source { get; set; }
 
-    // The phone's clock when the score was tapped. Kept as the entry time (so the value tapped last is the
-    // newest of its day) but clamped to the last 60 days up to now.
-    public DateTimeOffset? RecordedAt { get; set; }
+    // The phone's clock when the score was tapped (an ISO date-time). Kept as the entry time (so the value
+    // tapped last is the newest of its day) but clamped to the last 60 days up to now.
+    public JsonElement? RecordedAt { get; set; }
 }
 
 public class SyncObservationsRequest
@@ -53,6 +54,10 @@ public class SyncObservationResult
     public string? Code { get; set; }
     public string? Field { get; set; }
     public string? Message { get; set; }
+
+    // True when the phone's clock (recordedAt) was outside the last 60 days or ahead of the server and was
+    // moved to the nearest allowed time. Null otherwise.
+    public bool? Clamped { get; set; }
 }
 
 public class SyncObservationsResponse
