@@ -17,6 +17,9 @@ public interface IFileStorage
 
     Task DeleteAsync(string key, CancellationToken ct = default);
 
+    /// <summary>A direct existence check (HEAD) of one object. False only when the storage says it is not there; any other failure throws.</summary>
+    Task<bool> ExistsAsync(string key, CancellationToken ct = default);
+
     /// <summary>Every object whose key starts with prefix, in key order, across all pages of the listing.</summary>
     IAsyncEnumerable<StoredObjectInfo> ListAsync(string prefix, CancellationToken ct = default);
 }
@@ -81,6 +84,19 @@ public class S3FileStorage(IAmazonS3 s3, IOptions<StorageOptions> storageOptions
     public async Task DeleteAsync(string key, CancellationToken ct = default) =>
         await s3.DeleteObjectAsync(options.Bucket, key, ct);
 
+    public async Task<bool> ExistsAsync(string key, CancellationToken ct = default)
+    {
+        try
+        {
+            await s3.GetObjectMetadataAsync(options.Bucket, key, ct);
+            return true;
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return false;
+        }
+    }
+
     public async IAsyncEnumerable<StoredObjectInfo> ListAsync(
         string prefix, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {
@@ -96,6 +112,12 @@ public class S3FileStorage(IAmazonS3 s3, IOptions<StorageOptions> storageOptions
             foreach (var o in page.S3Objects ?? [])
             {
                 yield return new StoredObjectInfo(o.Key, DateTime.SpecifyKind(o.LastModified ?? DateTime.UtcNow, DateTimeKind.Utc));
+            }
+            if (page.IsTruncated == true && string.IsNullOrEmpty(page.NextContinuationToken))
+            {
+                // More pages are promised but there is no way to get them: the listing is incomplete.
+                // Never let it pass for a complete one (callers treat the failure as "do not trust this listing").
+                throw new InvalidOperationException("The storage listing was cut short (truncated without a continuation token).");
             }
             token = page.IsTruncated == true ? page.NextContinuationToken : null;
         } while (token is not null);

@@ -75,6 +75,24 @@ public static class StartupChecks
             throw new InvalidOperationException(
                 "Storage:PublicOrigin must be an origin such as https://files.example.com (scheme and host, no path).");
         }
+
+        // Photo links are signed for the storage service URL and shown in <img>, so the CSP's img-src (built from
+        // PublicOrigin) must name exactly that origin, or every photo is blocked in the browser.
+        if (string.IsNullOrWhiteSpace(publicOrigin))
+        {
+            if (!isDevelopment)
+            {
+                throw new InvalidOperationException(
+                    "Storage:PublicOrigin is not set. Set it to the origin of Storage:ServiceUrl so the browser may load photos from it.");
+            }
+            return;
+        }
+        if (!string.Equals(publicOrigin.TrimEnd('/'), serviceUrl.GetLeftPart(UriPartial.Authority), StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                "Storage:PublicOrigin must be the origin of Storage:ServiceUrl (same scheme, host and port), or signed photo links are blocked by the Content-Security-Policy.");
+        }
+        // Outside Development ServiceUrl is https (checked above), so an equal PublicOrigin is https too.
     }
 
     private static void ValidateEmail(IConfiguration configuration)

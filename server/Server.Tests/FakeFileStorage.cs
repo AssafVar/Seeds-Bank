@@ -21,6 +21,14 @@ public class FakeFileStorage : IFileStorage
     public Func<DateTime> Clock { get; set; } = () => DateTime.UtcNow;
     public Dictionary<string, DateTime> Modified { get; } = new();
     public bool FailList { get; set; }
+    // The listing ends the way a truncated S3 page without a token does: after this many keys it throws.
+    public int? CutListingAfter { get; set; }
+    // Keys the listing leaves out although they exist (a stale or partial listing); ExistsAsync still sees them.
+    public HashSet<string> HiddenFromListing { get; } = new();
+    public bool FailExists { get; set; }
+    // Runs inside DeleteAsync, to play another worker that got there first.
+    public Action<string>? OnDelete { get; set; }
+    public List<string> ExistsChecked { get; } = new();
 
     public static string UrlFor(string key) => $"https://storage.test/bucket/{key}?signature=x";
 
@@ -47,12 +55,23 @@ public class FakeFileStorage : IFileStorage
     public Task DeleteAsync(string key, CancellationToken ct = default)
     {
         if (FailDeletes) throw new IOException("storage is down");
+        OnDelete?.Invoke(key);
         lock (Objects)
         {
             Objects.Remove(key);
             DeletedKeys.Add(key);
         }
         return Task.CompletedTask;
+    }
+
+    public Task<bool> ExistsAsync(string key, CancellationToken ct = default)
+    {
+        if (FailExists) throw new IOException("storage is down");
+        lock (Objects)
+        {
+            ExistsChecked.Add(key);
+            return Task.FromResult(Objects.ContainsKey(key));
+        }
     }
 
     public async IAsyncEnumerable<StoredObjectInfo> ListAsync(
@@ -62,12 +81,15 @@ public class FakeFileStorage : IFileStorage
         List<StoredObjectInfo> snapshot;
         lock (Objects)
         {
-            snapshot = Objects.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal)).OrderBy(k => k, StringComparer.Ordinal)
+            snapshot = Objects.Keys.Where(k => k.StartsWith(prefix, StringComparison.Ordinal) && !HiddenFromListing.Contains(k)).OrderBy(k => k, StringComparer.Ordinal)
                 .Select(k => new StoredObjectInfo(k, Modified.GetValueOrDefault(k, DateTime.UtcNow))).ToList();
         }
+        var sent = 0;
         foreach (var o in snapshot)
         {
+            if (CutListingAfter is { } cut && sent >= cut) throw new InvalidOperationException("listing cut short");
             await Task.Yield();
+            sent++;
             yield return o;
         }
     }

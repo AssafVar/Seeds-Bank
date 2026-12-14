@@ -42,10 +42,14 @@ namespace SeedsBank.Server.Migrations
             // a cascade from the project) must leave the two stored objects in the outbox, and the only hook
             // none of them can bypass is the database. AFTER DELETE ... FOR EACH ROW fires for cascades too,
             // and the insert commits or rolls back together with the delete.
+            // The function names its table with the schema, so it cannot be redirected by a search_path.
+            // It reads object_key and thumb_key by name: renaming either column means redefining this function.
+            // TRUNCATE and a restore from a dump do not fire row triggers; the storage sweep (StorageCleaner)
+            // finds the objects they leave behind, because no row points to them any more.
             migrationBuilder.Sql(
                 "CREATE FUNCTION plant_photos_queue_object_deletion() RETURNS trigger AS $$ " +
                 "BEGIN " +
-                "INSERT INTO storage_deletions (object_key) VALUES (OLD.object_key), (OLD.thumb_key); " +
+                "INSERT INTO public.storage_deletions (object_key) VALUES (OLD.object_key), (OLD.thumb_key); " +
                 "RETURN OLD; " +
                 "END; $$ LANGUAGE plpgsql;");
             migrationBuilder.Sql(

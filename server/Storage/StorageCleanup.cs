@@ -146,7 +146,9 @@ public class StorageCleaner
         catch (DbUpdateConcurrencyException)
         {
             // Another instance finished some of these entries first. Deleting an object twice is harmless.
+            // Report 0 so the service's "keep draining while batches are full" loop stops instead of spinning.
             _db.ChangeTracker.Clear();
+            return 0;
         }
         return finished;
     }
@@ -157,7 +159,7 @@ public class StorageCleaner
 
     // ---- the sweep ----
 
-    public sealed record SweepResult(int OrphansQueued, int RowsRemoved, bool RowCheckSkipped);
+    public sealed record SweepResult(int OrphansQueued, int RowsRemoved, bool RowCheckSkipped, int Rearmed = 0);
 
     /// <summary>
     /// Both directions, for objects and rows older than OrphanMinAgeMinutes: objects under plant-photos/ that no
@@ -167,6 +169,7 @@ public class StorageCleaner
     public async Task<SweepResult> SweepOnceAsync(CancellationToken ct = default)
     {
         var cutoff = Now - TimeSpan.FromMinutes(_options.OrphanMinAgeMinutes);
+        var rearmed = await RearmDeadEntriesAsync(ct);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var overflow = false;
         var candidates = new List<string>(500);
@@ -195,13 +198,13 @@ public class StorageCleaner
         {
             // An incomplete listing proves nothing about missing objects, so no row is touched.
             _logger.LogWarning("The storage sweep could not list the bucket ({ExceptionType}).", ex.GetType().Name);
-            return new SweepResult(queued, 0, true);
+            return new SweepResult(queued, 0, true, rearmed);
         }
 
         if (overflow)
         {
             _logger.LogWarning("The storage sweep skipped the missing-object check: more than {Limit} objects.", _options.MaxReconcileKeys);
-            return new SweepResult(queued, 0, true);
+            return new SweepResult(queued, 0, true, rearmed);
         }
 
         var removed = await RemoveRowsWithMissingObjectsAsync(seen, cutoff, ct);
@@ -209,7 +212,26 @@ public class StorageCleaner
         {
             _logger.LogInformation("The storage sweep queued {Orphans} orphan object(s) and removed {Rows} photo row(s) with a missing object.", queued, removed);
         }
-        return new SweepResult(queued, removed, false);
+        return new SweepResult(queued, removed, false, rearmed);
+    }
+
+    // An entry that ran out of attempts (the storage was down for hours) is tried again by every sweep, so a deleted
+    // photo's object cannot stay in storage for ever because of one long outage.
+    private async Task<int> RearmDeadEntriesAsync(CancellationToken ct)
+    {
+        _db.ChangeTracker.Clear();
+        var dead = await _db.StorageDeletions.Where(d => d.Attempts >= _options.MaxAttempts).ToListAsync(ct);
+        if (dead.Count == 0) return 0;
+        var now = Now;
+        foreach (var entry in dead)
+        {
+            entry.Attempts = 0;
+            entry.NextAttemptAt = now;
+        }
+        await _db.SaveChangesAsync(ct);
+        _db.ChangeTracker.Clear();
+        _logger.LogInformation("The storage sweep re-armed {Count} cleanup entries that had run out of attempts.", dead.Count);
+        return dead.Count;
     }
 
     private async Task<int> QueueUnreferencedAsync(List<string> keys, CancellationToken ct)
@@ -236,20 +258,46 @@ public class StorageCleaner
     private async Task<int> RemoveRowsWithMissingObjectsAsync(HashSet<string> present, DateTime cutoff, CancellationToken ct)
     {
         _db.ChangeTracker.Clear();
-        var broken = new List<(string ProjectId, Guid PhotoId)>();
+        var oldRows = 0;
+        var suspects = new List<(string ProjectId, Guid PhotoId, string ObjectKey, string ThumbKey)>();
         await foreach (var row in _db.PlantPhotos.AsNoTracking()
             .Where(p => p.CreatedAt <= cutoff)
             .Select(p => new { p.ProjectId, p.PhotoId, p.ObjectKey, p.ThumbKey })
             .AsAsyncEnumerable().WithCancellation(ct))
         {
-            if (!present.Contains(row.ObjectKey) || !present.Contains(row.ThumbKey)) broken.Add((row.ProjectId, row.PhotoId));
+            oldRows++;
+            if (!present.Contains(row.ObjectKey) || !present.Contains(row.ThumbKey)) suspects.Add((row.ProjectId, row.PhotoId, row.ObjectKey, row.ThumbKey));
         }
-        if (broken.Count == 0) return 0;
-        if (broken.Count > _options.MaxRowsRemovedPerSweep)
+        if (suspects.Count == 0) return 0;
+
+        // Guard 1: an empty listing next to old rows is a wrong bucket or an outage, never "everything is gone".
+        if (present.Count == 0)
         {
-            _logger.LogError("The storage sweep found {Count} photo rows with a missing object, more than the {Limit} it will remove; it removed none.",
-                broken.Count, _options.MaxRowsRemovedPerSweep);
+            _logger.LogError("The storage sweep listed no objects at all but {Rows} photo rows exist; it removed none.", oldRows);
             return 0;
+        }
+        // Guard 2: many suspects means the listing (or the bucket) is wrong, not the rows. At 3 or more, or 20% of
+        // the old rows, whichever is more, nothing is touched. Guard 3: the absolute cap.
+        var ratioLimit = Math.Max(3, (int)Math.Ceiling(oldRows * 0.2));
+        if (suspects.Count >= ratioLimit || suspects.Count > _options.MaxRowsRemovedPerSweep)
+        {
+            _logger.LogError("The storage sweep found {Count} of {Rows} photo rows with a missing object, past its limit; it removed none.",
+                suspects.Count, oldRows);
+            return 0;
+        }
+
+        // Guard 4: the listing is only a hint. A row goes only when a direct check says one of its objects is gone.
+        var broken = new List<(string ProjectId, Guid PhotoId)>();
+        foreach (var s in suspects)
+        {
+            try
+            {
+                if (!await _storage.ExistsAsync(s.ObjectKey, ct) || !await _storage.ExistsAsync(s.ThumbKey, ct)) broken.Add((s.ProjectId, s.PhotoId));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogWarning("The storage sweep could not confirm an object is missing ({ExceptionType}); the row stays.", ex.GetType().Name);
+            }
         }
 
         var removed = 0;

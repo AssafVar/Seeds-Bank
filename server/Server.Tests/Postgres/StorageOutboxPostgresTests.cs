@@ -227,6 +227,8 @@ public class StorageOutboxPostgresTests
 
         Assert.Equal(1L, await Scalar(db, "SELECT count(*) FROM information_schema.tables WHERE table_name = 'storage_deletions'"));
         Assert.Equal(1L, await Scalar(db, "SELECT count(*) FROM pg_trigger WHERE tgname = 'trg_plant_photos_queue_object_deletion'"));
+        var definition = (await db.Database.SqlQueryRaw<string>("SELECT pg_get_functiondef('plant_photos_queue_object_deletion'::regproc) AS \"Value\"").ToListAsync()).Single();
+        Assert.Contains("public.storage_deletions", definition); // schema-qualified: a search_path cannot redirect it
         var again = await AddAsync(w, w.Plant);
         await db.Database.ExecuteSqlRawAsync($"DELETE FROM plant_photos WHERE photo_id = '{again.Id}'");
         Assert.Equal(2L, await Scalar(db, $"SELECT count(*) FROM storage_deletions WHERE object_key IN ('{again.Object}', '{again.Thumb}')"));

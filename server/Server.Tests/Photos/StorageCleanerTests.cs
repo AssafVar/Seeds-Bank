@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
@@ -336,19 +337,125 @@ public class StorageCleanerTests
         Assert.Single(await w.Db.PlantPhotos.ToListAsync());
     }
 
-    [Fact]
-    public async Task A_sweep_that_finds_too_many_missing_objects_removes_no_row_and_logs_an_error()
+    // ---- the guards on removing rows ----
+
+    // n old photos, all objects present and aged; the clock moved past the age cutoff.
+    private static async Task<List<PlantPhoto>> OldPhotosAsync(World w, int n)
     {
-        var w = await NewAsync(new StorageCleanupOptions { MaxRowsRemovedPerSweep = 2 });
-        for (var i = 0; i < 3; i++) await AddPhotoAsync(w);
-        w.Storage.Objects.Clear(); // a wrong bucket or a storage outage
+        var rows = new List<PlantPhoto>();
+        var plant = w.Plant;
+        for (var i = 0; i < n; i++)
+        {
+            if (i > 0 && i % 5 == 0) plant = await w.S.FounderAsync(Project); // at most 5 photos per plant
+            var dto = (await w.Service.UploadAsync(Project, User, plant.PlantId, Upload()))!.Photo;
+            rows.Add(await w.Db.PlantPhotos.AsNoTracking().SingleAsync(p => p.PhotoId == dto.PhotoId));
+        }
         w.S.Clock.Advance(TimeSpan.FromHours(2));
+        return rows;
+    }
+
+    [Fact]
+    public async Task An_empty_bucket_next_to_ten_rows_removes_nothing_and_logs_an_error()
+    {
+        var w = await NewAsync();
+        await OldPhotosAsync(w, 10);
+        w.Storage.Objects.Clear(); // a wrong bucket or a storage outage
 
         var result = await w.Cleaner.SweepOnceAsync();
 
         Assert.Equal(0, result.RowsRemoved);
-        Assert.Equal(3, await w.Db.PlantPhotos.CountAsync());
+        Assert.Equal(10, await w.Db.PlantPhotos.CountAsync());
+        Assert.Empty(w.Storage.ExistsChecked); // refused before any per-row check
+        Assert.Contains(w.Log.Lines, l => l.Contains("listed no objects") && l.Contains("removed none"));
+        Assert.Empty(await Queued(w));
+    }
+
+    [Fact]
+    public async Task Three_of_ten_rows_missing_an_object_is_past_the_ratio_limit_and_removes_nothing()
+    {
+        var w = await NewAsync();
+        var rows = await OldPhotosAsync(w, 10);
+        foreach (var r in rows.Take(3)) w.Storage.Objects.Remove(r.ThumbKey);
+
+        var result = await w.Cleaner.SweepOnceAsync();
+
+        Assert.Equal(0, result.RowsRemoved);
+        Assert.Equal(10, await w.Db.PlantPhotos.CountAsync());
+        Assert.Contains(w.Log.Lines, l => l.Contains("3 of 10") && l.Contains("removed none"));
+    }
+
+    [Fact]
+    public async Task The_absolute_cap_still_holds_when_the_ratio_would_allow_more()
+    {
+        var w = await NewAsync(new StorageCleanupOptions { MaxRowsRemovedPerSweep = 2 });
+        var rows = await OldPhotosAsync(w, 20); // ratio limit is 4, so 3 passes it; the cap of 2 does not
+        foreach (var r in rows.Take(3)) w.Storage.Objects.Remove(r.ThumbKey);
+
+        Assert.Equal(0, (await w.Cleaner.SweepOnceAsync()).RowsRemoved);
+        Assert.Equal(20, await w.Db.PlantPhotos.CountAsync());
         Assert.Contains(w.Log.Lines, l => l.Contains("removed none"));
+    }
+
+    [Fact]
+    public async Task One_of_ten_rows_genuinely_missing_an_object_is_confirmed_by_a_direct_check_and_removed()
+    {
+        var w = await NewAsync();
+        var rows = await OldPhotosAsync(w, 10);
+        w.Storage.Objects.Remove(rows[0].ThumbKey);
+
+        var result = await w.Cleaner.SweepOnceAsync();
+
+        Assert.Equal(1, result.RowsRemoved);
+        Assert.Equal(9, await w.Db.PlantPhotos.CountAsync());
+        Assert.DoesNotContain(await w.Db.PlantPhotos.AsNoTracking().ToListAsync(), p => p.PhotoId == rows[0].PhotoId);
+        Assert.Contains(rows[0].ThumbKey, w.Storage.ExistsChecked); // the HEAD that proved it
+        Assert.Contains(rows[0].ObjectKey, await Queued(w));        // the surviving object follows
+    }
+
+    [Fact]
+    public async Task A_row_missing_from_the_listing_but_present_on_a_direct_check_is_kept()
+    {
+        var w = await NewAsync();
+        var rows = await OldPhotosAsync(w, 10);
+        w.Storage.HiddenFromListing.Add(rows[0].ObjectKey); // a stale or partial listing; the object is really there
+
+        var result = await w.Cleaner.SweepOnceAsync();
+
+        Assert.Equal(0, result.RowsRemoved);
+        Assert.Equal(10, await w.Db.PlantPhotos.CountAsync());
+        Assert.Contains(rows[0].ObjectKey, w.Storage.ExistsChecked);
+        Assert.Contains(rows[0].ObjectKey, w.Storage.Objects.Keys);
+    }
+
+    [Fact]
+    public async Task A_row_stays_when_the_direct_check_itself_fails()
+    {
+        var w = await NewAsync();
+        var rows = await OldPhotosAsync(w, 10);
+        w.Storage.Objects.Remove(rows[0].ThumbKey);
+        w.Storage.FailExists = true;
+
+        var result = await w.Cleaner.SweepOnceAsync();
+
+        Assert.Equal(0, result.RowsRemoved);
+        Assert.Equal(10, await w.Db.PlantPhotos.CountAsync());
+        Assert.All(w.Log.Lines, l => Assert.DoesNotContain("storage is down", l));
+    }
+
+    [Fact]
+    public async Task A_listing_cut_short_skips_the_row_direction_and_does_not_look_complete()
+    {
+        var w = await NewAsync();
+        var rows = await OldPhotosAsync(w, 10);
+        w.Storage.Objects.Remove(rows[0].ThumbKey);
+        w.Storage.CutListingAfter = 5; // a truncated page with no continuation token
+
+        var result = await w.Cleaner.SweepOnceAsync();
+
+        Assert.True(result.RowCheckSkipped);
+        Assert.Equal(0, result.RowsRemoved);
+        Assert.Equal(10, await w.Db.PlantPhotos.CountAsync());
+        Assert.Empty(w.Storage.ExistsChecked);
     }
 
     [Fact]
@@ -387,5 +494,62 @@ public class StorageCleanerTests
         Assert.True(result.RowCheckSkipped);
         Assert.True(result.OrphansQueued >= 1_100);
         Assert.Single(await w.Db.PlantPhotos.ToListAsync()); // the row stays: no proof it is broken
+    }
+
+    // ---- dead entries, and a drain that races another worker ----
+
+    [Fact]
+    public async Task The_sweep_re_arms_entries_that_ran_out_of_attempts_so_a_deleted_photo_cannot_stay_in_storage_for_ever()
+    {
+        var w = await NewAsync(new StorageCleanupOptions { MaxAttempts = 2 });
+        var photo = await AddPhotoAsync(w);
+        await w.Service.DeleteAsync(Project, w.Plant.PlantId, photo.PhotoId);
+        w.Storage.FailDeletes = true;
+        for (var i = 0; i < 4; i++) { await w.Cleaner.DrainOnceAsync(); w.S.Clock.Advance(TimeSpan.FromHours(2)); }
+        Assert.All(await w.Db.StorageDeletions.AsNoTracking().ToListAsync(), e => Assert.Equal(2, e.Attempts));
+        Assert.Equal(0, await w.Cleaner.DrainOnceAsync()); // dead: the drain leaves them alone
+
+        w.Storage.FailDeletes = false;
+        var result = await w.Cleaner.SweepOnceAsync();
+
+        Assert.Equal(2, result.Rearmed);
+        Assert.Equal(2, await w.Cleaner.DrainOnceAsync());
+        Assert.Empty(w.Storage.Objects);
+        Assert.Empty(await Queued(w));
+    }
+
+    [Fact]
+    public async Task The_sweep_re_arms_even_when_the_listing_fails()
+    {
+        var w = await NewAsync(new StorageCleanupOptions { MaxAttempts = 1 });
+        w.Db.StorageDeletions.Add(new StorageDeletion { ObjectKey = "plant-photos/x/a.jpg", Attempts = 1, NextAttemptAt = DateTime.UtcNow.AddDays(1) });
+        await w.Db.SaveChangesAsync();
+        w.Storage.FailList = true;
+
+        var result = await w.Cleaner.SweepOnceAsync();
+
+        Assert.Equal(1, result.Rearmed);
+        Assert.Equal(0, (await w.Db.StorageDeletions.AsNoTracking().SingleAsync()).Attempts);
+    }
+
+    [Fact]
+    public async Task A_drain_that_loses_the_race_to_another_worker_reports_zero_so_the_caller_does_not_loop()
+    {
+        var w = await NewAsync(new StorageCleanupOptions { BatchSize = 2 });
+        for (var i = 0; i < 2; i++) { Put(w, $"plant-photos/x/{i}.jpg"); w.Db.StorageDeletions.Add(new StorageDeletion { ObjectKey = $"plant-photos/x/{i}.jpg" }); }
+        await w.Db.SaveChangesAsync();
+        // While the object is being deleted, "another worker" finishes and removes both entries.
+        var store = w.Db.GetService<IDbContextOptions>()
+            .FindExtension<Microsoft.EntityFrameworkCore.InMemory.Infrastructure.Internal.InMemoryOptionsExtension>()!.StoreName;
+        w.Storage.OnDelete = _ =>
+        {
+            w.Storage.OnDelete = null;
+            using var other = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(store).Options);
+            other.StorageDeletions.RemoveRange(other.StorageDeletions.ToList());
+            other.SaveChanges();
+        };
+
+        Assert.Equal(0, await w.Cleaner.DrainOnceAsync()); // a full batch was handled, yet 0: the loop must stop
+        Assert.Empty(await Queued(w));
     }
 }

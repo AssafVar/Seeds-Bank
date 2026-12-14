@@ -268,6 +268,9 @@ public class PhotoBodySizeFilter : IResourceFilter
     // The slowest upload we wait for: a client that sends less than 5 KB a second (after a 10 s grace) is cut off,
     // so a slow-loris cannot hold a connection and a decode slot for minutes. Kestrel's own default is 240 B/s.
     // Set per request, only on this route; a phone on a poor but working connection (20 KB/s and up) is fine.
+    // Limits of this control: it is Kestrel's. A reverse proxy in front of the app needs its own request-body
+    // timeout (and buffering limits), or it holds slow clients open before Kestrel sees them; and HTTP/2 ignores
+    // the setting (the feature is absent or refuses it), so there the proxy's timeout is the only floor.
     internal const double MinBytesPerSecond = 5_120;
     internal static readonly TimeSpan MinRateGrace = TimeSpan.FromSeconds(10);
 
