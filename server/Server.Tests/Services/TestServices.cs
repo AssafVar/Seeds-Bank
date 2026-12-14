@@ -28,6 +28,7 @@ public sealed class TestServices
             Microsoft.Extensions.Logging.Abstractions.NullLogger<PlantPhotoService>.Instance, new UserDecodeGate());
         Traits = new TraitService(db);
         Observations = new ObservationService(db);
+        Bundles = new OfflineBundleService(db);
         Selection = new SelectionService(db);
         Pollinations = new PollinationService(db, Microsoft.Extensions.Options.Options.Create(Options));
         SeedLots = new SeedLotService(db, Microsoft.Extensions.Options.Options.Create(Options));
@@ -50,6 +51,7 @@ public sealed class TestServices
     public PlantPhotoService Photos { get; }
     public TraitService Traits { get; }
     public ObservationService Observations { get; }
+    public OfflineBundleService Bundles { get; }
     public SelectionService Selection { get; }
     public PollinationService Pollinations { get; }
     public SeedLotService SeedLots { get; }

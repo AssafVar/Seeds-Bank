@@ -3,6 +3,7 @@ using SeedsBank.Server.Data;
 using SeedsBank.Server.DTOs;
 using SeedsBank.Server.Models;
 using SeedsBank.Server.Services.Pedigree;
+using SeedsBank.Server.Services.Seeds;
 
 namespace SeedsBank.Server.Services;
 
@@ -55,7 +56,93 @@ public class ObservationService : IObservationService
 
     // ---- create ----
 
-    public async Task<List<ObservationDto>?> CreateAsync(string projectId, string plantId, CreateObservationsRequest request)
+    // Writes that fight over the project row retry a few times; a retry re-reads, so a concurrent twin of the same
+    // client id becomes a replay.
+    private const int WriteAttempts = 3;
+
+    // A sync that lost to the database more often than that is a "try again later" for the whole batch: 503,
+    // never a 409 (the client treats 429 and 5xx as "nothing was applied, send it all again").
+    private static PedigreeException SyncBusy() =>
+        new(null, PedigreeCodes.WriteConflict, "That could not be saved just now. Try again in a moment.", StatusCodes.Status503ServiceUnavailable)
+        {
+            RetryAfterSeconds = 2,
+        };
+
+    // What the observation rules read from one item, typed (ObservationInput) or queued (SyncObservationItem).
+    private readonly record struct Fields(int TraitId, System.Text.Json.JsonElement? Value, int? OptionId, DateOnly? ObservedOn, string? Note, string? Source);
+
+    // The one per-item check, shared by the typed and the offline paths so they cannot drift apart: the trait is
+    // live, then source, date, note and value in that order. Throws PedigreeException; adds nothing to the context.
+    private static PlantObservation BuildRow(
+        string projectId, string plantId, TraitDefinition trait, Fields item, string prefix,
+        DateOnly today, DateOnly defaultDate, DateTime createdAt, Guid? clientId)
+    {
+        if (trait.IsArchived)
+        {
+            throw PedigreeException.Conflict(prefix + ".traitId", PedigreeCodes.TraitArchived, "This trait is archived. Restore it to record values.");
+        }
+
+        var source = TraitValueRules.ValidateSource(item.Source, prefix + ".source");
+        var date = TraitValueRules.ValidateDate(item.ObservedOn ?? defaultDate, prefix + ".observedOn", today);
+        var note = TraitValueRules.ValidateNote(item.Note, prefix + ".note");
+        var value = TraitValueRules.ReadValue(trait, item.Value, item.OptionId, prefix);
+
+        return new PlantObservation
+        {
+            ProjectId = projectId,
+            PlantId = plantId,
+            TraitId = trait.Id,
+            NumericValue = value.Number,
+            TextValue = value.Text,
+            BoolValue = value.Bool,
+            OptionId = value.OptionId,
+            ObservedOn = date,
+            Source = source,
+            Confirmed = true,
+            Note = note,
+            CreatedAt = createdAt,
+            ClientId = clientId,
+        };
+    }
+
+    // A retry of an item carries the same plant, trait and value as the row stored under its client id. Only
+    // those three are compared, read by type: the trait's limits, its archived flag and the date are not checked
+    // again (they may have changed since, and the answer to a retry is the row that was stored). The day, note and
+    // source do not count either (a date left out defaults to the day of the retry).
+    private static bool ReplayMatches(PlantObservation stored, string plantId, TraitDefinition trait, Fields item, string prefix)
+    {
+        if (stored.PlantId != plantId || stored.TraitId != trait.Id) return false;
+        var value = TraitValueRules.ReadValue(trait, item.Value, item.OptionId, prefix, checkLimits: false);
+        return stored.NumericValue == value.Number && stored.TextValue == value.Text
+            && stored.BoolValue == value.Bool && stored.OptionId == value.OptionId;
+    }
+
+    // Stored rows for these client ids, in this project only (an id is only ever a key inside its project).
+    private async Task<Dictionary<Guid, PlantObservation>> LoadByClientIdsAsync(string projectId, IReadOnlyCollection<Guid> clientIds)
+    {
+        if (clientIds.Count == 0) return new Dictionary<Guid, PlantObservation>();
+        var ids = clientIds.Cast<Guid?>().ToList();
+        return (await _db.PlantObservations.AsNoTracking()
+                .Where(o => o.ProjectId == projectId && ids.Contains(o.ClientId))
+                .ToListAsync())
+            .ToDictionary(o => o.ClientId!.Value);
+    }
+
+    private static void CheckClientIds(IReadOnlyList<Guid?> clientIds, string field)
+    {
+        var seen = new HashSet<Guid>();
+        for (var i = 0; i < clientIds.Count; i++)
+        {
+            if (clientIds[i] is not { } id) continue;
+            if (id == Guid.Empty) throw new PedigreeException($"items[{i}].{field}", PedigreeCodes.InvalidInput, "Send a real id for every item.");
+            if (!seen.Add(id)) throw new PedigreeException($"items[{i}].{field}", PedigreeCodes.InvalidInput, "The same id is sent twice in one request.");
+        }
+    }
+
+    public async Task<List<ObservationDto>?> CreateAsync(string projectId, string plantId, CreateObservationsRequest request) =>
+        (await CreateBatchAsync(projectId, plantId, request))?.Items;
+
+    public async Task<CreateObservationsResult?> CreateBatchAsync(string projectId, string plantId, CreateObservationsRequest request)
     {
         // The cap first, before any database work.
         var items = request.Items ?? new List<ObservationInput>();
@@ -69,65 +156,271 @@ public class ObservationService : IObservationService
             throw new PedigreeException("items", PedigreeCodes.InvalidInput, "Every item needs a trait and a value.");
         }
 
-        var scope = new ProjectScope(_db, projectId);
-        if (await scope.FindPlantAsync(plantId) is null) return null;
-
-        // One query for every trait the request names; a trait of another
-        // project or user is simply not in the answer.
+        CheckClientIds(items.Select(i => i.ClientId).ToList(), "clientId");
+        var clientIds = items.Where(i => i.ClientId is not null).Select(i => i.ClientId!.Value).ToList();
         var traitIds = items.Select(i => i.TraitId).Distinct().ToList();
-        var traits = (await _db.TraitDefinitions.AsNoTracking()
-                .Include(t => t.Options)
-                .Where(t => t.ProjectId == projectId && traitIds.Contains(t.Id))
-                .ToListAsync())
-            .ToDictionary(t => t.Id);
-        if (traits.Count != traitIds.Count) return null;
 
-        var today = UtcToday;
-        var now = _time.GetUtcNow().UtcDateTime;
-        var rows = new List<PlantObservation>(items.Count);
-        for (var i = 0; i < items.Count; i++)
+        // Lock order: the project row first (it also moves the project's last update). Nothing else here takes
+        // a lock of its own: plant and trait rows are only read, and the insert's foreign keys share-lock them.
+        return await ServiceWrites.RunAsync(_db, WriteAttempts, ServiceWrites.WriteConflict, async () =>
         {
-            var item = items[i];
-            var prefix = $"items[{i}]";
-            var trait = traits[item.TraitId];
-            if (trait.IsArchived)
+            await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync() : null;
+            var now = _time.GetUtcNow().UtcDateTime;
+            await SeedQueries.LockProjectAsync(_db, projectId, now);
+
+            if (await new ProjectScope(_db, projectId).FindPlantAsync(plantId) is null) return null;
+
+            // One query for every trait the request names; a trait of another project or user is simply not
+            // in the answer.
+            var traits = (await _db.TraitDefinitions.AsNoTracking()
+                    .Include(t => t.Options)
+                    .Where(t => t.ProjectId == projectId && traitIds.Contains(t.Id))
+                    .ToListAsync())
+                .ToDictionary(t => t.Id);
+            if (traits.Count != traitIds.Count) return null;
+
+            var stored = await LoadByClientIdsAsync(projectId, clientIds);
+            var today = UtcToday;
+            var labels = traits.Values.SelectMany(t => t.Options).ToDictionary(o => o.Id, o => o.Label);
+            var rows = new List<PlantObservation>(items.Count);
+            var fresh = new List<PlantObservation>();
+            var replays = 0;
+            for (var i = 0; i < items.Count; i++)
             {
-                throw PedigreeException.Conflict(prefix + ".traitId", PedigreeCodes.TraitArchived, "This trait is archived. Restore it to record values.");
+                var item = items[i];
+                var prefix = $"items[{i}]";
+                var fields = new Fields(item.TraitId, item.Value, item.OptionId, item.ObservedOn, item.Note, item.Source);
+
+                // A client id that is already stored is answered with the stored row (or a conflict) before
+                // anything else is checked: the retry of a saved value must not fail on what changed since.
+                if (item.ClientId is { } id && stored.TryGetValue(id, out var existing))
+                {
+                    if (!ReplayMatches(existing, plantId, traits[item.TraitId], fields, prefix))
+                    {
+                        throw PedigreeException.Conflict(prefix + ".clientId", PedigreeCodes.ClientIdConflict,
+                            "That id was already used for a different value.");
+                    }
+                    rows.Add(existing);
+                    replays++;
+                    continue;
+                }
+
+                var row = BuildRow(projectId, plantId, traits[item.TraitId], fields, prefix, today, today, now, item.ClientId);
+                rows.Add(row);
+                fresh.Add(row);
             }
 
-            var source = TraitValueRules.ValidateSource(item.Source, prefix + ".source");
-            var date = TraitValueRules.ValidateDate(item.ObservedOn, prefix + ".observedOn", today);
-            var note = TraitValueRules.ValidateNote(item.Note, prefix + ".note");
-            var value = TraitValueRules.ReadValue(trait, item.Value, item.OptionId, prefix);
-
-            rows.Add(new PlantObservation
-            {
-                ProjectId = projectId,
-                PlantId = plantId,
-                TraitId = trait.Id,
-                NumericValue = value.Number,
-                TextValue = value.Text,
-                BoolValue = value.Bool,
-                OptionId = value.OptionId,
-                ObservedOn = date,
-                Source = source,
-                Confirmed = true,
-                Note = note,
-                CreatedAt = now,
-            });
-        }
-
-        // One SaveChanges is one transaction: all rows or none.
-        await ServiceWrites.RunAsync(_db, 1, ServiceWrites.WriteConflict, async () =>
-        {
-            _db.PlantObservations.AddRange(rows);
-            await ServiceWrites.TouchProjectAsync(_db, projectId, now);
+            // One SaveChanges is one transaction: all rows or none.
+            _db.PlantObservations.AddRange(fresh);
             await _db.SaveChangesAsync();
-            return true;
+            if (transaction is not null) await transaction.CommitAsync();
+            return new CreateObservationsResult(rows.Select(o => ToDto(o, labels)).ToList(), replays == items.Count);
+        });
+    }
+
+    // ---- sync (the offline queue) ----
+
+    private const int MaxSyncItems = 100;
+    private static readonly TimeSpan MaxRecordedAge = TimeSpan.FromDays(60);
+
+    public async Task<SyncObservationsResponse> SyncAsync(string projectId, SyncObservationsRequest request)
+    {
+        // The envelope: a malformed one is the only 400. Anything wrong with a single item is answered for that item.
+        var items = request.Items ?? new List<SyncObservationItem>();
+        if (items.Count < 1 || items.Count > MaxSyncItems)
+        {
+            throw new PedigreeException("items", PedigreeCodes.InvalidInput, "Send 1 to 100 scores at a time.");
+        }
+        if (items.Any(i => i is null))
+        {
+            throw new PedigreeException("items", PedigreeCodes.InvalidInput, "Every item needs an id, a plant, a trait and a value.");
+        }
+        CheckClientIds(items.Select(i => (Guid?)i.ClientId).ToList(), "clientId");
+
+        // Wrong-typed fields are read per item (a bad one is that item's rejection); what cannot be read yields no id here.
+        var plantIds = items.Select(i => i.PlantId).Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!).Distinct().ToList();
+        var traitIds = items.Select(i => ReadInt(i.TraitId)).Where(t => t is not null).Select(t => t!.Value).Distinct().ToList();
+        var clientIds = items.Select(i => i.ClientId).ToList();
+
+        // Lock order: the project row first, as everywhere; then only reads (plants, traits) and the insert's
+        // foreign-key share locks. No account-level lock: scores have no per-user cap.
+        var done = await ServiceWrites.RunAsync(_db, WriteAttempts, SyncBusy, async () =>
+        {
+            await using var transaction = _db.Database.IsRelational() ? await _db.Database.BeginTransactionAsync() : null;
+            var now = _time.GetUtcNow().UtcDateTime;
+            await SeedQueries.LockProjectAsync(_db, projectId, now);
+
+            var plants = (await _db.ProjectItems.AsNoTracking()
+                    .Where(i => i.ProjectId == projectId && plantIds.Contains(i.PlantId))
+                    .Select(i => i.PlantId)
+                    .ToListAsync())
+                .ToHashSet(StringComparer.Ordinal);
+            var traits = (await _db.TraitDefinitions.AsNoTracking()
+                    .Include(t => t.Options)
+                    .Where(t => t.ProjectId == projectId && traitIds.Contains(t.Id))
+                    .ToListAsync())
+                .ToDictionary(t => t.Id);
+            var stored = await LoadByClientIdsAsync(projectId, clientIds);
+            var labels = traits.Values.SelectMany(t => t.Options).ToDictionary(o => o.Id, o => o.Label);
+            var today = UtcToday;
+
+            var outcome = new List<(SyncObservationResult Result, PlantObservation? Row)>(items.Count);
+            var fresh = new List<PlantObservation>();
+            for (var i = 0; i < items.Count; i++)
+            {
+                var item = items[i];
+                var prefix = $"items[{i}]";
+                try
+                {
+                    var traitId = ReadInt(item.TraitId) ?? throw new PedigreeException(prefix + ".traitId", PedigreeCodes.InvalidInput, "The trait must be a whole number.");
+                    var fields = new Fields(traitId, item.Value, ReadOptionId(item.OptionId, prefix), ReadDay(item.ObservedOn, prefix),
+                        ReadText(item.Note, prefix + ".note"), ReadText(item.Source, prefix + ".source"));
+                    var recorded = ReadInstant(item.RecordedAt, prefix);
+
+                    // A client id that is already stored is answered with the stored row (or a conflict) before
+                    // anything else: the retry of a saved value must not fail on what changed since.
+                    if (stored.TryGetValue(item.ClientId, out var existing))
+                    {
+                        if (string.IsNullOrWhiteSpace(item.PlantId) || !traits.TryGetValue(traitId, out var storedTrait)
+                            || !ReplayMatches(existing, item.PlantId, storedTrait, fields, prefix))
+                        {
+                            throw new PedigreeException(prefix + ".clientId", PedigreeCodes.ClientIdConflict, "That id was already used for a different value.");
+                        }
+                        outcome.Add((new SyncObservationResult { ClientId = item.ClientId, Status = SyncStatuses.Replayed, Observation = ToDto(existing, labels) }, existing));
+                        continue;
+                    }
+
+                    if (string.IsNullOrWhiteSpace(item.PlantId) || !plants.Contains(item.PlantId))
+                    {
+                        throw new PedigreeException(prefix + ".plantId", PedigreeCodes.PlantNotFound, "There is no such plant in this project.");
+                    }
+                    if (!traits.TryGetValue(traitId, out var trait))
+                    {
+                        throw new PedigreeException(prefix + ".traitId", PedigreeCodes.TraitNotFound, "There is no such trait in this project.");
+                    }
+
+                    // The phone's clock, kept inside the last 60 days and never ahead of the server.
+                    var createdAt = recorded is { } r ? Clamp(r.UtcDateTime, now - MaxRecordedAge, now) : now;
+                    var row = BuildRow(projectId, item.PlantId, trait, fields, prefix, today, DateOnly.FromDateTime(createdAt), createdAt, item.ClientId);
+                    fresh.Add(row);
+                    outcome.Add((new SyncObservationResult
+                    {
+                        ClientId = item.ClientId,
+                        Status = SyncStatuses.Created,
+                        Clamped = recorded is { } c && c.UtcDateTime != createdAt ? true : null,
+                    }, row));
+                }
+                catch (PedigreeException ex)
+                {
+                    outcome.Add((Rejected(item.ClientId, ex.Code, ex.Field, ex.Message), null));
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException && !IsDatabaseFailure(ex))
+                {
+                    // Anything else an odd item can trigger is that item's refusal, never the batch's failure.
+                    outcome.Add((Rejected(item.ClientId, PedigreeCodes.InvalidInput, prefix, "That item could not be read."), null));
+                }
+            }
+
+            _db.PlantObservations.AddRange(fresh);
+            await _db.SaveChangesAsync();
+
+            foreach (var (result, row) in outcome)
+            {
+                if (result.Status == SyncStatuses.Created) result.Observation = ToDto(row!, labels);
+            }
+            // Inside the transaction, so a database failure here is the same 503 as any other and nothing is kept.
+            await FillSameDayCountsAsync(projectId, outcome);
+            if (transaction is not null) await transaction.CommitAsync();
+            return outcome;
         });
 
-        var labels = traits.Values.SelectMany(t => t.Options).ToDictionary(o => o.Id, o => o.Label);
-        return rows.Select(o => ToDto(o, labels)).ToList();
+        return new SyncObservationsResponse { Results = done.Select(d => d.Result).ToList() };
+    }
+
+    private static SyncObservationResult Rejected(Guid clientId, string code, string? field, string message) => new()
+    {
+        ClientId = clientId,
+        Status = SyncStatuses.Rejected,
+        Code = code,
+        Field = field,
+        Message = message,
+    };
+
+    private static bool IsDatabaseFailure(Exception ex) =>
+        ex is DbUpdateException or System.Data.Common.DbException
+        || (ex is InvalidOperationException { InnerException: DbUpdateException or System.Data.Common.DbException });
+
+    // ---- reading the loosely typed fields of a queued item ----
+
+    private static bool IsAbsent(System.Text.Json.JsonElement? e) =>
+        e is null or { ValueKind: System.Text.Json.JsonValueKind.Null or System.Text.Json.JsonValueKind.Undefined };
+
+    // A whole number, or null when it is absent or is anything else.
+    private static int? ReadInt(System.Text.Json.JsonElement? e) =>
+        e is { ValueKind: System.Text.Json.JsonValueKind.Number } n && n.TryGetInt32(out var v) ? v : null;
+
+    private static int? ReadOptionId(System.Text.Json.JsonElement? e, string prefix) =>
+        IsAbsent(e) ? null : ReadInt(e) ?? throw new PedigreeException(prefix + ".optionId", PedigreeCodes.InvalidInput, "The option must be a whole number.");
+
+    private static string? ReadText(System.Text.Json.JsonElement? e, string field)
+    {
+        if (IsAbsent(e)) return null;
+        if (e!.Value.ValueKind != System.Text.Json.JsonValueKind.String)
+        {
+            throw new PedigreeException(field, PedigreeCodes.InvalidInput, "That must be text.");
+        }
+        try
+        {
+            return e.Value.GetString();
+        }
+        catch (InvalidOperationException)
+        {
+            throw new PedigreeException(field, PedigreeCodes.InvalidInput, "That is not valid text.");
+        }
+    }
+
+    private static DateOnly? ReadDay(System.Text.Json.JsonElement? e, string prefix)
+    {
+        if (IsAbsent(e)) return null;
+        if (e!.Value.ValueKind == System.Text.Json.JsonValueKind.String
+            && ReadText(e, "observedOn") is { } text
+            && DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day))
+        {
+            return day;
+        }
+        throw new PedigreeException(prefix + ".observedOn", PedigreeCodes.InvalidInput, "The date must look like 2026-12-14.");
+    }
+
+    private static DateTimeOffset? ReadInstant(System.Text.Json.JsonElement? e, string prefix)
+    {
+        if (IsAbsent(e)) return null;
+        if (e!.Value.ValueKind == System.Text.Json.JsonValueKind.String && e.Value.TryGetDateTimeOffset(out var at)) return at;
+        throw new PedigreeException(prefix + ".recordedAt", PedigreeCodes.InvalidInput, "recordedAt must be a date and time.");
+    }
+
+    private static DateTime Clamp(DateTime value, DateTime min, DateTime max) => value < min ? min : value > max ? max : value;
+
+    // For every saved value: how many OTHER values the plant has for that trait on that day. One grouped query.
+    private async Task FillSameDayCountsAsync(string projectId, List<(SyncObservationResult Result, PlantObservation? Row)> outcome)
+    {
+        var saved = outcome.Where(o => o.Row is not null).Select(o => o.Row!).ToList();
+        if (saved.Count == 0) return;
+
+        var plantIds = saved.Select(r => r.PlantId).Distinct().ToList();
+        var traitIds = saved.Select(r => r.TraitId).Distinct().ToList();
+        var days = saved.Select(r => r.ObservedOn).Distinct().ToList();
+        var counts = (await _db.PlantObservations.AsNoTracking()
+                .Where(o => o.ProjectId == projectId && plantIds.Contains(o.PlantId) && traitIds.Contains(o.TraitId) && days.Contains(o.ObservedOn))
+                .GroupBy(o => new { o.PlantId, o.TraitId, o.ObservedOn })
+                .Select(g => new { g.Key.PlantId, g.Key.TraitId, g.Key.ObservedOn, Count = g.Count() })
+                .ToListAsync())
+            .ToDictionary(g => (g.PlantId, g.TraitId, g.ObservedOn), g => g.Count);
+
+        foreach (var (result, row) in outcome)
+        {
+            if (row is null) continue;
+            result.SameDayCount = Math.Max(0, counts.GetValueOrDefault((row.PlantId, row.TraitId, row.ObservedOn)) - 1);
+        }
     }
 
     // ---- update ----
@@ -215,6 +508,7 @@ public class ObservationService : IObservationService
         Confirmed = o.Confirmed,
         Note = o.Note,
         CreatedAt = o.CreatedAt,
+        ClientId = o.ClientId,
     };
 }
 

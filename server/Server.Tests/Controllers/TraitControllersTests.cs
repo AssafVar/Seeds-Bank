@@ -176,9 +176,9 @@ public class TraitControllersTests
     {
         var (c, s) = Observations();
         var created = new List<ObservationDto> { new() { Id = 1 } };
-        s.Setup(x => x.CreateAsync("p1", "a", It.IsAny<CreateObservationsRequest>())).ReturnsAsync(created);
-        s.Setup(x => x.CreateAsync("p1", "missing", It.IsAny<CreateObservationsRequest>())).ReturnsAsync((List<ObservationDto>?)null);
-        s.Setup(x => x.CreateAsync("p1", "bad", It.IsAny<CreateObservationsRequest>()))
+        s.Setup(x => x.CreateBatchAsync("p1", "a", It.IsAny<CreateObservationsRequest>())).ReturnsAsync(new CreateObservationsResult(created, false));
+        s.Setup(x => x.CreateBatchAsync("p1", "missing", It.IsAny<CreateObservationsRequest>())).ReturnsAsync((CreateObservationsResult?)null);
+        s.Setup(x => x.CreateBatchAsync("p1", "bad", It.IsAny<CreateObservationsRequest>()))
             .ThrowsAsync(new PedigreeException("items[0].value", PedigreeCodes.OutOfRange, "too big"));
 
         var ok = Assert.IsType<ObjectResult>(await c.CreateObservations("u1", "p1", "a", new CreateObservationsRequest()));
@@ -187,6 +187,18 @@ public class TraitControllersTests
         Assert.IsType<NotFoundResult>(await c.CreateObservations("u1", "p1", "missing", new CreateObservationsRequest()));
         var bad = Assert.IsType<ObjectResult>(await c.CreateObservations("u1", "p1", "bad", new CreateObservationsRequest()));
         Assert.Equal((400, "out_of_range", "items[0].value"), (bad.StatusCode, Prop(bad.Value, "code"), Prop(bad.Value, "field")));
+    }
+
+    [Fact]
+    public async Task CreateObservations_returns_200_when_every_item_was_a_replay()
+    {
+        var (c, s) = Observations();
+        var stored = new List<ObservationDto> { new() { Id = 1, ClientId = Guid.NewGuid() } };
+        s.Setup(x => x.CreateBatchAsync("p1", "a", It.IsAny<CreateObservationsRequest>())).ReturnsAsync(new CreateObservationsResult(stored, true));
+
+        var ok = Assert.IsType<ObjectResult>(await c.CreateObservations("u1", "p1", "a", new CreateObservationsRequest()));
+        Assert.Equal(200, ok.StatusCode);
+        Assert.Same(stored, ok.Value);
     }
 
     [Fact]

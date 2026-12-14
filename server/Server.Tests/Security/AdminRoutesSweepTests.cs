@@ -188,3 +188,55 @@ public class AccountRateLimitFilterTests
         Assert.Null(context.Result);
     }
 }
+
+// The offline routes (sync and bundle): an admin token is a stranger on a breeder's routes.
+public class OfflineRoutesAdminSweepTests
+{
+    private static IEnumerable<MethodInfo> Actions() =>
+        typeof(OfflineController).GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
+            .Where(m => m.GetCustomAttributes().OfType<HttpMethodAttribute>().Any());
+
+    public static IEnumerable<object[]> Names() => Actions().Select(a => new object[] { a.Name });
+
+    [Fact]
+    public void The_sweep_finds_the_two_offline_routes_and_neither_is_an_admin_or_anonymous_route()
+    {
+        Assert.Equal(new[] { "GetBundle", "Sync" }, Actions().Select(a => a.Name).OrderBy(n => n));
+        Assert.True(typeof(OwnedResourceControllerBase).IsAssignableFrom(typeof(OfflineController)));
+        Assert.DoesNotContain(typeof(OfflineController).GetCustomAttributes<AuthorizeAttribute>(), a => a.Policy == "AdminOnly");
+        Assert.Null(typeof(OfflineController).GetCustomAttribute<AllowAnonymousAttribute>());
+        foreach (var action in Actions())
+        {
+            Assert.Null(action.GetCustomAttribute<AuthorizeAttribute>());
+            Assert.Null(action.GetCustomAttribute<AllowAnonymousAttribute>());
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Names))]
+    public async Task An_admin_token_gets_403_for_its_own_id_with_another_users_project_and_for_the_other_users_id(string name)
+    {
+        var action = Actions().Single(a => a.Name == name);
+        var observations = new Mock<IObservationService>(MockBehavior.Strict);
+        var bundles = new Mock<IOfflineBundleService>(MockBehavior.Strict);
+        var projects = new Mock<IProjectsService>();
+        projects.Setup(p => p.IsProjectOwnedAsync(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(false);
+
+        async Task<IActionResult> Call(string routeUserId)
+        {
+            var controller = new OfflineController(observations.Object, bundles.Object, projects.Object);
+            Controllers.ControllerTestHelpers.SetUser(controller, "admin-1", isAdmin: true);
+            var args = action.GetParameters().Select(p => p.Name switch
+            {
+                "userId" => routeUserId,
+                "projectId" => "someone-elses-project",
+                _ when p.ParameterType == typeof(int) => 1,
+                _ => Activator.CreateInstance(p.ParameterType),
+            }).ToArray();
+            return await (Task<IActionResult>)action.Invoke(controller, args)!;
+        }
+
+        Assert.IsType<ForbidResult>(await Call("u1"));
+        Assert.IsType<NotFoundResult>(await Call("admin-1"));
+    }
+}

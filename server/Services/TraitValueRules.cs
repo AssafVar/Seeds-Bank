@@ -185,7 +185,12 @@ public static class TraitValueRules
 
     // Reads the value for the trait's type. prefix is the request path of the
     // item ("items[2]") or empty for a single-value request.
-    public static ObservationValue ReadValue(TraitDefinition trait, JsonElement? value, int? optionId, string prefix)
+    public static ObservationValue ReadValue(TraitDefinition trait, JsonElement? value, int? optionId, string prefix) =>
+        ReadValue(trait, value, optionId, prefix, checkLimits: true);
+
+    // checkLimits false reads the value by its type only (no option membership, no min/max): for comparing a
+    // retried item with the row it already stored, whose limits may have changed since.
+    public static ObservationValue ReadValue(TraitDefinition trait, JsonElement? value, int? optionId, string prefix, bool checkLimits)
     {
         var valueField = prefix.Length == 0 ? "value" : prefix + ".value";
         var optionField = prefix.Length == 0 ? "optionId" : prefix + ".optionId";
@@ -195,7 +200,7 @@ public static class TraitValueRules
         {
             if (json is not null) throw Invalid(valueField, "A scale or category value is chosen with optionId, not value.");
             if (optionId is null) throw Invalid(optionField, "Choose one of the options.");
-            if (trait.Options.All(o => o.Id != optionId)) throw new PedigreeException(optionField, PedigreeCodes.InvalidOption, "That option does not belong to this trait.");
+            if (checkLimits && trait.Options.All(o => o.Id != optionId)) throw new PedigreeException(optionField, PedigreeCodes.InvalidOption, "That option does not belong to this trait.");
             return new ObservationValue(null, null, null, optionId);
         }
 
@@ -212,7 +217,7 @@ public static class TraitValueRules
                 }
                 number = Math.Round(number, NumberScale, MidpointRounding.AwayFromZero);
                 if (!FitsNumber(number)) throw new PedigreeException(valueField, PedigreeCodes.OutOfRange, "That number is too large.");
-                if ((trait.MinValue is { } min && number < min) || (trait.MaxValue is { } max && number > max))
+                if (checkLimits && ((trait.MinValue is { } min && number < min) || (trait.MaxValue is { } max && number > max)))
                 {
                     throw new PedigreeException(valueField, PedigreeCodes.OutOfRange, RangeMessage(trait));
                 }
@@ -228,7 +233,16 @@ public static class TraitValueRules
 
             default: // text
                 if (element.ValueKind != JsonValueKind.String) throw Invalid(valueField, "The value must be text.");
-                var text = element.GetString()?.Trim() ?? string.Empty;
+                string text;
+                try
+                {
+                    text = element.GetString()?.Trim() ?? string.Empty;
+                }
+                catch (InvalidOperationException)
+                {
+                    // A string that is not valid Unicode (a lone surrogate escape).
+                    throw Invalid(valueField, "The value is 1 to 500 characters of plain text.");
+                }
                 if (text.Length < 1 || text.Length > MaxTextValueLength || InputRules.HasInvisibleOrControl(text))
                 {
                     throw Invalid(valueField, "The value is 1 to 500 characters of plain text.");

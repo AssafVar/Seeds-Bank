@@ -79,6 +79,9 @@ public static class PedigreeCodes
     public const string PhotoIdConflict = "photo_id_conflict";
     public const string PlantNotFound = "plant_not_found";
     public const string TraitNotFound = "trait_not_found";
+
+    // Replay-safe observations and the offline bundle (step 3, PR 3).
+    public const string ClientIdConflict = "client_id_conflict";
 }
 
 // Which request field an error belongs to (the client puts the message under

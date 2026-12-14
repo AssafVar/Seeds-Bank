@@ -33,8 +33,9 @@ public class ObservationsController : OwnedResourceControllerBase
         if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
         return await GuardedAsync(async () =>
         {
-            var created = await _observations.CreateAsync(projectId, plantId, request);
-            return created is null ? NotFound() : StatusCode(StatusCodes.Status201Created, created);
+            var created = await _observations.CreateBatchAsync(projectId, plantId, request);
+            // 200 when every item was a replay of a value already stored, 201 when something was added.
+            return created is null ? NotFound() : StatusCode(created.AllReplayed ? StatusCodes.Status200OK : StatusCodes.Status201Created, created.Items);
         });
     }
 

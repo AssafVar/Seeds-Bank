@@ -376,6 +376,10 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("bool_value");
 
+                    b.Property<Guid?>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
                     b.Property<bool>("Confirmed")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -432,6 +436,10 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnName("trait_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "ClientId")
+                        .IsUnique()
+                        .HasFilter("client_id IS NOT NULL");
 
                     b.HasIndex("ProjectId", "PlantId");
 

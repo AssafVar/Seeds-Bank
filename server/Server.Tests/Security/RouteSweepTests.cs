@@ -20,7 +20,7 @@ public class RouteSweepTests
         typeof(ProjectsController), typeof(PlantsController), typeof(LinesController), typeof(PopulationsController),
         typeof(HomeController), typeof(FieldsController), typeof(FieldBoardController),
         typeof(TraitsController), typeof(ObservationsController), typeof(SelectionController),
-        typeof(PollinationsController), typeof(SeedLotsController), typeof(SowingsController), typeof(PlantPhotosController), typeof(ProjectPhotosController),
+        typeof(PollinationsController), typeof(SeedLotsController), typeof(SowingsController), typeof(PlantPhotosController), typeof(ProjectPhotosController), typeof(OfflineController),
     };
 
     private static IEnumerable<MethodInfo> Actions(Type controller) =>
@@ -59,6 +59,7 @@ public class RouteSweepTests
             nameof(SowingsController) => new SowingsController(s.Sowings, s.Projects),
             nameof(PlantPhotosController) => new PlantPhotosController(s.Photos, s.Projects),
             nameof(ProjectPhotosController) => new ProjectPhotosController(s.Photos, s.Projects),
+            nameof(OfflineController) => new OfflineController(s.Observations, s.Bundles, s.Projects),
             _ => throw new InvalidOperationException(controllerName),
         };
         ControllerTestHelpers.SetUser(controller, callerUserId);
@@ -101,7 +102,8 @@ public class RouteSweepTests
         Assert.Equal(4, ProjectActions(typeof(SowingsController)).Count());
         Assert.Equal(5, ProjectActions(typeof(PlantPhotosController)).Count());
         Assert.Equal(1, ProjectActions(typeof(ProjectPhotosController)).Count());
-        Assert.Equal(68, ProjectScopedActions().Count());
+        Assert.Equal(2, ProjectActions(typeof(OfflineController)).Count());
+        Assert.Equal(70, ProjectScopedActions().Count());
     }
 
     [Theory]

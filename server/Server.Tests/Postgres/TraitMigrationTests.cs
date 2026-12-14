@@ -162,7 +162,10 @@ public class TraitMigrationTests
         Assert.Equal(0L, (await Query<long>(db, "SELECT count(*) AS \"Value\" FROM plant_observations WHERE num_nonnulls(numeric_value, text_value, bool_value, option_id) <> 1")).Single());
 
         // Values.
-        var obs = await db.PlantObservations.AsNoTracking().Where(o => o.ProjectId == "A").ToListAsync();
+        // Only the columns that exist at this step (client_id comes with a later migration).
+        var obs = await db.PlantObservations.AsNoTracking().Where(o => o.ProjectId == "A")
+            .Select(o => new PlantObservation { PlantId = o.PlantId, TraitId = o.TraitId, NumericValue = o.NumericValue, TextValue = o.TextValue, OptionId = o.OptionId })
+            .ToListAsync();
         var byTrait = traits.Where(t => t.ProjectId == "A").ToDictionary(t => t.Name, t => t.Id);
         List<string> Values(string trait) => obs.Where(o => o.TraitId == byTrait[trait]).OrderBy(o => o.PlantId)
             .Select(o => $"{o.PlantId}={o.NumericValue?.ToString("0.######", System.Globalization.CultureInfo.InvariantCulture) ?? o.TextValue ?? o.OptionId?.ToString()}").ToList();
