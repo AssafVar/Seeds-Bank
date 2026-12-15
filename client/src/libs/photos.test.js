@@ -58,6 +58,11 @@ describe("describeUploadError", () => {
     expect(info.retry).toBe(retry);
   });
 
+  it.each([502, 503, 504])("a bare %s from a gateway waits and retries like image_busy", (status) => {
+    const info = describeUploadError(axiosError(status, "<html>Bad gateway</html>"));
+    expect(info).toEqual(expect.objectContaining({ key: "image_busy", auto: true, retry: true }));
+  });
+
   it("image_busy is automatic and honours Retry-After, with the exhausted copy for later", () => {
     const info = describeUploadError(axiosError(503, { code: "image_busy" }, { "retry-after": "7" }));
     expect(info).toMatchObject({ short: "Busy", message: "The server is busy processing pictures. Trying again in a moment.", exhausted: "The server is still busy. Try again in a minute.", auto: true, delayMs: 7000 });

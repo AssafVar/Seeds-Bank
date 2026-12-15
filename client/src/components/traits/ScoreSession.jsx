@@ -20,6 +20,7 @@ import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
 import CheckCircleOutlineIcon from "@mui/icons-material/CheckCircleOutline";
 import CheckIcon from "@mui/icons-material/Check";
 import CloseIcon from "@mui/icons-material/Close";
+import PhotoCameraOutlinedIcon from "@mui/icons-material/PhotoCameraOutlined";
 import SkipNextIcon from "@mui/icons-material/SkipNext";
 import LeaderboardOutlinedIcon from "@mui/icons-material/LeaderboardOutlined";
 import UndoIcon from "@mui/icons-material/Undo";
@@ -37,7 +38,11 @@ import {
 } from "../../libs/observations";
 import { latestFor, plural, sessionCounts } from "../../libs/scoring";
 import { selectPath } from "../../libs/selection";
+import { newPhotoId } from "../../libs/photos";
+import useScorePhotos from "../../hooks/useScorePhotos";
 import PopulationMenu from "../selection/PopulationMenu.jsx";
+import PhotoUploadChip from "../photos/PhotoUploadChip.jsx";
+import ScorePhotoBlock from "../photos/ScorePhotoBlock.jsx";
 
 const STRIP_MAX = 30;
 const EMPTY_DRAFT = { value: "", note: "", showNote: false, error: "", noteError: "", general: "", retry: false, busy: false };
@@ -165,6 +170,8 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   const inputRef = useRef(null);
   const doneRef = useRef(null);
   const listRef = useRef(null);
+  const sessionId = useRef(null);
+  if (sessionId.current === null) sessionId.current = newPhotoId();
 
   const plant = order[idx];
   const typed = trait.type === "number" || trait.type === "text";
@@ -177,17 +184,26 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   const goSelect = (populationId) => navigate(selectPath(projectId, populationId), { state: { from: location.state?.from ?? `/app/projects/${projectId}/lines` } });
   const last = latestFor(plant ?? {}, trait.id);
   const hint = valueHint(trait);
+  const photos = useScorePhotos({ sessionId: sessionId.current, projectId, trait, plants, onAnnounce: setAnnounce });
+  const photosUnsaved = photos.unsaved > 0;
+  const { dismissNotices } = photos;
 
-  // Keep what a refresh or a close would lose in view: leaving mid-session asks first.
+  // Keep what a refresh or a close would lose in view: leaving mid-session asks first. After the
+  // last plant it still asks while a picture of this session has not reached the server.
   useEffect(() => {
-    if (phase !== "run") return undefined;
+    if (phase !== "run" && !(phase === "done" && photosUnsaved)) return undefined;
     const warn = (e) => {
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [phase]);
+  }, [phase, photosUnsaved]);
+
+  // A photo note belongs to the plant it was for; moving on dismisses the others.
+  useEffect(() => {
+    dismissNotices(plant?.plantId);
+  }, [plant?.plantId, dismissNotices]);
 
   // After moving to another plant, put focus where the next entry starts.
   useEffect(() => {
@@ -340,11 +356,17 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
 
   const requestClose = () => (phase === "run" ? setLeaveOpen(true) : onExit());
 
+  const jumpToFailed = () => {
+    const i = order.findIndex((p) => p.plantId === photos.failed[0]?.plantId);
+    if (i >= 0 && phase === "run") jump(i);
+  };
+
   const header = (
     <Box sx={{ display: "flex", alignItems: "center", gap: 1, mb: 2 }}>
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="h6" component="h1" noWrap ref={phase === "done" ? doneRef : undefined} tabIndex={phase === "done" ? -1 : undefined} sx={{ outline: "none" }}>{phase === "run" ? `Scoring ${trait.name}` : "Session finished"}</Typography>
       </Box>
+      {phase === "run" && <PhotoUploadChip sending={photos.sending} failed={photos.failed.length} onJump={jumpToFailed} />}
       <IconButton aria-label="Close scoring session" onClick={requestClose} sx={{ width: 44, height: 44 }}>
         <CloseIcon />
       </IconButton>
@@ -359,9 +381,14 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
       <DialogContent>
         <DialogContentText>
           {created.length
-            ? `The ${plural(created.length, "value")} already saved stay saved. You can start another session any time.`
+            ? `${created.length === 1 ? "The 1 value already saved stays" : `The ${created.length} values already saved stay`} saved. You can start another session any time.`
             : "Nothing has been saved yet."}
         </DialogContentText>
+        {photos.sending > 0 && (
+          <DialogContentText sx={{ mt: 1 }}>
+            {`${plural(photos.sending, "photo")} ${photos.sending === 1 ? "is" : "are"} still sending. They keep going if you stay in the app, but closing it stops them.`}
+          </DialogContentText>
+        )}
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2, gap: 1 }}>
         <Button onClick={() => setLeaveOpen(false)} autoFocus sx={{ minHeight: 44 }}>Keep scoring</Button>
@@ -386,7 +413,29 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
             <Typography variant="body2" color="text.secondary">
               {`Dated ${formatObservedOn(date)}. Everything is already saved to each plant's history.`}
             </Typography>
+            {photos.addedCount > 0 && (
+              <Typography sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
+                <PhotoCameraOutlinedIcon fontSize="small" aria-hidden="true" />
+                {plural(photos.addedCount, "photo") + " added"}
+              </Typography>
+            )}
           </Box>
+          {photos.sending > 0 && (
+            <Alert severity="info">{`${plural(photos.sending, "photo")} ${photos.sending === 1 ? "is" : "are"} still sending. Keep the app open until they finish.`}</Alert>
+          )}
+          {photos.failed.length > 0 && (
+            <Alert
+              severity="error"
+              action={
+                <Box sx={{ display: "flex", gap: 0.5, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                  {photos.failed.some((t) => t.retry) && <Button color="inherit" onClick={photos.retryFailed} sx={{ minHeight: 44, fontWeight: 700 }}>Retry failed photos</Button>}
+                  <Button color="inherit" onClick={photos.removeFailed} sx={{ minHeight: 44, fontWeight: 700 }}>Remove failed photos</Button>
+                </Box>
+              }
+            >
+              {`${photos.failed.length} ${photos.failed.length === 1 ? "photo" : "photos"} did not upload.`}
+            </Alert>
+          )}
           {counts.scored > 0 && rankTargets.length > 0 && (
             <Box sx={{ p: 2, borderRadius: 2, border: 1, borderColor: "divider", display: "grid", gap: 1, justifyItems: "start" }}>
               <Typography variant="h6" component="h2">Ready to choose?</Typography>
@@ -415,7 +464,7 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
           {undo.confirm && (
             <Alert severity="warning" role="alert" sx={{ alignItems: "flex-start" }}>
               <Typography sx={{ fontWeight: 700 }}>{`Remove all ${plural(created.length, "observation")} from this session?`}</Typography>
-              <Typography variant="body2">Plants keep their earlier history.</Typography>
+              <Typography variant="body2">Plants keep their earlier history. Photos stay.</Typography>
               {undo.error && <Typography variant="body2" color="error">{undo.error}</Typography>}
               <Box sx={{ display: "flex", gap: 1, mt: 1 }}>
                 <Button autoFocus disabled={undo.busy} onClick={() => setUndo((u) => ({ ...u, confirm: false, error: "" }))} sx={{ minHeight: 44 }}>Keep them</Button>
@@ -476,6 +525,24 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
           {last ? `Last ${formatObservationValue(trait, last)} · ${formatObservedOn(last.observedOn)}` : "No earlier value"}
         </Typography>
       </Box>
+
+      {photos.enabled && (
+        <ScorePhotoBlock
+          userId={userId}
+          projectId={projectId}
+          plant={plant}
+          trait={trait}
+          date={date}
+          photoCount={photos.countFor(plant)}
+          session={sessionId.current}
+          notice={photos.notices[plant.plantId]}
+          onPicked={() => {
+            if (!typed || !inputRef.current) return false;
+            inputRef.current.focus();
+            return true;
+          }}
+        />
+      )}
 
       {mine.length > 0 && (
         <Box role="group" aria-label="Saved for this plant" sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
@@ -591,7 +658,15 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
               sx={{ width: "100%", minHeight: 44, px: 1.5, justifyContent: "space-between", gap: 1, bgcolor: i === idx ? "action.selected" : "transparent" }}
             >
               <Typography component="span" sx={{ fontFamily: "monospace", fontSize: "0.8125rem" }}>{p.tag}</Typography>
-              <Typography component="span" variant="body2" color="text.secondary" noWrap>{text}</Typography>
+              <Typography component="span" variant="body2" color="text.secondary" noWrap sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
+                {photos.countFor(p) > 0 && (
+                  <Box component="span" role="img" aria-label={plural(photos.countFor(p), "photo")} sx={{ display: "inline-flex", alignItems: "center", gap: 0.25 }}>
+                    <PhotoCameraOutlinedIcon sx={{ fontSize: 14 }} aria-hidden="true" />
+                    <span aria-hidden="true">{photos.countFor(p)}</span>
+                  </Box>
+                )}
+                {text}
+              </Typography>
             </ButtonBase>
           </li>
         );

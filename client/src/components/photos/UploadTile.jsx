@@ -26,12 +26,15 @@ function useSecondsLeft(until) {
   return until ? Math.max(0, Math.ceil((until - now) / 1000)) : 0;
 }
 
-const actionSx = { width: 44, height: 44, flexDirection: "column", gap: 0, fontSize: 11, lineHeight: 1.1, color: "text.primary", borderRadius: 1, "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 1 } };
+const actionSx = { width: 44, height: 44, flexDirection: "column", gap: 0, fontSize: 11, lineHeight: 1.1, color: "text.primary", borderRadius: 1, "&:focus-visible": { outline: "2px solid", outlineColor: (t) => t.palette.primary.main, outlineOffset: 1 } };
 
 // A picture that is not saved yet, in the same 96 px footprint as a saved one. The
 // local preview shows until the server has the picture. Statuses: preparing, ready
 // (waiting its turn), uploading, processing, waiting (to retry), failed, queued (PR 7).
-export default function UploadTile({ tile, onRetry, onRemove }) {
+// `size` below the default is the compact tile of the Score session: the spinner and the failure word only; the
+// Retry and Remove buttons then live in the alert under the row.
+export default function UploadTile({ tile, onRetry, onRemove, size = TILE }) {
+  const compact = size < TILE;
   const left = useSecondsLeft(tile.status === "waiting" ? tile.retryAt : null);
   const failed = tile.status === "failed";
   const root = useRef(null);
@@ -61,9 +64,9 @@ export default function UploadTile({ tile, onRetry, onRemove }) {
       aria-label={name}
       sx={{
         position: "relative",
-        width: TILE,
-        height: TILE,
-        borderRadius: 3,
+        width: size,
+        height: size,
+        borderRadius: compact ? 2 : 3,
         overflow: "hidden",
         bgcolor: "action.hover",
         border: 2,
@@ -78,20 +81,20 @@ export default function UploadTile({ tile, onRetry, onRemove }) {
       {!failed && (
         <Box sx={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0.5, bgcolor: (t) => `color-mix(in srgb, ${t.palette.background.paper} 60%, transparent)`, color: "text.primary", textAlign: "center" }}>
           {tile.status === "uploading" ? (
-            <CircularProgress variant="determinate" value={tile.progress} size={28} aria-hidden="true" />
+            <CircularProgress variant="determinate" value={tile.progress} size={compact ? 22 : 28} aria-hidden="true" />
           ) : (
-            tile.status !== "waiting" && tile.status !== "ready" && <CircularProgress size={28} aria-hidden="true" />
+            tile.status !== "waiting" && tile.status !== "ready" && <CircularProgress size={compact ? 22 : 28} aria-hidden="true" />
           )}
-          <Typography aria-hidden="true" sx={{ fontSize: 11, fontWeight: 600, px: 0.5 }}>{caption}</Typography>
+          {!compact && <Typography aria-hidden="true" sx={{ fontSize: 11, fontWeight: 600, px: 0.5 }}>{caption}</Typography>}
         </Box>
       )}
       {failed && (
-        <Box sx={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", py: 0.25 }}>
+        <Box sx={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: compact ? "center" : "space-between", py: 0.25 }}>
           <Box sx={{ display: "flex", alignItems: "center", gap: 0.25, px: 0.5, color: "text.primary", bgcolor: "background.paper", borderRadius: 1, mt: 0.25 }}>
-            <ErrorOutlineIcon sx={{ fontSize: 14, color: "error.main" }} aria-hidden="true" />
-            <Typography aria-hidden="true" sx={{ fontSize: 11, fontWeight: 700, lineHeight: 1.2 }} noWrap>{tile.short}</Typography>
+            <ErrorOutlineIcon sx={{ fontSize: compact ? 22 : 14, color: "error.main" }} aria-hidden="true" />
+            {!compact && <Typography aria-hidden="true" sx={{ fontSize: 11, fontWeight: 700, lineHeight: 1.2 }} noWrap>{tile.short}</Typography>}
           </Box>
-          <Box sx={{ display: "flex", gap: 0.25, bgcolor: "background.paper", borderRadius: 1 }}>
+          {!compact && <Box sx={{ display: "flex", gap: 0.25, bgcolor: "background.paper", borderRadius: 1 }}>
             {tile.retry && (
               <ButtonBase aria-label="Retry upload" onClick={() => onRetry(tile.id)} sx={actionSx}>
                 <ReplayOutlinedIcon sx={{ fontSize: 18 }} aria-hidden="true" />
@@ -102,7 +105,7 @@ export default function UploadTile({ tile, onRetry, onRemove }) {
               <CloseIcon sx={{ fontSize: 18 }} aria-hidden="true" />
               Remove
             </ButtonBase>
-          </Box>
+          </Box>}
         </Box>
       )}
     </Box>

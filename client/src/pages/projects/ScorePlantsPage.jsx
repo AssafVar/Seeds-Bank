@@ -36,6 +36,7 @@ export default function ScorePlantsPage() {
     [overview.lines]
   );
 
+  const active = session && session.projectId === projectId ? session : null;
   let body;
   if (overview.status === "loading" || traits.status === "loading") {
     body = (
@@ -68,8 +69,8 @@ export default function ScorePlantsPage() {
         Could not load the traits. Check your connection and try again.
       </Alert>
     );
-  } else if (session) {
-    body = <ScoreSession userId={userId} projectId={projectId} {...session} populationNames={populationNames} onExit={exit} />;
+  } else if (active) {
+    body = <ScoreSession key={projectId} userId={userId} projectId={projectId} {...active} populationNames={populationNames} onExit={exit} />;
   } else {
     body = (
       <ScoreSetup
@@ -79,14 +80,14 @@ export default function ScorePlantsPage() {
         lines={overview.lines}
         initialLineId={initialLineId}
         backTo={backTo}
-        onStart={setSession}
+        onStart={(s) => setSession({ ...s, projectId })}
       />
     );
   }
 
   return (
     <Box>
-      {!session && (
+      {!active && (
         <Breadcrumbs aria-label="Breadcrumb" sx={{ mb: 2 }}>
           <Typography component={RouterLink} to="/app/projects" color="text.secondary" variant="body2" sx={{ textDecoration: "none" }}>Projects</Typography>
           <Typography component={RouterLink} to={`/app/projects/${projectId}/lines`} color="text.secondary" variant="body2" sx={{ textDecoration: "none" }}>

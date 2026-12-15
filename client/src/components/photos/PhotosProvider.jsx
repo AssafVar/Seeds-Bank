@@ -48,7 +48,7 @@ export default function PhotosProvider({ children }) {
   useEffect(
     () =>
       base?.queue.onSaved((tile, photo) => {
-        base.events.emit({ kind: "added", projectId: tile.projectId, plantId: tile.plantId, photo, preview: tile.preview });
+        base.events.emit({ kind: "added", projectId: tile.projectId, plantId: tile.plantId, photo, preview: tile.preview, tag: tile.tag, session: tile.session ?? null, droppedTrait: tile.droppedTrait ?? null });
       }),
     [base]
   );

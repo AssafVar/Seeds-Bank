@@ -5,12 +5,22 @@ import { sortPhotos } from "../libs/photos";
 
 // One plant's photos: the saved list (status: loading | ready | error | gone) and the
 // pictures on their way up, from the shared upload queue. The single capture and upload
-// path: the plant sheet uses it, and the Score session (PR 5) will too, with `traitId`
-// so a photo taken while scoring arrives linked to the trait.
-export default function usePlantPhotos({ userId, projectId, plantId, tag, traitId }) {
+// path: the plant sheet uses it, and the Score session too, with `traitId` and `takenOn`
+// so a photo taken while scoring arrives linked to the trait and dated like the values.
+// `lazy` (the Score session): the list is not fetched while `expected` (the plant's photo count)
+// is 0, and when it is, only after LAZY_DELAY_MS, so a quick sweep over plants asks for nothing.
+export const LAZY_DELAY_MS = 300;
+
+export default function usePlantPhotos({ userId, projectId, plantId, tag, traitId, takenOn, session, lazy = false, expected = 0 }) {
   const shared = usePhotos();
   const tiles = useUploadTiles(projectId, plantId);
-  const [state, setState] = useState({ status: "loading", photos: [] });
+  const key = `${projectId}:${plantId}`;
+  const [raw, setRaw] = useState({ key, status: lazy && !expected ? "ready" : "loading", photos: [] });
+  // A state that belongs to the plant before this one is never shown for the new one.
+  const state = raw.key === key ? raw : { status: lazy && !expected ? "ready" : "loading", photos: [] };
+  const setState = useCallback((next) => setRaw((prev) => ({ key, ...(typeof next === "function" ? next(prev.key === key ? prev : { status: "loading", photos: [] }) : next) })), [key]);
+  const expectedRef = useRef(expected);
+  expectedRef.current = expected;
   const [previews, setPreviews] = useState({});
   const [added, setAdded] = useState(null); // the photo that was just saved, for the announcement
   const live = useRef(true);
@@ -23,16 +33,25 @@ export default function usePlantPhotos({ userId, projectId, plantId, tag, traitI
       if (!live.current) return;
       setState({ status: [403, 404].includes(err?.response?.status) ? "gone" : "error", photos: [] });
     }
-  }, [userId, projectId, plantId]);
+  }, [userId, projectId, plantId, setState]);
 
   useEffect(() => {
     live.current = true;
+    if (lazy && !expectedRef.current) {
+      setState({ status: "ready", photos: [] });
+      return () => {
+        live.current = false;
+      };
+    }
     setState({ status: "loading", photos: [] });
-    load();
+    // Lazy: wait, and drop the request when the plant changes again before the wait is over.
+    const timer = lazy ? setTimeout(load, LAZY_DELAY_MS) : null;
+    if (!lazy) load();
     return () => {
       live.current = false;
+      clearTimeout(timer);
     };
-  }, [load]);
+  }, [load, lazy, setState]);
 
   usePhotoEvents((e) => {
     if (e.projectId !== projectId || e.plantId !== plantId) return;
@@ -50,7 +69,12 @@ export default function usePlantPhotos({ userId, projectId, plantId, tag, traitI
     if (limitTile) load();
   }, [limitTile, load]);
 
-  const addFiles = useCallback((files) => shared?.queue.add({ userId, projectId, plantId, tag, traitId }, files) ?? [], [shared, userId, projectId, plantId, tag, traitId]);
+  // `target` ({ plantId, tag }) files the pictures under the plant that was tapped, which may no
+  // longer be the current one when a slow camera returns.
+  const addFiles = useCallback(
+    (files, target) => shared?.queue.add({ userId, projectId, plantId: target?.plantId ?? plantId, tag: target?.tag ?? tag, traitId, takenOn, ...(session ? { session } : {}) }, files) ?? [],
+    [shared, userId, projectId, plantId, tag, traitId, takenOn, session]
+  );
 
   return {
     ...state,

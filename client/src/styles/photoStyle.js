@@ -32,7 +32,7 @@ export const thumbButtonSx = {
   flexShrink: 0,
   borderRadius: 1,
   "&::after": { content: '""', position: "absolute", inset: "50% auto auto 50%", width: 44, height: 44, transform: "translate(-50%, -50%)" },
-  "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
+  "&:focus-visible": { outline: "2px solid", outlineColor: (t) => t.palette.primary.main, outlineOffset: 2 },
 };
 
 export const stripSx = {
