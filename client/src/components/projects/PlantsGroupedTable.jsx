@@ -19,7 +19,8 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditIcon from "@mui/icons-material/Edit";
 import GrassIcon from "@mui/icons-material/Grass";
 import LinkOffIcon from "@mui/icons-material/LinkOff";
-import { ACTIONS_WIDTH, FIXED_COLUMNS, PARENT_WIDTH, TAG_WIDTH, TRAIT_WIDTH } from "../../libs/plantColumns";
+import { ACTIONS_WIDTH, FIXED_COLUMNS, PARENT_WIDTH, PHOTO_WIDTH, TAG_WIDTH, TRAIT_WIDTH } from "../../libs/plantColumns";
+import { CoverThumb } from "../photos/PhotoThumb.jsx";
 import { formatLatest, latestFor } from "../../libs/traits";
 import { KebabMenu, LineHeader, PopulationHeader, menuItem } from "./GroupHeaders.jsx";
 import { GenerationChip, ParentRemovedChip } from "./PedigreeChips.jsx";
@@ -58,7 +59,7 @@ function TraitValueCell({ plant, trait }) {
   );
 }
 
-function PlantRow({ plant, columns, onAction }) {
+function PlantRow({ plant, columns, showPhotos, onAction }) {
   const hasParents = Boolean(plant.mother || plant.father);
   return (
     <TableRow hover>
@@ -80,6 +81,11 @@ function PlantRow({ plant, columns, onAction }) {
           </Box>
         </Box>
       </TableCell>
+      {showPhotos && (
+        <TableCell sx={{ px: 1 }}>
+          <CoverThumb plant={plant} size={32} radius={0.75} badge={9} tableCell />
+        </TableCell>
+      )}
       <TableCell>
         {plant.mother ? (
           <ParentCell parent={plant.mother} role="Mother" onOpen={() => onAction({ type: "open-parent", parentId: plant.mother.plantId })} onEditParents={() => onAction({ type: "edit-parents", plant })} />
@@ -130,10 +136,11 @@ export default function PlantsGroupedTable({
   onPageSize,
   onAction,
   traits = [],
+  showPhotos = true,
 }) {
   const [showAll, setShowAll] = useState(() => new Set());
   const columns = traits;
-  const colSpan = FIXED_COLUMNS + columns.length;
+  const colSpan = FIXED_COLUMNS + (showPhotos ? 1 : 0) + columns.length;
   const fullRow = (key, children, sx) => (
     <TableRow key={key}>
       <TableCell colSpan={colSpan} sx={{ p: 0, ...sx }}>
@@ -141,7 +148,7 @@ export default function PlantsGroupedTable({
       </TableCell>
     </TableRow>
   );
-  const widths = [TAG_WIDTH, PARENT_WIDTH, PARENT_WIDTH, ...columns.map(() => TRAIT_WIDTH), ACTIONS_WIDTH];
+  const widths = [TAG_WIDTH, ...(showPhotos ? [PHOTO_WIDTH] : []), PARENT_WIDTH, PARENT_WIDTH, ...columns.map(() => TRAIT_WIDTH), ACTIONS_WIDTH];
   const minWidth = widths.reduce((n, w) => n + w, 0);
 
   return (
@@ -160,7 +167,7 @@ export default function PlantsGroupedTable({
           </colgroup>
           <TableHead>
             <TableRow>
-              {["Tag", "Mother", "Father", ...columns.map((c) => c.name)].map((h, i) => (
+              {["Tag", ...(showPhotos ? ["Photo"] : []), "Mother", "Father", ...columns.map((c) => c.name)].map((h, i) => (
                 <TableCell key={`${i}-${h}`} sx={i === 0 ? { pl: 6, left: 0, zIndex: 3, bgcolor: "background.paper" } : undefined}>
                   {h}
                 </TableCell>
@@ -214,7 +221,7 @@ export default function PlantsGroupedTable({
                                 Could not load plants. Check your connection and try again.
                               </Alert>
                             )}
-                          {popOpen && (state?.items ?? []).map((plant) => <PlantRow key={plant.plantId} plant={plant} columns={columns} onAction={onAction} />)}
+                          {popOpen && (state?.items ?? []).map((plant) => <PlantRow key={plant.plantId} plant={plant} columns={columns} showPhotos={showPhotos} onAction={onAction} />)}
                           {popOpen &&
                             state &&
                             state.totalCount > PAGE_SIZE_OPTIONS[0] &&

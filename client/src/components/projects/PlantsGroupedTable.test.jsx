@@ -205,7 +205,7 @@ describe("PlantsGroupedTable", () => {
     const otherRow = screen.getByRole("row", { name: /RA-F3-002/ });
     expect(within(otherRow).getByText(/^A very long remark/)).toHaveTextContent(/…$/);
     expect(within(otherRow).getByText(/^A very long remark/)).toHaveAttribute("title", expect.stringMatching(/^A very long remark/));
-    expect(document.querySelector("td[colspan]")).toHaveAttribute("colspan", "8");
+    expect(document.querySelector("td[colspan]")).toHaveAttribute("colspan", "9");
   });
 
   it("shows no trait columns when the project has no traits", () => {
@@ -213,6 +213,6 @@ describe("PlantsGroupedTable", () => {
     renderWithProviders(<PlantsGroupedTable {...props} traits={[]} />);
 
     expect(screen.queryByRole("columnheader", { name: "Fruit weight" })).not.toBeInTheDocument();
-    expect(document.querySelector("td[colspan]")).toHaveAttribute("colspan", "4");
+    expect(document.querySelector("td[colspan]")).toHaveAttribute("colspan", "5");
   });
 });

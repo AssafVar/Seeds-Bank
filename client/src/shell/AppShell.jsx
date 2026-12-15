@@ -4,6 +4,8 @@ import Box from "@mui/material/Box";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
 import PageErrorBoundary from "../components/common/PageErrorBoundary";
+import useAuth from "../hooks/useAuth";
+import PhotosProvider from "../components/photos/PhotosProvider.jsx";
 import BottomNav from "./BottomNav";
 import Rail from "./Rail";
 import { BOTTOM_NAV_HEIGHT } from "./constants";
@@ -15,10 +17,12 @@ function AppShell() {
   const theme = useTheme();
   const isPhone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true });
   const { pathname } = useLocation();
+  const { activeUser } = useAuth() ?? {};
   // A scoring session is a focused full-screen task: no bottom bar on phones.
   const showBottomNav = isPhone && !matchPath("/app/projects/:projectId/score", pathname);
 
   return (
+    <PhotosProvider key={activeUser?.userId ?? "signed-out"}>
     <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default", color: "text.primary" }}>
       <SkipLink />
       {!isPhone && <Rail />}
@@ -47,6 +51,7 @@ function AppShell() {
       </Box>
       {showBottomNav && <BottomNav />}
     </Box>
+    </PhotosProvider>
   );
 }
 

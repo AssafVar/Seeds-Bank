@@ -13,6 +13,7 @@ import LinkOffIcon from "@mui/icons-material/LinkOff";
 import { formatLatest, latestFor } from "../../libs/traits";
 import { KebabMenu, LineHeader, PopulationHeader, menuItem } from "./GroupHeaders.jsx";
 import { GenerationChip, ParentRemovedChip } from "./PedigreeChips.jsx";
+import { CoverThumb } from "../photos/PhotoThumb.jsx";
 
 const POPULATION_LIMIT = 5;
 
@@ -25,7 +26,7 @@ function ParentLink({ parent, role, onOpen, onEditParents }) {
   );
 }
 
-function PlantCard({ plant, columns, onAction }) {
+function PlantCard({ plant, columns, showPhotos, onAction }) {
   const hasParents = Boolean(plant.mother || plant.father);
   const open = () => onAction({ type: "open-plant", plant });
   return (
@@ -36,6 +37,7 @@ function PlantCard({ plant, columns, onAction }) {
         </Link>
         <GenerationChip label={plant.label} kept={Boolean(plant.mother?.removed || plant.father?.removed)} />
         <Box sx={{ flex: 1 }} />
+        {showPhotos && <CoverThumb plant={plant} size={40} radius={1} badge={10} />}
         <Box onClick={(e) => e.stopPropagation()}>
           <KebabMenu label={`Plant actions for ${plant.tag}`}>
             {menuItem(<GrassIcon fontSize="small" />, "Self this plant", () => onAction({ type: "self", plant }))}
@@ -102,6 +104,7 @@ export default function PlantsGroupedList({
   onLoadMore,
   onAction,
   traits: columns = [],
+  showPhotos = true,
 }) {
   const [showAll, setShowAll] = useState(() => new Set());
 
@@ -140,7 +143,7 @@ export default function PlantsGroupedList({
                         Could not load plants. Check your connection and try again.
                       </Alert>
                     )}
-                    {popOpen && (state?.items ?? []).map((plant) => <PlantCard key={plant.plantId} plant={plant} columns={columns} onAction={onAction} />)}
+                    {popOpen && (state?.items ?? []).map((plant) => <PlantCard key={plant.plantId} plant={plant} columns={columns} showPhotos={showPhotos} onAction={onAction} />)}
                     {popOpen && state && state.totalCount > loaded && loaded > 0 && (
                       <Box sx={{ px: 2, pb: 1.5, display: "flex", alignItems: "center", gap: 2 }}>
                         <Button onClick={() => onLoadMore(population.id)} sx={{ minHeight: 44 }}>{`Show ${pageSize} more`}</Button>

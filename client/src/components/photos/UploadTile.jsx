@@ -1,0 +1,110 @@
+import React, { useEffect, useRef, useState } from "react";
+import Box from "@mui/material/Box";
+import ButtonBase from "@mui/material/ButtonBase";
+import CircularProgress from "@mui/material/CircularProgress";
+import Typography from "@mui/material/Typography";
+import CloseIcon from "@mui/icons-material/Close";
+import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import ReplayOutlinedIcon from "@mui/icons-material/ReplayOutlined";
+import { TILE } from "../../styles/photoStyle";
+
+const STATUS_TEXT = {
+  preparing: "Preparing",
+  ready: "Waiting",
+  processing: "Saving",
+  queued: "Waiting to upload",
+};
+
+function useSecondsLeft(until) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!until) return undefined;
+    setNow(Date.now());
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, [until]);
+  return until ? Math.max(0, Math.ceil((until - now) / 1000)) : 0;
+}
+
+const actionSx = { width: 44, height: 44, flexDirection: "column", gap: 0, fontSize: 11, lineHeight: 1.1, color: "text.primary", borderRadius: 1, "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 1 } };
+
+// A picture that is not saved yet, in the same 96 px footprint as a saved one. The
+// local preview shows until the server has the picture. Statuses: preparing, ready
+// (waiting its turn), uploading, processing, waiting (to retry), failed, queued (PR 7).
+export default function UploadTile({ tile, onRetry, onRemove }) {
+  const left = useSecondsLeft(tile.status === "waiting" ? tile.retryAt : null);
+  const failed = tile.status === "failed";
+  const root = useRef(null);
+  // A failed picture may be off to the right of a long strip: bring it into view.
+  useEffect(() => {
+    if (failed) root.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [failed]);
+  let name;
+  let caption;
+  if (tile.status === "uploading") {
+    name = `Uploading photo, ${tile.progress} percent`;
+    caption = `Uploading ${tile.progress}%`;
+  } else if (tile.status === "waiting") {
+    name = "Waiting to retry upload";
+    caption = `Retrying in ${left} s`;
+  } else if (failed) {
+    name = `Upload failed: ${tile.short}. ${tile.retry ? "Retry. " : ""}Remove.`;
+  } else {
+    name = { preparing: "Preparing photo", processing: "Saving photo", ready: "Waiting to upload", queued: "Waiting to upload" }[tile.status];
+    caption = STATUS_TEXT[tile.status];
+  }
+
+  return (
+    <Box
+      ref={root}
+      role="group"
+      aria-label={name}
+      sx={{
+        position: "relative",
+        width: TILE,
+        height: TILE,
+        borderRadius: 3,
+        overflow: "hidden",
+        bgcolor: "action.hover",
+        border: 2,
+        borderStyle: failed ? "dashed" : "solid",
+        borderColor: failed ? "error.main" : "divider",
+        boxSizing: "border-box",
+      }}
+    >
+      {tile.preview && (
+        <Box component="img" src={tile.preview} alt="" sx={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", opacity: failed ? 0.4 : 1 }} />
+      )}
+      {!failed && (
+        <Box sx={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 0.5, bgcolor: (t) => `color-mix(in srgb, ${t.palette.background.paper} 60%, transparent)`, color: "text.primary", textAlign: "center" }}>
+          {tile.status === "uploading" ? (
+            <CircularProgress variant="determinate" value={tile.progress} size={28} aria-hidden="true" />
+          ) : (
+            tile.status !== "waiting" && tile.status !== "ready" && <CircularProgress size={28} aria-hidden="true" />
+          )}
+          <Typography aria-hidden="true" sx={{ fontSize: 11, fontWeight: 600, px: 0.5 }}>{caption}</Typography>
+        </Box>
+      )}
+      {failed && (
+        <Box sx={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", py: 0.25 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 0.25, px: 0.5, color: "text.primary", bgcolor: "background.paper", borderRadius: 1, mt: 0.25 }}>
+            <ErrorOutlineIcon sx={{ fontSize: 14, color: "error.main" }} aria-hidden="true" />
+            <Typography aria-hidden="true" sx={{ fontSize: 11, fontWeight: 700, lineHeight: 1.2 }} noWrap>{tile.short}</Typography>
+          </Box>
+          <Box sx={{ display: "flex", gap: 0.25, bgcolor: "background.paper", borderRadius: 1 }}>
+            {tile.retry && (
+              <ButtonBase aria-label="Retry upload" onClick={() => onRetry(tile.id)} sx={actionSx}>
+                <ReplayOutlinedIcon sx={{ fontSize: 18 }} aria-hidden="true" />
+                Retry
+              </ButtonBase>
+            )}
+            <ButtonBase aria-label="Remove failed photo" onClick={() => onRemove(tile.id)} sx={actionSx}>
+              <CloseIcon sx={{ fontSize: 18 }} aria-hidden="true" />
+              Remove
+            </ButtonBase>
+          </Box>
+        </Box>
+      )}
+    </Box>
+  );
+}

@@ -7,6 +7,7 @@ import ListItemText from "@mui/material/ListItemText";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import ViewColumnOutlinedIcon from "@mui/icons-material/ViewColumnOutlined";
+import { PHOTO_COLUMN_ID } from "../../libs/plantColumns";
 
 // Shows or hides the trait columns. `traits` are the project's active traits and
 // `hiddenIds` the ones the user turned off; onChange gets the new hidden ids.
@@ -14,7 +15,8 @@ import ViewColumnOutlinedIcon from "@mui/icons-material/ViewColumnOutlined";
 // toggling so several columns can be changed at once.
 export default function PlantColumnsMenu({ traits, hiddenIds, projectId, onChange }) {
   const [anchor, setAnchor] = useState(null);
-  const shown = traits.filter((t) => !hiddenIds.includes(t.id)).length;
+  // The Photos column counts with the traits: 2 traits and Photos is "of 3".
+  const shown = traits.filter((t) => !hiddenIds.includes(t.id)).length + (hiddenIds.includes(PHOTO_COLUMN_ID) ? 0 : 1);
   const toggle = (id) => onChange(hiddenIds.includes(id) ? hiddenIds.filter((h) => h !== id) : [...hiddenIds, id]);
   return (
     <>
@@ -26,7 +28,7 @@ export default function PlantColumnsMenu({ traits, hiddenIds, projectId, onChang
         onClick={(e) => setAnchor(e.currentTarget)}
         sx={{ minHeight: 44 }}
       >
-        {`Columns ${shown} of ${traits.length}`}
+        {`Columns ${shown} of ${traits.length + 1}`}
       </Button>
       <Menu id="plant-columns-menu" anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)} MenuListProps={{ "aria-label": "Trait columns" }}>
         {traits.length === 0 && (
@@ -34,6 +36,12 @@ export default function PlantColumnsMenu({ traits, hiddenIds, projectId, onChang
             No traits yet. Add one in the Traits tab.
           </MenuItem>
         )}
+        <MenuItem role="menuitemcheckbox" aria-checked={!hiddenIds.includes(PHOTO_COLUMN_ID)} onClick={() => toggle(PHOTO_COLUMN_ID)} sx={{ minHeight: 44, "@media (pointer: coarse)": { minHeight: 44 } }}>
+          <ListItemIcon>
+            <Checkbox edge="start" checked={!hiddenIds.includes(PHOTO_COLUMN_ID)} tabIndex={-1} disableRipple inputProps={{ "aria-hidden": true }} sx={{ p: 0 }} />
+          </ListItemIcon>
+          <ListItemText>Photos</ListItemText>
+        </MenuItem>
         {traits.map((t) => {
           const on = !hiddenIds.includes(t.id);
           return (

@@ -30,6 +30,8 @@ import SelectHeader from "../../components/selection/SelectHeader.jsx";
 import ShortcutsButton from "../../components/selection/ShortcutsButton.jsx";
 import SuggestDialog from "../../components/selection/SuggestDialog.jsx";
 import Toast, { useToast } from "../../components/common/Toast.jsx";
+import { usePhotoEvents } from "../../components/photos/photosContext";
+import { summarizePhotos } from "../../libs/photos";
 import NotFoundPage from "../notFound/NotFoundPage.jsx";
 import useAuth from "../../hooks/useAuth";
 import useDocumentTitle from "../../hooks/useDocumentTitle";
@@ -75,6 +77,13 @@ function SelectPlants({ populationId }) {
   const data = useRanking({ userId, projectId, populationId, list: view.list, decision: view.show, sort: view.sort, pageSize });
   const { ranking, items } = data;
   const { toast, showToast, closeToast } = useToast();
+  // A photo saved or removed anywhere: the cover and count on the card or row follow.
+  const { patchItem } = data;
+  usePhotoEvents((e) => {
+    if (e.projectId !== projectId) return;
+    if (e.kind === "added") patchItem(e.plantId, (i) => ({ ...i, photoCount: (i.photoCount ?? 0) + 1, coverPhotoId: i.coverPhotoId ?? e.photo.photoId }));
+    else patchItem(e.plantId, (i) => ({ ...i, ...summarizePhotos(e.photos) }));
+  });
 
   const [rowStates, setRowStates] = useState({});
   const [selected, setSelected] = useState(() => new Set());

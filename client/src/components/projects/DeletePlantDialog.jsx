@@ -14,6 +14,8 @@ export default function DeletePlantDialog({ plant, lineName, userId, projectId, 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const childCount = plant.childCount ?? 0;
+  const photoCount = plant.photoCount ?? 0;
+  const photoLine = photoCount > 0 ? `This also permanently deletes its ${photoCount} ${photoCount === 1 ? "photo" : "photos"}.` : "";
 
   useEffect(() => {
     if (childCount === 0) return undefined;
@@ -75,10 +77,13 @@ export default function DeletePlantDialog({ plant, lineName, userId, projectId, 
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             Traits and tags of those plants do not change.
           </Typography>
+          {photoLine && <Typography sx={{ mt: 1 }}>{photoLine}</Typography>}
           <Typography sx={{ mt: 1 }}>This cannot be undone.</Typography>
         </Box>
       ) : (
-        <Typography>This removes the plant. This cannot be undone.</Typography>
+        <Typography>
+          {`This removes the plant. ${photoLine ? `${photoLine} ` : ""}This cannot be undone.`}
+        </Typography>
       )}
     </DialogModal>
   );
