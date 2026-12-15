@@ -5,6 +5,9 @@ import { buildAuthValue, renderWithProviders } from "../test-utils/renderWithPro
 import { setViewport } from "../test-utils/mockMatchMedia";
 import AppShell from "./AppShell";
 
+// The shell now holds the photo provider, which imports the server calls.
+jest.mock("../services/serverCalls.js", () => require("../test-utils/serverCallsMock").mockServerCalls([]));
+
 const tree = (
   <Routes>
     <Route path="/app" element={<AppShell />}>

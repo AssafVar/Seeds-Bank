@@ -14,6 +14,7 @@ import DecisionButtons from "./DecisionButtons.jsx";
 import NoteEditor from "./NoteEditor.jsx";
 import { CutReasons, DecisionChip, MissingChip, NewDataChip, RankBadge, ReviewBlock, RowStatus } from "./parts.jsx";
 import WhyScore from "./WhyScore.jsx";
+import { CoverThumb } from "../photos/PhotoThumb.jsx";
 
 // One plant on a phone: rank, tag, score, the three decision buttons and the
 // details behind "Why this score".
@@ -49,6 +50,7 @@ export default function PlantCard({ item, ranking, units, manual, cutTab, state,
       <Box component="article" aria-labelledby={`${id}-tag`} sx={{ display: "grid", gap: 1.5, minWidth: 0 }}>
         <Box sx={{ display: "flex", alignItems: "center", gap: 1.25 }}>
           {showRank && <RankBadge rank={item.rank} cut={cutTab} />}
+          <CoverThumb plant={item} size={56} radius={2} badge={11} />
           <Typography id={`${id}-tag`} component="h3" variant="subtitle1" title={item.tag} sx={{ fontWeight: 700, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
             {item.tag}
           </Typography>

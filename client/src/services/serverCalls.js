@@ -773,3 +773,57 @@ export const getLotSowings = async (userId, projectId, lotId, { page = 1, pageSi
   });
   return response.data;
 };
+
+// ---- Breeding: plant photos ----
+// Rethrow so callers can read response.data.{message,field,code} and the
+// Retry-After header. A body-less 404 means the plant or photo is gone. Links in
+// answers (url, thumbUrl) last 60 seconds: never store them.
+const photosPath = (userId, projectId, plantId) =>
+  `${projectPath(userId, projectId)}/plants/${encodeURIComponent(plantId)}/photos`;
+
+// At most 5 photos, oldest first (the first is the cover).
+export const getPlantPhotos = async (userId, projectId, plantId) => {
+  const response = await api.get(photosPath(userId, projectId, plantId));
+  return response.data;
+};
+
+// Fresh links for one photo.
+export const getPlantPhoto = async (userId, projectId, plantId, photoId) => {
+  const response = await api.get(`${photosPath(userId, projectId, plantId)}/${encodeURIComponent(photoId)}`);
+  return response.data;
+};
+
+// Multipart. The client chooses photoId, so a retry with the same id is safe
+// (200 with the stored photo instead of 201). onUploadProgress gets axios events.
+export const uploadPlantPhoto = async (userId, projectId, plantId, { photoId, file, takenOn, caption, traitId }, { onUploadProgress, signal } = {}) => {
+  const form = new FormData();
+  form.append("file", file, "photo.jpg");
+  form.append("photoId", photoId);
+  if (takenOn) form.append("takenOn", takenOn);
+  if (caption) form.append("caption", caption);
+  if (traitId !== undefined && traitId !== null) form.append("traitId", String(traitId));
+  const response = await api.post(photosPath(userId, projectId, plantId), form, {
+    headers: { "Content-Type": "multipart/form-data" },
+    timeout: 120000,
+    onUploadProgress,
+    signal,
+  });
+  return response.data;
+};
+
+// A full replace of { takenOn: "YYYY-MM-DD", caption, traitId }; a null traitId unlinks.
+export const updatePlantPhoto = async (userId, projectId, plantId, photoId, body) => {
+  const response = await api.put(`${photosPath(userId, projectId, plantId)}/${encodeURIComponent(photoId)}`, body);
+  return response.data;
+};
+
+export const deletePlantPhoto = async (userId, projectId, plantId, photoId) => {
+  await api.delete(`${photosPath(userId, projectId, plantId)}/${encodeURIComponent(photoId)}`);
+};
+
+// Links for 1-60 photos of the project at once. size: "thumb" | "display".
+// Returns { items: [{ photoId, url, expiresAt }] }; an id that is not in the project is left out.
+export const getPhotoUrls = async (userId, projectId, { photoIds, size }) => {
+  const response = await api.post(`${projectPath(userId, projectId)}/photos/urls`, { photoIds, size });
+  return response.data;
+};

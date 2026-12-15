@@ -172,7 +172,7 @@ describe("ProjectItem", () => {
   it("hides a trait column from the Columns menu and remembers it for this project on the next visit", async () => {
     load();
     const first = renderProjectRoutes(renderOptions);
-    userEvent.click(await screen.findByRole("button", { name: "Columns 2 of 2" }));
+    userEvent.click(await screen.findByRole("button", { name: "Columns 3 of 3" }));
     userEvent.click(screen.getByRole("menuitemcheckbox", { name: "Fruit colour" }));
     userEvent.keyboard("{Escape}");
 
@@ -181,7 +181,7 @@ describe("ProjectItem", () => {
     first.unmount();
 
     renderProjectRoutes(renderOptions);
-    expect(await screen.findByRole("button", { name: "Columns 1 of 2" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Columns 2 of 3" })).toBeInTheDocument();
     expect(await screen.findByRole("columnheader", { name: "Fruit weight" })).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Fruit colour" })).not.toBeInTheDocument();
   });
@@ -193,7 +193,7 @@ describe("ProjectItem", () => {
 
     renderProjectRoutes(renderOptions);
 
-    expect(await screen.findByRole("button", { name: "Columns 2 of 2" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Columns 3 of 3" })).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Fruit weight" })).toBeInTheDocument();
   });
 
@@ -212,7 +212,7 @@ describe("ProjectItem", () => {
 
     expect(await screen.findByRole("columnheader", { name: "Plant vigour" })).toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Fruit colour" })).not.toBeInTheDocument();
-    expect(await screen.findByRole("button", { name: "Columns 2 of 3" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Columns 3 of 4" })).toBeInTheDocument();
     expect(JSON.parse(localStorage.getItem("sb.plantColumns.p1"))).toEqual([2]);
   });
 
@@ -220,7 +220,7 @@ describe("ProjectItem", () => {
     load([line(), foundersLine()], [plant()], []);
 
     renderProjectRoutes(renderOptions);
-    userEvent.click(await screen.findByRole("button", { name: "Columns 0 of 0" }));
+    userEvent.click(await screen.findByRole("button", { name: "Columns 1 of 1" }));
 
     expect(screen.queryByRole("columnheader", { name: "Fruit weight" })).not.toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: /No traits yet/ })).toHaveAttribute("href", "/app/projects/p1/traits");

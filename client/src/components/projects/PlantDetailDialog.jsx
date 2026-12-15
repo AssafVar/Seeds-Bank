@@ -6,6 +6,7 @@ import Typography from "@mui/material/Typography";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import DialogModal from "../dialog/DialogModal.jsx";
+import PhotoStrip from "../photos/PhotoStrip.jsx";
 import PlantTraitsSection from "../traits/PlantTraitsSection.jsx";
 import PlantSheet from "./PlantSheet.jsx";
 import { GenerationChip, ParentRemovedChip } from "./PedigreeChips.jsx";
@@ -100,6 +101,7 @@ export default function PlantDetailDialog({
             </Button>
           </Box>
         ) : null}
+        <PhotoStrip key={`photos-${plant.plantId}`} userId={userId} projectId={projectId} plant={plant} traits={traits} showToast={showToast} />
         <PlantTraitsSection
           key={plant.plantId}
           userId={userId}

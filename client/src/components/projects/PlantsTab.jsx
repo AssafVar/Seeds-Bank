@@ -33,6 +33,9 @@ import EditParentsDialog from "./EditParentsDialog.jsx";
 import NewPopulationDialog from "./NewPopulationDialog.jsx";
 import PlantColumnsMenu from "./PlantColumnsMenu.jsx";
 import PlantDetailDialog from "./PlantDetailDialog.jsx";
+import { usePhotoEvents } from "../photos/photosContext";
+import { summarizePhotos } from "../../libs/photos";
+import { PHOTO_COLUMN_ID } from "../../libs/plantColumns";
 import PlantsGroupedList from "./PlantsGroupedList.jsx";
 import PlantsGroupedTable from "./PlantsGroupedTable.jsx";
 import UndoSnackbar from "./UndoSnackbar.jsx";
@@ -233,6 +236,20 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
       }
     }
   };
+  // Photos saved or changed anywhere (the sheet, the viewer, an upload that finished after the
+  // sheet closed): keep the count and cover shown in the table right.
+  usePhotoEvents((e) => {
+    if (e.projectId !== projectId) return;
+    if (e.kind === "added") {
+      refreshPlant(e.plantId);
+      return;
+    }
+    const known = Object.values(p.plantsByPopulation).flatMap((page) => page?.items ?? []).find((pl) => pl.plantId === e.plantId);
+    if (!known) return;
+    const next = { ...known, ...summarizePhotos(e.photos) };
+    p.replacePlant(next);
+    setDialog((d) => (d?.type === "detail" && d.plant.plantId === e.plantId ? { ...d, plant: next } : d));
+  });
   const goToPlant = (plant, resume = null) => setDialog({ type: "detail", plant, resume });
 
   const deletePlant = async (plant, confirm) => {
@@ -291,6 +308,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
     plantsByPopulation: p.plantsByPopulation,
     pageSize,
     traits: shownTraits,
+    showPhotos: !hiddenTraitIds.includes(PHOTO_COLUMN_ID),
     onToggleLine: p.toggleLine,
     onTogglePopulation: p.togglePopulation,
     onGoToPage: p.goToPage,

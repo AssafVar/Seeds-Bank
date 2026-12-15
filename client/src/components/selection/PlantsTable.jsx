@@ -25,12 +25,14 @@ import { CutReasons, MissingChip, NewDataChip, RankBadge, ReviewBlock, RowStatus
 import ScoreBar from "./ScoreBar.jsx";
 import ScoreInfoButton from "./ScoreInfoButton.jsx";
 import WhyScore from "./WhyScore.jsx";
+import { CoverThumb } from "../photos/PhotoThumb.jsx";
 
 const TICK = 48;
 const RANK = 56;
+const PHOTO = 56; // the spec's 56 px column: a 40 px thumbnail with 8 px each side
 const PLANT = 150;
 const COL = 88; // one per-trait column
-const FIXED = TICK + RANK + 200 + 120 + 104 + 250; // everything but the trait columns
+const FIXED = TICK + RANK + PHOTO + 200 + 120 + 104 + 250; // everything but the trait columns
 const tint = (color) => `linear-gradient(${color}, ${color})`;
 const selectedTint = (theme) => tint(theme.palette.action.selected);
 const hoverTint = (theme) => tint(theme.palette.action.hover);
@@ -122,7 +124,10 @@ function Row({ item, ranking, units, traitCols, manual, cutTab, state, selected,
         <TableCell sx={stick(TICK, { width: RANK, minWidth: RANK })}>
           {cutTab ? <RankBadge cut /> : manual || item.rank == null ? <Typography color="text.secondary" aria-label="No rank">–</Typography> : <Typography sx={{ fontWeight: 700 }}>{`#${item.rank}`}</Typography>}
         </TableCell>
-        <TableCell sx={stick(TICK + RANK, { minWidth: PLANT, maxWidth: 200, boxShadow: (t) => `1px 0 0 ${t.palette.divider}` })}>
+        <TableCell sx={stick(TICK + RANK, { width: PHOTO, minWidth: PHOTO, px: 1 })}>
+          <CoverThumb plant={item} size={40} radius={1} badge={10} tableCell />
+        </TableCell>
+        <TableCell sx={stick(TICK + RANK + PHOTO, { minWidth: PLANT, maxWidth: 200, boxShadow: (t) => `1px 0 0 ${t.palette.divider}` })}>
           <Typography title={item.tag} sx={{ fontWeight: 700, overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
             {item.tag}
           </Typography>
@@ -245,13 +250,13 @@ export default function PlantsTable({
   // As many per-trait columns as fit without a sideways scroll; the rest are in the details row.
   const fit = width > 0 ? Math.max(0, Math.min(MAX_TRAIT_COLUMNS, Math.floor((width - FIXED) / COL))) : MAX_TRAIT_COLUMNS;
   const traitCols = cutTab || manual ? [] : scoredTraits(ranking).slice(0, fit);
-  const colSpan = 3 + (cutTab ? 1 : 1 + traitCols.length) + 2;
+  const colSpan = 4 + (cutTab ? 1 : 1 + traitCols.length) + 2;
   const allTicked = items.length > 0 && items.every((i) => selected.has(i.plantId));
   const someTicked = items.some((i) => selected.has(i.plantId));
 
   return (
     <Paper variant="outlined" sx={{ borderRadius: 3, overflow: "hidden", minWidth: 0 }}>
-      <TableContainer ref={containerRef} sx={{ overflowX: "auto", maxWidth: "100%", scrollPaddingLeft: `${TICK + RANK + PLANT}px`, scrollPaddingRight: "250px", opacity: busy ? 0.6 : 1 }} aria-busy={busy}>
+      <TableContainer ref={containerRef} sx={{ overflowX: "auto", maxWidth: "100%", scrollPaddingLeft: `${TICK + RANK + PHOTO + PLANT}px`, scrollPaddingRight: "250px", opacity: busy ? 0.6 : 1 }} aria-busy={busy}>
         <Table size="small">
           <caption style={srOnlySx}>Plants ranked against your targets</caption>
           <TableHead>
@@ -266,7 +271,8 @@ export default function PlantsTable({
                 />
               </TableCell>
               <Th left={TICK} sx={{ minWidth: RANK }}>Rank</Th>
-              <Th left={TICK + RANK}>Plant</Th>
+              <Th left={TICK + RANK} sx={{ minWidth: PHOTO }}>Photo</Th>
+              <Th left={TICK + RANK + PHOTO}>Plant</Th>
               {cutTab ? (
                 <Th>Why it was cut</Th>
               ) : (
