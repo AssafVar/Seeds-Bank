@@ -57,6 +57,13 @@ function ColorModeProvider({ children }) {
 
   const muiTheme = useMemo(() => buildTheme(mode), [mode]);
 
+  // The browser bar colour follows the chosen mode, not only the OS setting
+  // (index.html's two media-query tags cover the first paint).
+  useEffect(() => {
+    const color = mode === "dark" ? muiTheme.palette.background.default : muiTheme.palette.primary.main;
+    document.querySelectorAll('meta[name="theme-color"]').forEach((tag) => tag.setAttribute("content", color));
+  }, [mode, muiTheme]);
+
   // "system" is not stored: removing the key means "follow the device", which
   // is also what every browser without the key already does.
   const setMode = useCallback((next) => {

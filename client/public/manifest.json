@@ -1,15 +1,17 @@
 {
-  "short_name": "SeedsBank",
-  "name": "SeedsBank",
+  "id": "/",
+  "short_name": "Seeds-Bank",
+  "name": "Seeds-Bank",
+  "description": "Plant breeding: score, select and track your plants, in the field too.",
   "icons": [
-    {
-      "src": "SeedsBank.png",
-      "type": "image/png",
-      "sizes": "136x113"
-    }
+    { "src": "/icon-192.png", "type": "image/png", "sizes": "192x192", "purpose": "any" },
+    { "src": "/icon-512.png", "type": "image/png", "sizes": "512x512", "purpose": "any" },
+    { "src": "/icon-maskable-512.png", "type": "image/png", "sizes": "512x512", "purpose": "maskable" }
   ],
-  "start_url": ".",
+  "start_url": "/app",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "any",
   "theme_color": "#0F766E",
   "background_color": "#F4F7F6"
 }

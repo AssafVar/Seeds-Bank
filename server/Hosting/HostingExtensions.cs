@@ -101,12 +101,18 @@ public static class HostingExtensions
         });
     }
 
-    // index.html must always be revalidated so a new deploy is picked up; hashed assets can be cached.
+    // The unhashed entry files must always be revalidated so a new deploy (and a new service worker) is
+    // picked up; hashed assets can be cached. Matched on the exact file name.
+    private static readonly HashSet<string> RevalidatedFiles = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "index.html", "service-worker.js", "manifest.json", "asset-manifest.json", "offline.html",
+    };
+
     private static readonly StaticFileOptions AppFileOptions = new()
     {
         OnPrepareResponse = ctx =>
         {
-            if (string.Equals(ctx.File.Name, "index.html", StringComparison.OrdinalIgnoreCase))
+            if (RevalidatedFiles.Contains(ctx.File.Name))
             {
                 ctx.Context.Response.Headers.CacheControl = "no-cache";
             }

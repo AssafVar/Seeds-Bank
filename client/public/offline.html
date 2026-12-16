@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Seeds-Bank isn't ready yet</title>
+    <style>
+      /* System colours only, so it follows the phone's light or dark mode. */
+      html, body { height: 100%; margin: 0; }
+      body {
+        display: flex; align-items: center; justify-content: center;
+        background: Canvas; color: CanvasText;
+        font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      main { max-width: 22rem; padding: 1.5rem; text-align: center; }
+      h1 { font-size: 1.5rem; margin: 0 0 0.75rem; }
+      p { margin: 0 0 1.5rem; line-height: 1.5; color: GrayText; }
+      button {
+        min-height: 44px; min-width: 44px; padding: 0 1.5rem;
+        font: inherit; cursor: pointer;
+        color: ButtonText; background: ButtonFace;
+        border: 1px solid ButtonBorder; border-radius: 6px;
+      }
+      button:focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Seeds-Bank isn't ready yet</h1>
+      <p>Open it once with signal. After that, prepared projects work without signal.</p>
+      <button type="button" id="retry">Try again</button>
+    </main>
+    <script src="/offline.js"></script>
+  </body>
+</html>

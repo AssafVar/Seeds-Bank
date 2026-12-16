@@ -12,6 +12,7 @@ public class SecurityHeadersMiddleware
     // tiles (Leaflet), Open-Meteo and Nominatim calls made from the browser, and YouTube / Vimeo
     // embeds. 'unsafe-inline' for styles is needed by MUI's runtime styles and Leaflet's inline
     // styling; scripts are 'self' only (the client build sets INLINE_RUNTIME_CHUNK=false).
+    // worker-src / manifest-src: the offline service worker and web manifest load from our own origin only.
     // storageOrigin (Storage:PublicOrigin) is where gallery images load from: signed links to the private bucket.
     public static string BuildContentSecurityPolicy(string? storageOrigin) =>
         "default-src 'self'; " +
@@ -21,6 +22,8 @@ public class SecurityHeadersMiddleware
         (string.IsNullOrWhiteSpace(storageOrigin) ? "" : " " + storageOrigin) + "; " +
         "font-src 'self'; " +
         "connect-src 'self' https://api.open-meteo.com https://nominatim.openstreetmap.org; " +
+        "worker-src 'self'; " +
+        "manifest-src 'self'; " +
         "frame-src https://www.youtube.com https://player.vimeo.com; " +
         "object-src 'none'; " +
         "base-uri 'self'; " +

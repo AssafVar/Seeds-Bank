@@ -1,6 +1,7 @@
 import axios from "axios";
 import { nanoid } from "nanoid";
 import { converToCitiesList } from "../libs/cities";
+import { connectivity } from "../libs/connectivity";
 
 // Same origin: the API is served under /api by the same host as the app
 // (in development the CRA dev server proxies /api, see "proxy" in package.json).
@@ -24,13 +25,26 @@ api.interceptors.request.use((config) => {
 
 const AUTH_ENDPOINTS = ["/users/login", "/users/signup"];
 
+// Set `skipAuthRedirect: true` on a request config (the offline sender does)
+// to keep a 401 from clearing the session and redirecting: the caller decides.
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    connectivity.reportSuccess();
+    return response;
+  },
   (error) => {
+    if (error.response && error.response.status < 500) {
+      // Any real answer, even a 4xx, proves the server is reachable.
+      connectivity.reportSuccess();
+    } else if (error.code !== "ERR_CANCELED") {
+      // No response, or a 5xx (often a gateway with the server down): suspect.
+      connectivity.report("network");
+    }
     const isAuthEndpoint = AUTH_ENDPOINTS.some((path) => error.config?.url?.endsWith(path));
-    if (error.response?.status === 401 && !isAuthEndpoint) {
+    if (error.response?.status === 401 && !isAuthEndpoint && !error.config?.skipAuthRedirect) {
       // "/" sends signed-in users to /app, so clear the session first: with no
       // stored user the landing page shows and there is no redirect loop.
+      // Only the session key goes; saved offline data is never touched.
       localStorage.removeItem("activeUser");
       window.location.href = "/";
     }

@@ -14,7 +14,7 @@ import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
 import MenuIcon from "@mui/icons-material/Menu";
 import CloseIcon from "@mui/icons-material/Close";
-import useAuth from "../hooks/useAuth";
+import useSignedInUser from "../hooks/useSignedInUser";
 import SeedsBankLogo from "./SeedsBank.png";
 import { TOUCH_TARGET } from "./constants";
 import SkipLink from "./SkipLink";
@@ -48,7 +48,7 @@ function Logo({ to }) {
 // a sticky header, the page, and a footer. A signed-in visitor sees "Open the
 // app" instead of Sign in / Create account.
 function PublicLayout() {
-  const { activeUser } = useAuth();
+  const activeUser = useSignedInUser();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true });
   const { pathname } = useLocation();
