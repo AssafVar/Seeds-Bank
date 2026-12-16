@@ -226,4 +226,20 @@ describe("extractErrorMessage", () => {
   it("still reads the usual error shapes", () => {
     expect(calls.extractErrorMessage({ response: { status: 409, data: { message: "taken" } } })).toBe("taken");
   });
+
+  it("uploadPlantPhoto sends photoId, takenOn and traitId in the multipart form, and no caption when none is given", async () => {
+    const file = new Blob(["x"], { type: "image/jpeg" });
+    await calls.uploadPlantPhoto("u1", "p1", "pl-1", { photoId: "ph-1", file, takenOn: "2026-09-12", traitId: 7 });
+    const form = mockApi.post.mock.calls[0][1];
+    expect(form.get("photoId")).toBe("ph-1");
+    expect(form.get("takenOn")).toBe("2026-09-12");
+    expect(form.get("traitId")).toBe("7");
+    expect(form.has("caption")).toBe(false);
+    expect(form.get("file").name).toBe("photo.jpg");
+  });
+
+  it("uploadPlantPhoto leaves traitId out when the photo is not linked", async () => {
+    await calls.uploadPlantPhoto("u1", "p1", "pl-1", { photoId: "ph-1", file: new Blob(["x"]), takenOn: "2026-09-12", traitId: null });
+    expect(mockApi.post.mock.calls[0][1].has("traitId")).toBe(false);
+  });
 });

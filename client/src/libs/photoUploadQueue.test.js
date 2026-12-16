@@ -30,6 +30,22 @@ describe("createUploadQueue", () => {
     expect(upload).toHaveBeenCalledWith({ userId: "u1", projectId: "p1", plantId: "pl-1" }, expect.objectContaining({ photoId: "id-1", takenOn: "2026-12-15" }), expect.objectContaining({ signal: expect.any(AbortSignal) }));
   });
 
+  it("lets go of the original file once the shrunk picture exists, and Retry still sends the blob", async () => {
+    const upload = jest.fn().mockRejectedValueOnce({ response: { status: 503, data: { code: "uploads_disabled" } } }).mockResolvedValue({ photoId: "id-1" });
+    const queue = make({ upload });
+    queue.add(ctx, [file()]);
+    await settle();
+    const [failed] = queue.getAll();
+    expect(failed.status).toBe("failed");
+    expect(failed.file).toBeNull();
+    expect(failed.blob).toBe(blob);
+    queue.retry(failed.id);
+    await act(async () => { jest.advanceTimersByTime(4000); });
+    await settle();
+    expect(upload).toHaveBeenCalledTimes(2);
+    expect(upload.mock.calls[1][1].file).toBe(blob);
+  });
+
   it("refuses a picture that belongs to a different signed-in user", async () => {
     const upload = jest.fn().mockResolvedValue({});
     const queue = make({ upload, getUserId: () => "u2" });

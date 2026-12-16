@@ -13,16 +13,22 @@ const hiddenInput = { display: "none" };
 //   variant "outlined"  "Add a photo" on a desktop
 //   variant "text"      "Choose from library"
 // `capture` opens the camera directly (one shot); without it the file chooser opens and
-// `multiple` lets several be picked. The Score session (PR 5) uses it as it is.
+// `multiple` lets several be picked. `onOpen` runs when the control opens the picker (the Score session notes which
+// plant it was for); `onDisabledTap` when a full control is tapped. Do not pass `onClick` through the rest props: it would replace the opener.
 // aria-disabled (not `disabled`) keeps a full control focusable so it can explain itself.
 const PhotoAddButton = forwardRef(function PhotoAddButton(
-  { variant = "tile", label, ariaLabel, capture = false, multiple = true, disabled = false, onFiles, icon, inputTestId, ...rest },
+  { variant = "tile", label, ariaLabel, capture = false, multiple = true, disabled = false, onFiles, onOpen, onDisabledTap, icon, inputTestId, ...rest },
   ref
 ) {
   const input = useRef(null);
   const Icon = icon ?? (variant === "text" ? PhotoLibraryOutlinedIcon : PhotoCameraOutlinedIcon);
   const open = () => {
-    if (!disabled) input.current?.click();
+    if (disabled) {
+      onDisabledTap?.();
+      return;
+    }
+    onOpen?.();
+    input.current?.click();
   };
   const onChange = (e) => {
     const files = Array.from(e.target.files ?? []);
@@ -69,7 +75,7 @@ const PhotoAddButton = forwardRef(function PhotoAddButton(
             font: "inherit",
             fontSize: 13,
             fontWeight: 600,
-            "&:focus-visible": { outline: "2px solid", outlineColor: "primary.main", outlineOffset: 2 },
+            "&:focus-visible": { outline: "2px solid", outlineColor: (t) => t.palette.primary.main, outlineOffset: 2 },
           }}
           {...rest}
         >

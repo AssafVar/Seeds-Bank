@@ -1,6 +1,6 @@
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { Route, Routes, useLocation, useParams } from "react-router-dom";
+import { Route, Routes, useLocation, useNavigate, useParams } from "react-router-dom";
 import { buildAuthValue, renderWithProviders } from "../../test-utils/renderWithProviders.jsx";
 import { latestValue, line, observation, page, plant, population, trait } from "../../test-utils/pedigreeFixtures.js";
 import * as api from "../../services/serverCalls.js";
@@ -365,13 +365,35 @@ describe("Scoring session", () => {
     await waitFor(() => heading("P-002"));
     await click(screen.getByRole("button", { name: "Close scoring session" }));
     const dialog = await screen.findByRole("dialog", { name: "Leave this session?" });
-    expect(dialog).toHaveTextContent("The 1 value already saved stay saved.");
+    expect(dialog).toHaveTextContent("The 1 value already saved stays saved.");
     await click(within(dialog).getByRole("button", { name: "Keep scoring" }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(heading("P-002")).toBeInTheDocument();
     await click(screen.getByRole("button", { name: "Close scoring session" }));
     await click(await screen.findByRole("button", { name: "Leave session" }));
     expect(await screen.findByText("Plants page")).toBeInTheDocument();
+  });
+
+  it("does not carry a running session over to another project's score route", async () => {
+    const Switch = () => {
+      const navigate = useNavigate();
+      return <button type="button" onClick={() => navigate("/app/projects/p2/score")}>Go to p2</button>;
+    };
+    renderWithProviders(
+      <>
+        <Switch />
+        <Routes>
+          <Route path="/app/projects/:projectId/score" element={<ScorePlantsPage />} />
+        </Routes>
+      </>,
+      { authValue, route: "/app/projects/p1/score" }
+    );
+    await screen.findByRole("radiogroup", { name: "Trait to score" });
+    await pickTrait("Vigour");
+    await start();
+    await click(screen.getByRole("button", { name: "Go to p2" }));
+    expect(await screen.findByRole("radiogroup", { name: "Trait to score" })).toBeInTheDocument();
+    expect(screen.queryByText(/Plant 1 of/)).not.toBeInTheDocument();
   });
 
   it("opens with a line from the link already chosen", async () => {

@@ -120,7 +120,7 @@ export function createUploadQueue({ upload, getUserId = null, prepare = prepareI
     try {
       const result = await prepare(t.file);
       const preview = await toPreview(result.blob).catch(() => null);
-      if (!disposed && find(t.id)) patch(t.id, { blob: result.blob, preview, status: "ready" });
+      if (!disposed && find(t.id)) patch(t.id, { blob: result.blob, preview, status: "ready", file: null });
     } catch (err) {
       if (!disposed && find(t.id)) fail(t.id, describeUploadError(err));
     } finally {
@@ -193,6 +193,12 @@ export function createUploadQueue({ upload, getUserId = null, prepare = prepareI
       if (info.key === "photo_id_conflict" && !current.conflictRetried) {
         // The id is taken by another picture: a new id, once, silently.
         tiles = tiles.map((x) => (x.id === id ? { ...x, id: newId(), conflictRetried: true, status: "ready" } : x));
+        emit();
+        return;
+      }
+      if ((info.key === "trait_archived" || info.key === "trait_not_found") && current.traitId != null) {
+        // The trait is gone or archived: do not strand the picture. Drop the link and send it once more.
+        tiles = tiles.map((x) => (x.id === id ? { ...x, traitId: null, droppedTrait: info.key, status: "ready" } : x));
         emit();
         return;
       }

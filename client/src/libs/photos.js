@@ -80,6 +80,10 @@ export const UPLOAD_ERRORS = {
     auto: true,
     backoffMs: [4000, 10000, 20000],
   },
+  // The trait was archived or deleted by someone else. The queue drops the link and sends the picture once more; these
+  // only show if that second send fails the same way.
+  trait_archived: { short: "Not saved", message: "Could not save the photo. Its trait was archived. Try again.", retry: true },
+  trait_not_found: { short: "Not saved", message: "Could not save the photo. Its trait no longer exists. Try again.", retry: true },
   plant_gone: { short: "Plant gone", message: "This plant no longer exists.", retry: false },
   failed: { short: "Failed", message: "Could not save the photo. Your picture is kept here.", retry: true },
 };
@@ -110,11 +114,18 @@ function uploadErrorKey(err) {
   if (code && UPLOAD_ERRORS[code]) return code;
   if (res.status === 413) return "file_too_large";
   if (res.status === 429) return "rate_limited"; // no body code: the 20-a-minute limit
+  // A proxy or gateway in front of a busy server answers without our body: wait and try again, like image_busy.
+  if (res.status === 502 || res.status === 503 || res.status === 504) return "image_busy";
   if (res.status === 403 || res.status === 404) return "plant_gone";
   return "failed";
 }
 
 // ---- Dates ----
+// The date a photo taken in a Score session is filed under: the session's date, so it matches the
+// values scored in that session (and what step 9 will match on). One place to change: return
+// todayLocal() instead to file it under the day the picture was really taken.
+export const scorePhotoDate = (sessionDate) => sessionDate;
+
 export function todayLocal(now = new Date()) {
   const pad = (n) => String(n).padStart(2, "0");
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
