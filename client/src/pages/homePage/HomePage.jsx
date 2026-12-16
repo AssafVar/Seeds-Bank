@@ -6,7 +6,7 @@ import Button from "@mui/material/Button";
 import Skeleton from "@mui/material/Skeleton";
 import Typography from "@mui/material/Typography";
 import ArrowForwardIcon from "@mui/icons-material/ArrowForward";
-import useAuth from "../../hooks/useAuth";
+import useSignedInUser from "../../hooks/useSignedInUser";
 import useDocumentTitle from "../../hooks/useDocumentTitle";
 import { getSiteContent } from "../../services/serverCalls";
 import { cardSx, eyebrowSx, sectionSx } from "../../styles/publicStyle";
@@ -21,7 +21,7 @@ import VideoSection from "./VideoSection";
 // signed-out visitor and at /welcome to anyone. Everything is fixed copy except
 // the admin-edited slots near the bottom, which show only what SiteContent holds.
 function HomePage() {
-  const { activeUser } = useAuth();
+  const activeUser = useSignedInUser();
   useDocumentTitle("Seeds Bank · Know which lines to keep");
 
   const [siteContent, setSiteContent] = useState(null);

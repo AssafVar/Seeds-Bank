@@ -31,6 +31,12 @@ describe("AboutPage", () => {
     expect(screen.getByRole("link", { name: "Create account" })).toHaveAttribute("href", "/signup");
   });
 
+  it("offers Create account, not Open the app, to an expired session", () => {
+    renderWithProviders(<AboutPage />, { authValue: buildAuthValue({ activeUser: { userName: "Casey", expired: true } }) });
+    expect(screen.queryByRole("link", { name: "Open the app" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Create account" })).toBeInTheDocument();
+  });
+
   it("offers Open the app to a signed-in visitor", () => {
     renderWithProviders(<AboutPage />, { authValue: buildAuthValue({ activeUser: { userName: "Casey" } }) });
     expect(screen.getByRole("link", { name: "Open the app" })).toHaveAttribute("href", "/app");

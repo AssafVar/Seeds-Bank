@@ -177,6 +177,82 @@ public class SameOriginHostingTests : IAsyncLifetime
     }
 
     [Fact]
+    public void Csp_AllowsOnlyOwnOriginWorkersAndManifest_AndKeepsScriptAndConnectSrc()
+    {
+        var directives = SecurityHeadersMiddleware.BuildContentSecurityPolicy(null).Split(';').Select(d => d.Trim()).ToList();
+
+        Assert.Contains("worker-src 'self'", directives);
+        Assert.Contains("manifest-src 'self'", directives);
+        Assert.Contains("script-src 'self'", directives);
+        Assert.Contains("connect-src 'self' https://api.open-meteo.com https://nominatim.openstreetmap.org", directives);
+    }
+
+    [Theory]
+    [InlineData("service-worker.js")]
+    [InlineData("manifest.json")]
+    [InlineData("asset-manifest.json")]
+    [InlineData("offline.html")]
+    public async Task EntryFiles_AreServedWithNoCache(string name)
+    {
+        File.WriteAllText(Path.Combine(_root, "wwwroot", name), "x");
+
+        var response = await _client.GetAsync("/" + name);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task ServiceWorker_IsServedAsJavaScript_WithNoCache()
+    {
+        File.WriteAllText(Path.Combine(_root, "wwwroot", "service-worker.js"), "self.skipWaiting();");
+
+        var response = await _client.GetAsync("/service-worker.js");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("javascript", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("no-cache", response.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task MissingServiceWorker_Returns404_NotIndexHtml()
+    {
+        var response = await _client.GetAsync("/service-worker.js");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.DoesNotContain("seeds-bank-app", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task HashedAsset_IsNotForcedToNoCache()
+    {
+        Directory.CreateDirectory(Path.Combine(_root, "wwwroot", "static"));
+        File.WriteAllText(Path.Combine(_root, "wwwroot", "static", "my-service-worker.js.abc.js"), "x");
+
+        var response = await _client.GetAsync("/static/my-service-worker.js.abc.js");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Null(response.Headers.CacheControl);
+    }
+
+    [Fact]
+    public async Task ApiAnswers_StillCarryNoStore()
+    {
+        var response = await _client.PostAsJsonAsync("/api/users/login", Login());
+
+        Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
+    }
+
+    [Fact]
+    public async Task Health_IsReachableWithoutAuth_WithAStableBody()
+    {
+        var response = await _client.GetAsync("/api/health");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("Healthy", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
     public async Task Csp_AllowsImagesFromTheStorageOrigin_AndNothingElseNew()
     {
         await StartAsync(withIndex: true, forwarded: false,

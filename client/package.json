@@ -12,6 +12,7 @@
     "@testing-library/user-event": "^13.5.0",
     "axios": "^1.2.2",
     "chart.js": "^4.2.0",
+    "idb": "7.1.1",
     "leaflet": "^1.9.4",
     "nanoid": "^4.0.0",
     "postcss-loader": "^7.0.2",
@@ -24,7 +25,10 @@
     "react-router-dom": "^6.6.1",
     "react-scripts": "5.0.1",
     "recharts": "^2.3.2",
-    "web-vitals": "^2.1.4"
+    "web-vitals": "^2.1.4",
+    "workbox-core": "6.5.4",
+    "workbox-precaching": "6.5.4",
+    "workbox-routing": "6.5.4"
   },
   "scripts": {
     "start": "react-scripts start",
@@ -36,6 +40,12 @@
     "extends": [
       "react-app",
       "react-app/jest"
+    ],
+    "overrides": [
+      {
+        "files": ["src/service-worker.js"],
+        "rules": { "no-restricted-globals": "off" }
+      }
     ]
   },
   "browserslist": {
@@ -49,5 +59,8 @@
       "last 1 firefox version",
       "last 1 safari version"
     ]
+  },
+  "devDependencies": {
+    "fake-indexeddb": "6.2.9"
   }
 }

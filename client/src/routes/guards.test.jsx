@@ -117,4 +117,24 @@ describe("route guards", () => {
     renderAt("/", { userId: "u1", token: "t" }, { from: { pathname: "//evil.com" } });
     expect(screen.getByText("app home")).toBeInTheDocument();
   });
+
+  it("RequireAuth keeps an expired-session user out of every network page and sends them to sign in", () => {
+    renderAt("/secret", { userId: "u1", isAdmin: false, expired: true });
+    expect(screen.getByText("signin from:/secret")).toBeInTheDocument();
+    expect(screen.queryByText("protected page")).not.toBeInTheDocument();
+    expect(mockProtectedApi).not.toHaveBeenCalled();
+  });
+
+  it("an expired-session user reaches the sign-in page (no redirect loop) and never the admin page", () => {
+    renderAt("/signin", { userId: "u1", isAdmin: false, expired: true });
+    expect(screen.getByText("signin from:none")).toBeInTheDocument();
+    renderAt("/app/admin", { userId: "u1", isAdmin: true, expired: true });
+    expect(screen.queryByText("admin page")).not.toBeInTheDocument();
+    expect(mockAdminApi).not.toHaveBeenCalled();
+  });
+
+  it("SignedOutOnly shows the landing page to an expired-session user", () => {
+    renderAt("/", { userId: "u1", isAdmin: false, expired: true });
+    expect(screen.getByText("landing from:none")).toBeInTheDocument();
+  });
 });

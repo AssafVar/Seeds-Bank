@@ -1,5 +1,5 @@
 import React from "react";
-import { Outlet, matchPath, useLocation } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import Box from "@mui/material/Box";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
@@ -10,6 +10,8 @@ import BottomNav from "./BottomNav";
 import Rail from "./Rail";
 import { BOTTOM_NAV_HEIGHT } from "./constants";
 import SkipLink from "./SkipLink";
+import UpdateAlert from "./UpdateAlert";
+import { isScoreSessionPath } from "./scoreRoute";
 
 // The signed-in app frame: a rail on tablet/desktop, a bottom bar on phones, and
 // a full-width content area with 24px gutters (16px on phones).
@@ -19,7 +21,7 @@ function AppShell() {
   const { pathname } = useLocation();
   const { activeUser } = useAuth() ?? {};
   // A scoring session is a focused full-screen task: no bottom bar on phones.
-  const showBottomNav = isPhone && !matchPath("/app/projects/:projectId/score", pathname);
+  const showBottomNav = isPhone && !isScoreSessionPath(pathname);
 
   return (
     <PhotosProvider key={activeUser?.userId ?? "signed-out"}>
@@ -45,6 +47,7 @@ function AppShell() {
           outline: "none",
         }}
       >
+        <UpdateAlert />
         <PageErrorBoundary resetKey={pathname}>
           <Outlet />
         </PageErrorBoundary>

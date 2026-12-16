@@ -1,6 +1,8 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
+import "../test-utils/idb";
+import { confirmUser } from "../services/serverCalls";
 import useAuth from "../hooks/useAuth";
-import AuthProvider from "./AuthProvider";
+import AuthProvider, { EXPIRED_SESSION_MAX_MS } from "./AuthProvider";
 
 jest.mock("../services/serverCalls", () => ({ confirmUser: jest.fn() }));
 
@@ -83,5 +85,143 @@ describe("AuthProvider stored session", () => {
       </AuthProvider>
     );
     expect(screen.getByText(expected)).toBeInTheDocument();
+  });
+});
+
+
+describe("AuthProvider expired session (offline-only mode, 3 days)", () => {
+  const USER_ID = "AAAAAAAAAAAAAAAAAAAAAA";
+  const DAY = 24 * 60 * 60 * 1000;
+  const expiredToken = () => makeToken({ exp: Math.floor(Date.now() / 1000) - 60 });
+  const stored = (overrides = {}) =>
+    localStorage.setItem(
+      "activeUser",
+      JSON.stringify({ userId: USER_ID, token: expiredToken(), isAdmin: true, userName: "Ann", signedInAt: Date.now() - DAY, ...overrides })
+    );
+  function Full() {
+    const { activeUser, onLogout, onLogin } = useAuth();
+    return (
+      <div>
+        <div>{activeUser ? `user:${activeUser.userId} expired:${String(activeUser.expired)} admin:${String(activeUser.isAdmin)} token:${String(activeUser.token)}` : "signed-out"}</div>
+        <button onClick={() => onLogout()}>logout</button>
+        <button onClick={() => onLogin("a@b.c", "pw", "login")}>login</button>
+      </div>
+    );
+  }
+  const renderFull = () => render(<AuthProvider><Full /></AuthProvider>);
+
+  beforeEach(() => {
+    localStorage.clear();
+    jest.clearAllMocks();
+  });
+
+  it("names the window as a constant of 3 days", () => {
+    expect(EXPIRED_SESSION_MAX_MS).toBe(3 * DAY);
+  });
+
+  it("keeps the user id, drops the token and the admin flag, and rewrites storage without the token", () => {
+    stored();
+    renderFull();
+    expect(screen.getByText(`user:${USER_ID} expired:true admin:false token:undefined`)).toBeInTheDocument();
+    const saved = JSON.parse(localStorage.getItem("activeUser"));
+    expect(saved).toMatchObject({ userId: USER_ID, expired: true, isAdmin: false, userName: "Ann" });
+    expect(saved.token).toBeUndefined();
+    expect(JSON.stringify(saved)).not.toContain(".sig");
+  });
+
+  it("an already-reduced expired session is restored on the next load", () => {
+    stored();
+    renderFull().unmount();
+    renderFull();
+    expect(screen.getByText(/expired:true/)).toBeInTheDocument();
+  });
+
+  it("is signed out once 3 days have passed since the last sign-in", () => {
+    stored({ signedInAt: Date.now() - EXPIRED_SESSION_MAX_MS - 1000 });
+    renderFull();
+    expect(screen.getByText("signed-out")).toBeInTheDocument();
+    expect(localStorage.getItem("activeUser")).toBeNull();
+  });
+
+  it.each([
+    ["no sign-in time", { signedInAt: undefined }],
+    ["a sign-in time in the future", { signedInAt: Date.now() + DAY }],
+    ["a non-numeric sign-in time", { signedInAt: "yesterday" }],
+    ["a user id that is not 22 url-safe characters", { userId: "../../x" }],
+  ])("is signed out with %s", (_label, overrides) => {
+    stored(overrides);
+    renderFull();
+    expect(screen.getByText("signed-out")).toBeInTheDocument();
+    expect(localStorage.getItem("activeUser")).toBeNull();
+  });
+
+  it("a tokenless record is not a session unless it is a marked expired one inside the window", () => {
+    localStorage.setItem("activeUser", JSON.stringify({ userId: USER_ID, signedInAt: Date.now() }));
+    renderFull();
+    expect(screen.getByText("signed-out")).toBeInTheDocument();
+  });
+
+  it("a valid token still gives a normal session (and nothing is marked expired)", () => {
+    stored({ token: makeToken({ exp: Math.floor(Date.now() / 1000) + 3600 }), isAdmin: true });
+    renderFull();
+    expect(screen.getByText(/expired:undefined admin:true/)).toBeInTheDocument();
+  });
+
+  it("signing in records the sign-in time and replaces an expired session", async () => {
+    stored();
+    confirmUser.mockResolvedValue({ data: { userId: USER_ID, token: makeToken({ exp: Math.floor(Date.now() / 1000) + 7200 }), isAdmin: false } });
+    renderFull();
+    await act(async () => {
+      screen.getByText("login").click();
+    });
+    const saved = JSON.parse(localStorage.getItem("activeUser"));
+    expect(saved.signedInAt).toBeGreaterThan(Date.now() - 5000);
+    expect(saved.expired).toBeUndefined();
+    expect(screen.getByText(/expired:undefined/)).toBeInTheDocument();
+  });
+
+  it("sign-out never touches IndexedDB", async () => {
+    const deleteDatabase = jest.spyOn(window.indexedDB, "deleteDatabase");
+    const clear = jest.spyOn(window.IDBObjectStore.prototype, "clear");
+    stored();
+    renderFull();
+    await act(async () => {
+      screen.getByText("logout").click();
+    });
+    expect(screen.getByText("signed-out")).toBeInTheDocument();
+    expect(localStorage.getItem("activeUser")).toBeNull();
+    expect(deleteDatabase).not.toHaveBeenCalled();
+    expect(clear).not.toHaveBeenCalled();
+    deleteDatabase.mockRestore();
+    clear.mockRestore();
+  });
+
+  it("follows a sign-out and a different sign-in made in another tab", () => {
+    stored({ token: makeToken({ exp: Math.floor(Date.now() / 1000) + 3600 }) });
+    renderFull();
+    expect(screen.getByText(new RegExp(`user:${USER_ID}`))).toBeInTheDocument();
+    // another tab signs out
+    localStorage.removeItem("activeUser");
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "activeUser", newValue: null }));
+    });
+    expect(screen.getByText("signed-out")).toBeInTheDocument();
+    // another tab signs in as someone else
+    const OTHER = "BBBBBBBBBBBBBBBBBBBBBB";
+    localStorage.setItem("activeUser", JSON.stringify({ userId: OTHER, token: makeToken({ exp: Math.floor(Date.now() / 1000) + 3600 }) }));
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "activeUser" }));
+    });
+    expect(screen.getByText(new RegExp(`user:${OTHER}`))).toBeInTheDocument();
+  });
+
+  it("ignores storage changes to other keys", () => {
+    stored({ token: makeToken({ exp: Math.floor(Date.now() / 1000) + 3600 }) });
+    renderFull();
+    localStorage.removeItem("activeUser");
+    act(() => {
+      window.dispatchEvent(new StorageEvent("storage", { key: "sb-color-mode" }));
+    });
+    expect(screen.getByText(new RegExp(`user:${USER_ID}`))).toBeInTheDocument();
   });
 });

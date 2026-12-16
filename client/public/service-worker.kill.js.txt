@@ -1,0 +1,44 @@
+/* Seeds-Bank service worker KILL SWITCH. This file is NOT served as a script.
+ *
+ * Use it when a deployed service worker is broken and must be removed from
+ * every phone without asking anyone to clear site data (clearing site data
+ * would also wipe the unsent offline queue).
+ *
+ * Runbook
+ *  1. In the deployed image or build folder, replace service-worker.js with
+ *     this file's contents (keep the name "service-worker.js"). Keep the other
+ *     files. The server sends Cache-Control: no-cache for that file, so every
+ *     phone fetches it on its next visit.
+ *  2. Each phone installs this worker, which deletes our caches, unregisters
+ *     itself and reloads the open pages. The app then runs without a worker.
+ *  3. Ship the fix, then redeploy the real service-worker.js. Phones register
+ *     it again on their next visit.
+ *
+ * It never touches IndexedDB: the unsent queue stays on the phone.
+ * Covered by src/sw/killSwitch.test.js. Keep this file free of any other code.
+ */
+self.addEventListener("install", function () {
+  self.skipWaiting();
+});
+
+self.addEventListener("activate", function (event) {
+  event.waitUntil(
+    (async function () {
+      var names = await caches.keys();
+      await Promise.all(
+        names
+          .filter(function (name) {
+            return name.indexOf("workbox-") === 0 || name.indexOf("sb-") === 0;
+          })
+          .map(function (name) {
+            return caches.delete(name);
+          })
+      );
+      await self.registration.unregister();
+      var windows = await self.clients.matchAll({ type: "window" });
+      windows.forEach(function (client) {
+        client.navigate(client.url);
+      });
+    })()
+  );
+});

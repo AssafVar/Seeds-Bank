@@ -1,8 +1,17 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import AuthContext from '../contexts/AuthContext.js';
 import { confirmUser } from '../services/serverCalls';
 
 const STORAGE_KEY = 'activeUser';
+
+// A phone opened in the field after the 2 hour login has run out keeps the
+// person's id (never the token) for this long after the last sign-in, so the
+// offline queue of that user can still be opened. After that: signed out.
+export const EXPIRED_SESSION_MAX_MS = 3 * 24 * 60 * 60 * 1000;
+
+// Same shape the server gives (22 url-safe characters); the id names the
+// per-user offline database, so it is checked before it is trusted.
+const USER_ID_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 
 // Reads the exp claim (seconds since epoch) from a JWT payload without any
 // library. The signature is NOT verified here - the server does that on every
@@ -22,8 +31,25 @@ function isTokenExpired(token) {
     }
 }
 
-// Returns the stored session or null. Corrupt JSON, a missing token or userId,
-// or an expired token all count as signed out and clear the stored value.
+function isWithinExpiredWindow(signedInAt) {
+    if (typeof signedInAt !== 'number' || !Number.isFinite(signedInAt)) return false;
+    const age = Date.now() - signedInAt;
+    // A sign-in time in the future would stretch the window: not trusted.
+    return age >= 0 && age <= EXPIRED_SESSION_MAX_MS;
+}
+
+// The kept form of a session whose token has run out: id and display fields
+// stay, the token goes, admin is never granted, nothing extends the old token.
+function toExpiredSession(user) {
+    const kept = {...user, isAdmin: false, expired: true};
+    delete kept.token;
+    return kept;
+}
+
+// Returns the stored session or null. Corrupt JSON, a missing userId, or a
+// session that is neither valid nor inside the 3 day offline window count as
+// signed out and clear the stored value. A valid-looking token that has expired
+// becomes an "expired" session (no token, not admin) while inside the window.
 function readStoredUser() {
     let raw;
     try {
@@ -34,14 +60,21 @@ function readStoredUser() {
     if (!raw) return null;
     try {
         const user = JSON.parse(raw);
-        const valid =
-            user && typeof user === 'object' &&
-            typeof user.token === 'string' && user.token &&
-            typeof user.userId === 'string' && user.userId;
-        if (valid && !isTokenExpired(user.token)) {
+        const isObject = user && typeof user === 'object';
+        const hasUserId = isObject && typeof user.userId === 'string' && user.userId;
+        const hasToken = isObject && typeof user.token === 'string' && user.token;
+        if (hasUserId && hasToken && !isTokenExpired(user.token)) {
             // isAdmin only gates the UI (the server's AdminOnly policy decides), but a
             // tampered non-boolean value must not show admin screens.
             return {...user, isAdmin: user.isAdmin === true};
+        }
+        const canKeepExpired =
+            hasUserId && USER_ID_PATTERN.test(user.userId) && isWithinExpiredWindow(user.signedInAt) &&
+            (hasToken ? isTokenExpired(user.token) : user.expired === true);
+        if (canKeepExpired) {
+            const expired = toExpiredSession(user);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(expired)); // drops the old token from storage
+            return expired;
         }
     } catch (e) {
         // fall through to clearing
@@ -57,11 +90,24 @@ function readStoredUser() {
 function AuthProvider({children}) {
     const [activeUser, setActiveUser] = useState(readStoredUser);
 
+    // Another tab signed out, or signed in as someone else: follow it. The
+    // storage event only fires in the OTHER tabs, so this never loops.
+    useEffect(() => {
+        function onStorage(event) {
+            if (event.key !== STORAGE_KEY && event.key !== null) return;
+            setActiveUser(readStoredUser());
+        }
+        window.addEventListener('storage', onStorage);
+        return () => window.removeEventListener('storage', onStorage);
+    }, []);
+
     async function handleLogin(email, password, register) {
         const response = await confirmUser(email, password, register);
         if (register === "login") {
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(response.data));
-          setActiveUser(response.data);
+          // signedInAt starts the 3 day offline window; the server never sends it.
+          const session = {...response.data, signedInAt: Date.now()};
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
+          setActiveUser(session);
         }
         return response;
     }
@@ -70,7 +116,9 @@ function AuthProvider({children}) {
         setActiveUser(null);
       }
     function updateActiveUser(patch) {
-        const updatedUser = { ...activeUser, ...patch };
+        // A fresh token from the server (password change) is a fresh sign-in.
+        const refreshed = typeof patch?.token === 'string' && patch.token ? { signedInAt: Date.now() } : {};
+        const updatedUser = { ...activeUser, ...patch, ...refreshed };
         localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedUser));
         setActiveUser(updatedUser);
     }

@@ -48,6 +48,16 @@ describe("HomePage", () => {
     await waitFor(() => expect(getSiteContent).toHaveBeenCalled());
   });
 
+  it("treats an expired session as signed out: no welcome-back line, sign-up offered", async () => {
+    getSiteContent.mockResolvedValue(null);
+    renderWithProviders(<HomePage />, {
+      authValue: buildAuthValue({ activeUser: { userName: "Casey", expired: true, isAdmin: false } }),
+    });
+    expect(screen.queryByText(/Welcome back/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Open the app/ })).not.toBeInTheDocument();
+    await waitFor(() => expect(getSiteContent).toHaveBeenCalled());
+  });
+
   it("shows a loading placeholder while the site content loads", async () => {
     getSiteContent.mockReturnValue(new Promise(() => {}));
 

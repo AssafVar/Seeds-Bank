@@ -1,6 +1,7 @@
 import React from "react";
 import { Navigate, Outlet, useLocation } from "react-router-dom";
 import useAuth from "../hooks/useAuth";
+import { isOfflineCapable } from "../offline/routeModes";
 import { DEFAULT_APP_PATH, safeAppPath } from "./returnTo";
 
 // Layout-route guards. They render <Navigate> (never navigate() during render)
@@ -13,6 +14,12 @@ export function RequireAuth() {
   const location = useLocation();
   if (!isReady) return null;
   if (!activeUser) {
+    return <Navigate to="/signin" replace state={{ from: location }} />;
+  }
+  // The token ran out but the person is inside the 3 day offline window: only
+  // offline-capable routes open. Everything else asks them to sign in (a page
+  // that mounted would fire calls that get a 401 and wipe the session).
+  if (activeUser.expired && !isOfflineCapable(location.pathname)) {
     return <Navigate to="/signin" replace state={{ from: location }} />;
   }
   return <Outlet />;
@@ -34,7 +41,8 @@ export function RequireAdmin() {
 export function SignedOutOnly() {
   const { activeUser } = useAuth();
   const location = useLocation();
-  if (activeUser) {
+  // An expired session counts as signed out here, so the sign-in page opens.
+  if (activeUser && !activeUser.expired) {
     return <Navigate to={safeAppPath(location.state?.from) ?? DEFAULT_APP_PATH} replace />;
   }
   return <Outlet />;

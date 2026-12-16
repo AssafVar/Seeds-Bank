@@ -23,6 +23,10 @@ jobs:
           cache-dependency-path: client/package-lock.json
       - run: npm ci
       - run: npm test -- --watchAll=false --coverage
+      - run: npx eslint src
+      - run: npm run build
+      # The service worker must exist and must not precache /api or source maps.
+      - run: node scripts/check-sw.js
 
   server:
     name: Server (.NET)

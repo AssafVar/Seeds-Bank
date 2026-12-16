@@ -4,14 +4,14 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Typography from "@mui/material/Typography";
-import useAuth from "../../hooks/useAuth";
+import useSignedInUser from "../../hooks/useSignedInUser";
 import useDocumentTitle from "../../hooks/useDocumentTitle";
 import { cardBodySx, cardSx, eyebrowSx, pageTitleSx, sectionSx } from "../../styles/publicStyle";
 import { CAPABILITIES } from "./capabilities";
 
 // About and Functionality in one page (/functionality redirects here).
 function AboutPage() {
-  const { activeUser } = useAuth();
+  const activeUser = useSignedInUser();
   useDocumentTitle("About · Seeds Bank");
 
   return (

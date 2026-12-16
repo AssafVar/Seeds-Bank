@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../test-utils/renderWithProviders.jsx";
 import { setPrefersDark } from "../test-utils/mockMatchMedia";
@@ -97,5 +97,27 @@ describe("ColorModeProvider", () => {
     userEvent.click(screen.getByRole("button", { name: "set banana" }));
     expect(screen.getByText("pref:dark mode:dark")).toBeInTheDocument();
     expect(localStorage.getItem("sb-color-mode")).toBe("dark");
+  });
+});
+
+describe("ColorModeProvider theme-color tags", () => {
+  afterEach(() => {
+    localStorage.clear();
+    document.head.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.remove());
+  });
+
+  it("sets the browser bar colour for the chosen mode", () => {
+    const tag = document.createElement("meta");
+    tag.setAttribute("name", "theme-color");
+    tag.setAttribute("content", "x");
+    document.head.appendChild(tag);
+    localStorage.setItem("sb-color-mode", "dark");
+    renderWithProviders(<div />);
+    const dark = tag.getAttribute("content");
+    expect(dark).toMatch(/^#/);
+    cleanup();
+    localStorage.setItem("sb-color-mode", "light");
+    renderWithProviders(<div />);
+    expect(tag.getAttribute("content")).not.toBe(dark);
   });
 });
