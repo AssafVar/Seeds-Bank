@@ -12,6 +12,7 @@ import LinkOffOutlinedIcon from "@mui/icons-material/LinkOffOutlined";
 import LinkOutlinedIcon from "@mui/icons-material/LinkOutlined";
 import { addedAt, dayMonth, formatBytes, todayLocal } from "../../libs/photos";
 import { InlineSpinner } from "../common/Spinner.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 export const CAPTION_MAX = 200;
 const COUNTER_FROM = 160;
@@ -81,9 +82,9 @@ export default function PhotoDetails({ photo, form, onForm, traits, dirty, savin
       />
 
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
-        <Button type="submit" variant="contained" disabled={!dirty || saving} sx={{ minHeight: 44, minWidth: 96 }}>
+        <NeedsSignalButton type="submit" variant="contained" disabled={!dirty || saving} sx={{ minHeight: 44, minWidth: 96 }}>
           {saving ? <InlineSpinner size={20} /> : "Save"}
-        </Button>
+        </NeedsSignalButton>
         <Button onClick={onCancel} disabled={!dirty || saving} sx={{ minHeight: 44 }}>Cancel</Button>
         {savedNote && (
           <Typography component="span" role="status" variant="body2" color="text.secondary" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>

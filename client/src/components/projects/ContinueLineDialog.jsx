@@ -13,6 +13,7 @@ import { LINE_NAME_PATTERN, errorInfo, pluralPlants } from "../../libs/pedigree"
 import DialogModal from "../dialog/DialogModal.jsx";
 import FieldError from "./FieldError.jsx";
 import FormDialog from "./FormDialog.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const latestLabel = (line) => (line.populations ?? []).find((p) => p.isLatestGeneration)?.label ?? line.populations?.[0]?.label ?? "";
 
@@ -99,9 +100,9 @@ export default function ContinueLineDialog({ line, existingNames = [], onClose, 
           <Button onClick={requestClose} disabled={busy} sx={{ minHeight: 44 }}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={busy || duplicate} variant="contained" sx={{ minHeight: 44 }}>
+          <NeedsSignalButton onClick={submit} disabled={busy || duplicate} variant="contained" sx={{ minHeight: 44 }}>
             Create new line
-          </Button>
+          </NeedsSignalButton>
         </DialogActions>
       </FormDialog>
       <DialogModal

@@ -21,6 +21,7 @@ import FieldError from "./FieldError.jsx";
 import FormDialog from "./FormDialog.jsx";
 import ParentPicker from "./ParentPicker.jsx";
 import SeasonPlaceFields, { useProjectFields } from "./SeasonPlaceFields.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const TITLES = { add: "Add plant", founder: "Add plant", cross: "Cross plants", self: "Self this plant" };
 const SAVE_FAILED = "Could not save the plant. Nothing was changed.";
@@ -346,22 +347,25 @@ export default function AddPlantDialog({ mode = "add", preset = {}, userId, proj
           <Button onClick={requestClose} disabled={submitting} sx={{ minHeight: 44 }}>
             Cancel
           </Button>
-          <Button
+          <NeedsSignalButton
             onClick={() => submit(true)}
             disabled={submitting}
+            caption={false}
+            aria-describedby="add-plant-needs-signal"
             variant={isFounderMode ? "contained" : "text"}
             sx={{ minHeight: 44 }}
           >
             Save and add another
-          </Button>
-          <Button
+          </NeedsSignalButton>
+          <NeedsSignalButton
             onClick={() => submit(false)}
             disabled={submitting}
+            captionId="add-plant-needs-signal"
             variant={isFounderMode ? "outlined" : "contained"}
             sx={{ minHeight: 44 }}
           >
             {mode === "cross" ? "Cross plants" : mode === "self" ? "Self this plant" : "Add plant"}
-          </Button>
+          </NeedsSignalButton>
         </DialogActions>
       </FormDialog>
       <DialogModal

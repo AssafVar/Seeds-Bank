@@ -6,6 +6,7 @@ import DialogContent from "@mui/material/DialogContent";
 import { currentSeasonAndYear, errorInfo } from "../../libs/pedigree";
 import FormDialog from "./FormDialog.jsx";
 import SeasonPlaceFields, { useProjectFields } from "./SeasonPlaceFields.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 export default function NewPopulationDialog({ line, userId, projectId, onClose, onSubmit }) {
   const fields = useProjectFields(userId, projectId);
@@ -44,9 +45,9 @@ export default function NewPopulationDialog({ line, userId, projectId, onClose, 
         <Button onClick={onClose} disabled={busy} sx={{ minHeight: 44 }}>
           Cancel
         </Button>
-        <Button onClick={submit} disabled={busy} variant="contained" sx={{ minHeight: 44 }}>
+        <NeedsSignalButton onClick={submit} disabled={busy} variant="contained" sx={{ minHeight: 44 }}>
           Create population
-        </Button>
+        </NeedsSignalButton>
       </DialogActions>
     </FormDialog>
   );

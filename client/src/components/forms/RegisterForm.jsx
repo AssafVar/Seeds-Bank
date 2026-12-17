@@ -1,10 +1,13 @@
-import { Alert, Box, Button, Link as MuiLink, TextField, Typography } from '@mui/material';
+import { Alert, Box, Link as MuiLink, TextField, Typography } from '@mui/material';
 import React, { useEffect, useRef, useState } from 'react';
+import CloudOffOutlinedIcon from "@mui/icons-material/CloudOffOutlined";
 import useAuth from '../../hooks/useAuth';
 import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
 import { DEFAULT_APP_PATH, safeAppPath } from '../../routes/returnTo';
 import { extractErrorMessage } from '../../services/serverCalls';
+import useConnectivity from '../../hooks/useConnectivity';
 import { InlineSpinner } from '../common/Spinner.jsx';
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8;
@@ -27,6 +30,7 @@ function RegisterForm({isSignup}) {
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const {onLogin} = useAuth();
+    const offline = useConnectivity().status === "offline";
     const navigate = useNavigate();
     const location = useLocation();
 
@@ -112,6 +116,11 @@ function RegisterForm({isSignup}) {
           noValidate
           sx={{ display: "flex", flexDirection: "column", gap: 2, mt: 1 }}
         >
+            {offline && (
+                <Alert severity="info" variant="outlined" role="note" icon={<CloudOffOutlinedIcon fontSize="inherit" />}>
+                    {isSignup ? "Needs signal to sign up." : "Needs signal to sign in."}
+                </Alert>
+            )}
             <TextField
                 label="Email" type="email" fullWidth required
                 value={email} autoComplete="email" onChange={changeField("email", setEmail)}
@@ -136,9 +145,9 @@ function RegisterForm({isSignup}) {
                     value={confirmPassword} onChange={changeField("confirmPassword", setConfirmPassword)}
                 />
             )}
-            <Button type="submit" variant="contained" size="large" fullWidth disabled={isSubmitting} sx={{ minHeight: 44 }}>
+            <NeedsSignalButton type="submit" variant="contained" size="large" fullWidth disabled={isSubmitting} sx={{ minHeight: 44 }}>
                 {isSubmitting ? <InlineSpinner size={24} /> : (isSignup ? "Create Account" : "Log In")}
-            </Button>
+            </NeedsSignalButton>
             {registerError && <Alert severity="error" role="alert">{registerError}</Alert>}
             {registerMessage && <Alert severity="success" role="status">{registerMessage}</Alert>}
             <Typography variant="body2" textAlign="left">

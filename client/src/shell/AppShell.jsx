@@ -5,6 +5,8 @@ import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
 import PageErrorBoundary from "../components/common/PageErrorBoundary";
 import useAuth from "../hooks/useAuth";
+import OfflineGate from "../components/offline/OfflineGate";
+import OfflineUiProvider from "../components/offline/OfflineUiProvider";
 import PhotosProvider from "../components/photos/PhotosProvider.jsx";
 import BottomNav from "./BottomNav";
 import Rail from "./Rail";
@@ -24,6 +26,7 @@ function AppShell() {
   const showBottomNav = isPhone && !isScoreSessionPath(pathname);
 
   return (
+    <OfflineUiProvider>
     <PhotosProvider key={activeUser?.userId ?? "signed-out"}>
     <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default", color: "text.primary" }}>
       <SkipLink />
@@ -49,12 +52,15 @@ function AppShell() {
       >
         <UpdateAlert />
         <PageErrorBoundary resetKey={pathname}>
-          <Outlet />
+          <OfflineGate>
+            <Outlet />
+          </OfflineGate>
         </PageErrorBoundary>
       </Box>
       {showBottomNav && <BottomNav />}
     </Box>
     </PhotosProvider>
+    </OfflineUiProvider>
   );
 }
 

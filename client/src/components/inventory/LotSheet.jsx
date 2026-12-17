@@ -8,6 +8,7 @@ import Typography from "@mui/material/Typography";
 import { NOTE_MAX, STORAGE_MAX, describeSeedError, lotsLabel, localToday, parentLabel, seedsLabel, shortDate, validateLotForm } from "../../libs/seeds";
 import { addSeedLot, getSeedLot, getSeedLots, updateSeedLot } from "../../services/serverCalls";
 import SeedSheet, { stackedAction } from "../seeds/SeedSheet.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const fromRow = (row, mode) =>
   mode === "edit"
@@ -133,9 +134,9 @@ export default function LotSheet({ mode, row, userId, projectId, focusCount, onC
       actions={
         <>
           <Button disabled={busy} onClick={onClose} sx={{ minHeight: 44 }}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={busy || (editing && !changed)} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
+          <NeedsSignalButton type="submit" variant="contained" disabled={busy || (editing && !changed)} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
             {busy ? "Saving…" : editing ? "Save changes" : "Save harvest"}
-          </Button>
+          </NeedsSignalButton>
         </>
       }
     >

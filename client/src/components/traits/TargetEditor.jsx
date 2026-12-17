@@ -12,6 +12,7 @@ import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { isDirty, isRankedType, targetLine, validateDraft } from "../../libs/targets";
 import { CutFields, FieldLabel, Segmented, StatusChip, UnsavedChip, WantedSelect, directionOptions, weightOptions } from "./TargetFields.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const TEXT_INFO = "Text is for notes only. It never ranks or cuts plants, so there is nothing to set.";
 
@@ -140,7 +141,7 @@ export default function TargetEditor({ trait, editing, open, onToggle, toggleRef
           </Box>
 
           <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 1 }}>
-            <Button
+            <NeedsSignalButton
               variant="contained"
               onClick={save}
               disabled={!dirty || row.saving}
@@ -148,7 +149,7 @@ export default function TargetEditor({ trait, editing, open, onToggle, toggleRef
               sx={{ minHeight: 44, flex: { sm: 1 } }}
             >
               {row.saving ? "Saving…" : "Save target"}
-            </Button>
+            </NeedsSignalButton>
             <Button onClick={cancel} disabled={row.saving} sx={{ minHeight: 44 }}>Cancel</Button>
           </Box>
         </Box>

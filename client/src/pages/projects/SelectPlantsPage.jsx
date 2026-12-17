@@ -45,6 +45,7 @@ import {
   emptyReason, isIdParam, isManualMode, matchesFilter, parseView, populationLabel, viewSearch,
 } from "../../libs/selection";
 import { srOnlySx } from "../../styles/selectionStyle";
+import NeedsSignalButton from "../../components/offline/NeedsSignalButton.jsx";
 
 const UNDO_MS = 10000;
 const plantsWord = (n) => `${n} ${n === 1 ? "plant" : "plants"}`;
@@ -629,7 +630,7 @@ function SelectPlants({ populationId }) {
         </DialogContent>
         <DialogActions>
           <Button disabled={markAll.status === "saving"} onClick={() => setMarkAll({ status: "idle", items: [] })} sx={{ minHeight: 44 }}>Cancel</Button>
-          <Button variant="contained" disabled={markAll.status === "saving"} onClick={confirmMarkAll} sx={{ minHeight: 44 }}>Mark as reviewed</Button>
+          <NeedsSignalButton variant="contained" disabled={markAll.status === "saving"} onClick={confirmMarkAll} sx={{ minHeight: 44 }}>Mark as reviewed</NeedsSignalButton>
         </DialogActions>
       </Dialog>
 

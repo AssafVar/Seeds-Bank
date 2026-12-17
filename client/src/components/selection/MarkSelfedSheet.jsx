@@ -10,6 +10,7 @@ import Typography from "@mui/material/Typography";
 import { addDays, describeSeedError, localToday, plantsLabel, tagList } from "../../libs/seeds";
 import { selfBatch } from "../../services/serverCalls";
 import SeedSheet, { stackedAction } from "../seeds/SeedSheet.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const MAX_CHIPS = 12;
 const newId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(16).slice(2)}`);
@@ -107,9 +108,9 @@ export default function MarkSelfedSheet({ open, plants, userId, projectId, popul
       actions={
         <>
           <Button disabled={busy} onClick={onClose} sx={{ minHeight: 44 }}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={busy} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
+          <NeedsSignalButton type="submit" variant="contained" disabled={busy} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
             {busy ? "Saving…" : `Mark ${plants.length.toLocaleString()} selfed`}
-          </Button>
+          </NeedsSignalButton>
         </>
       }
     >

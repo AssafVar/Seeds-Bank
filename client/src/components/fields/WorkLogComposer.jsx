@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import FormControl from "@mui/material/FormControl";
 import FormHelperText from "@mui/material/FormHelperText";
@@ -13,6 +12,7 @@ import Typography from "@mui/material/Typography";
 import AddIcon from "@mui/icons-material/Add";
 import { createFieldWorkLog, extractErrorMessage, getWorkers } from "../../services/serverCalls";
 import { todayInputValue } from "../../libs/season.js";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 export const NOTE_MAX = 500;
 export const HOURS_MAX = 24;
@@ -157,9 +157,9 @@ export default function WorkLogComposer({ userId, projectId, fieldId, subFields 
         helperText={`${note.length}/${NOTE_MAX}`}
       />
       {formError && <Alert severity="error">{formError}</Alert>}
-      <Button type="submit" variant="contained" startIcon={<AddIcon />} disabled={saving || noWorkers} sx={{ minHeight: 44 }}>
+      <NeedsSignalButton type="submit" variant="contained" startIcon={<AddIcon />} disabled={saving || noWorkers} sx={{ minHeight: 44 }}>
         Add to journal
-      </Button>
+      </NeedsSignalButton>
     </Box>
   );
 }

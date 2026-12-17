@@ -42,6 +42,7 @@ import { newPhotoId } from "../../libs/photos";
 import useScorePhotos from "../../hooks/useScorePhotos";
 import PopulationMenu from "../selection/PopulationMenu.jsx";
 import PhotoUploadChip from "../photos/PhotoUploadChip.jsx";
+import StatusSlot from "../offline/StatusSlot.jsx";
 import ScorePhotoBlock from "../photos/ScorePhotoBlock.jsx";
 
 const STRIP_MAX = 30;
@@ -366,7 +367,9 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
       <Box sx={{ flex: 1, minWidth: 0 }}>
         <Typography variant="h6" component="h1" noWrap ref={phase === "done" ? doneRef : undefined} tabIndex={phase === "done" ? -1 : undefined} sx={{ outline: "none" }}>{phase === "run" ? `Scoring ${trait.name}` : "Session finished"}</Typography>
       </Box>
-      {phase === "run" && <PhotoUploadChip sending={photos.sending} failed={photos.failed.length} onJump={jumpToFailed} />}
+      <StatusSlot>
+        {phase === "run" && <PhotoUploadChip sending={photos.sending} failed={photos.failed.length} onJump={jumpToFailed} />}
+      </StatusSlot>
       <IconButton aria-label="Close scoring session" onClick={requestClose} sx={{ width: 44, height: 44 }}>
         <CloseIcon />
       </IconButton>

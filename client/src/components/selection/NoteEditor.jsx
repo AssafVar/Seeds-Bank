@@ -4,6 +4,7 @@ import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import TextField from "@mui/material/TextField";
 import { NOTE_MAX } from "../../libs/selection";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 // Opens inline (never a sheet, so the keyboard cannot hide it). A longer paste
 // shows an error instead of being cut. An unsaved note warns before the tab closes.
@@ -38,7 +39,7 @@ export default function NoteEditor({ initial = "", busy = false, error = "", onS
         size="small"
       />
       <Box sx={{ display: "flex", gap: 1 }}>
-        <Button
+        <NeedsSignalButton
           variant="contained"
           disabled={tooLong || busy}
           onClick={() => onSave(text.trim())}
@@ -46,7 +47,7 @@ export default function NoteEditor({ initial = "", busy = false, error = "", onS
           sx={{ minHeight: 44 }}
         >
           Save note
-        </Button>
+        </NeedsSignalButton>
         <Button onClick={onCancel} disabled={busy} sx={{ minHeight: 44 }}>Cancel</Button>
       </Box>
     </Box>

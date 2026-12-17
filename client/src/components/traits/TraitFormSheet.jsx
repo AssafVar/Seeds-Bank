@@ -18,6 +18,7 @@ import AddIcon from "@mui/icons-material/Add";
 import CloseIcon from "@mui/icons-material/Close";
 import { DIRECTIONS, TRAIT_TYPES, errorDetails, typeName } from "../../libs/traits";
 import TraitPreview from "./TraitPreview.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 export const NAME_MAX = 100;
 export const UNIT_MAX = 20;
@@ -381,9 +382,9 @@ export default function TraitFormSheet({ mode, trait, preset, onClose, onSubmit 
         <Box sx={{ display: "flex", justifyContent: "flex-end", gap: 1, p: 2, borderTop: 1, borderColor: "divider" }}>
           <Button onClick={onClose} sx={{ minHeight: 44 }}>Cancel</Button>
           {form.type && (
-            <Button type="submit" variant="contained" disabled={saving} sx={{ minHeight: 44 }}>
+            <NeedsSignalButton type="submit" variant="contained" disabled={saving} sx={{ minHeight: 44 }}>
               {saving ? "Saving…" : editing ? "Save changes" : "Add trait"}
-            </Button>
+            </NeedsSignalButton>
           )}
         </Box>
       </Box>

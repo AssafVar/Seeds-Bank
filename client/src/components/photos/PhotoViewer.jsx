@@ -498,6 +498,7 @@ export default function PhotoViewer({ userId, projectId, plantId, tag, photoId, 
           isOpen={deleting}
           title="Delete this photo?"
           confirmLabel="Delete photo"
+          needsSignal
           destructive
           focusCancel
           busy={deleteState.busy}

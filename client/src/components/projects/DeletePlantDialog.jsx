@@ -49,6 +49,7 @@ export default function DeletePlantDialog({ plant, lineName, userId, projectId, 
       isOpen
       title={`Delete ${plant.tag}?`}
       confirmLabel="Delete plant"
+      needsSignal
       destructive
       busy={busy}
       error={error}

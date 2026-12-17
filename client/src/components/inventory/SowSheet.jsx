@@ -24,6 +24,7 @@ import { getFields, getSeedLot, getSeedLots, getSowingPreview, sow } from "../..
 import { srOnlySx } from "../../styles/selectionStyle";
 import SeedSheet, { stackedAction } from "../seeds/SeedSheet.jsx";
 import SowPreviewGroup from "./SowPreviewGroup.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const RETRY_WAIT = 5000;
 const LOT_CODES = ["over_sown", "parent_removed", "lot_not_counted", "lot_not_found"];
@@ -560,9 +561,9 @@ export default function SowSheet({ mode, row, preselected, userId, projectId, ha
         ) : (
           <>
             <Button onClick={back} disabled={busy} sx={{ minHeight: 44 }}>Back</Button>
-            <Button type="submit" variant="contained" disabled={busy || preview.status !== "ready" || stale || Boolean(nameError)} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
+            <NeedsSignalButton type="submit" variant="contained" disabled={busy || preview.status !== "ready" || stale || Boolean(nameError)} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
               {busy ? "Sowing…" : sowLabel}
-            </Button>
+            </NeedsSignalButton>
           </>
         )
       }

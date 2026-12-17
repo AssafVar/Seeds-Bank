@@ -12,6 +12,8 @@ import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
+import StatusSlot from "../offline/StatusSlot";
+import StorageBlockedAlert from "../offline/StorageBlockedAlert";
 import { getPlants } from "../../services/serverCalls";
 import { localToday } from "../../libs/observations";
 import { MAX_SESSION_PLANTS, PLANT_PAGE_SIZE, plural, scopeParams, withoutValue } from "../../libs/scoring";
@@ -118,12 +120,16 @@ export default function ScoreSetup({ userId, projectId, traits, lines, initialLi
 
   return (
     <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); start(); }} sx={{ maxWidth: 560, display: "flex", flexDirection: "column", gap: 2.5 }}>
-      <Box>
-        <Typography variant="h6" component="h1">Score plants</Typography>
-        <Typography variant="body2" color="text.secondary">
-          Record one trait for many plants, one after another. Each value is saved as you go.
-        </Typography>
+      <Box sx={{ display: "flex", alignItems: "flex-start", gap: 1 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <Typography variant="h6" component="h1">Score plants</Typography>
+          <Typography variant="body2" color="text.secondary">
+            Record one trait for many plants, one after another. Each value is saved as you go.
+          </Typography>
+        </Box>
+        <StatusSlot />
       </Box>
+      <StorageBlockedAlert />
 
       <Box component="div" role="radiogroup" aria-label="Trait to score" sx={{ display: "grid", gap: 1 }}>
         <Typography component="div" sx={{ fontWeight: 700 }}>1. Trait</Typography>

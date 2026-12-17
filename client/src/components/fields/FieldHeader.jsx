@@ -22,6 +22,7 @@ import { deleteField, renameField } from "../../services/serverCalls";
 import { STATUS_CHIP_COLOR, statusLabel } from "../../libs/fieldStatus.js";
 import { formatArea, isContainerField, pluralSubFields } from "../../libs/fieldFormat.js";
 import { rollupStatus } from "../../libs/season.js";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 export const NAME_MAX = 100;
 
@@ -73,9 +74,9 @@ function RenameDialog({ open, field, onClose, onSave }) {
           <Button onClick={onClose} sx={{ minHeight: 44 }}>
             Cancel
           </Button>
-          <Button type="submit" variant="contained" disabled={saving} sx={{ minHeight: 44 }}>
+          <NeedsSignalButton type="submit" variant="contained" disabled={saving} sx={{ minHeight: 44 }}>
             Save
-          </Button>
+          </NeedsSignalButton>
         </DialogActions>
       </form>
     </Dialog>
@@ -113,9 +114,9 @@ function DeleteDialog({ open, field, subFieldCount, onClose, onDeleted }) {
         <Button onClick={onClose} sx={{ minHeight: 44 }}>
           Cancel
         </Button>
-        <Button color="error" variant="contained" onClick={confirm} disabled={deleting} sx={{ minHeight: 44 }}>
+        <NeedsSignalButton color="error" variant="contained" onClick={confirm} disabled={deleting} sx={{ minHeight: 44 }}>
           Delete field
-        </Button>
+        </NeedsSignalButton>
       </DialogActions>
     </Dialog>
   );

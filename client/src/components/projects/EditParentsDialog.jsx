@@ -8,6 +8,7 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import { errorInfo } from "../../libs/pedigree";
 import FormDialog from "./FormDialog.jsx";
 import ParentPicker from "./ParentPicker.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const toRef = (ref) => (ref?.plantId ? { plantId: ref.plantId, tag: ref.tag } : null);
 
@@ -95,9 +96,9 @@ export default function EditParentsDialog({ plant, userId, projectId, lineNames,
         <Button onClick={onClose} disabled={busy} sx={{ minHeight: 44 }}>
           Cancel
         </Button>
-        <Button onClick={submit} disabled={busy} variant="contained" sx={{ minHeight: 44 }}>
+        <NeedsSignalButton onClick={submit} disabled={busy} variant="contained" sx={{ minHeight: 44 }}>
           Save
-        </Button>
+        </NeedsSignalButton>
       </DialogActions>
     </FormDialog>
   );
