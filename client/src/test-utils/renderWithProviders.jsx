@@ -9,6 +9,7 @@ export const buildAuthValue = (overrides = {}) => ({
   onLogin: jest.fn(),
   onLogout: jest.fn(),
   updateActiveUser: jest.fn(),
+  expireSession: jest.fn(),
   ...overrides,
 });
 

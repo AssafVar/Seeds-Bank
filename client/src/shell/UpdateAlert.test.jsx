@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { Route, Routes } from "react-router-dom";
 import { renderWithProviders } from "../test-utils/renderWithProviders.jsx";
 import { serviceWorkerUpdates } from "../serviceWorkerRegistration";
+import { OfflineDataContext, defaultOfflineData } from "../components/offline/offlineDataContext";
 import UpdateAlert from "./UpdateAlert";
 
 const tree = (
@@ -62,5 +63,18 @@ describe("UpdateAlert", () => {
     expect(screen.getByText("Couldn't update. Close Seeds-Bank and open it again.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Reload" })).not.toBeInTheDocument();
     jest.useRealTimers();
+  });
+
+  it("tells the person that items waiting on the phone stay through an update, and says nothing when none wait", () => {
+    // the singleton above is still offering (stuck) an update
+    const withItems = { ...defaultOfflineData, summary: { ...defaultOfflineData.summary, waiting: 2, attention: 1 } };
+    const view = renderWithProviders(
+      <OfflineDataContext.Provider value={withItems}>{tree}</OfflineDataContext.Provider>,
+      { route: "/app/projects/p1/lines" }
+    );
+    expect(screen.getByText("3 items waiting on this phone will stay.")).toBeInTheDocument();
+    view.unmount();
+    renderWithProviders(tree, { route: "/app/projects/p1/lines" });
+    expect(screen.queryByText(/waiting on this phone will stay/)).not.toBeInTheDocument();
   });
 });

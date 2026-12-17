@@ -210,6 +210,48 @@ export function describeOfflineStoreContract(name, env) {
       expect(await a.getBundle("p1", "g1")).toBeNull();
     });
 
+    it("removeItem with onlyStatus deletes only an item that still has that status", async () => {
+      const a = await open(USER_A);
+      await a.addItem(obs("o1"));
+      await a.updateItem("o1", { status: "sending" });
+      expect(await a.removeItem("o1", { onlyStatus: "pending" })).toBe(false);
+      expect((await a.getItems()).items).toHaveLength(1);
+      await a.updateItem("o1", { status: "pending" });
+      expect(await a.removeItem("o1", { onlyStatus: "pending" })).toBe(true);
+      expect((await a.getItems()).items).toEqual([]);
+    });
+
+    it("hasData ignores the meta keys and an empty database, and counts records", async () => {
+      const a = await open(USER_A);
+      expect(await a.hasData()).toBe(false);
+      await a.probe();
+      await a.tryLease("tab1", 1000, 10_000);
+      expect(await a.hasData()).toBe(false);
+      await a.addItem(obs("o1"));
+      expect(await a.hasData()).toBe(true);
+      await a.removeItem("o1");
+      expect(await a.hasData()).toBe(false); // seq stays in meta but is not data
+      await a.putBundle({ projectId: "p1", populationId: "g1", serverTime: "t", data: {} });
+      expect(await a.hasData()).toBe(true);
+      await a.deleteBundle("p1", "g1");
+      expect(await a.hasData()).toBe(false);
+      const b = await open(USER_B);
+      await a.addItem(obs("o2"));
+      expect(await b.hasData()).toBe(false);
+    });
+
+    it("listBundles lists this user's prepared populations without their data", async () => {
+      const a = await open(USER_A);
+      await a.putBundle({ projectId: "p1", populationId: "g1", serverTime: "t", data: { plants: [1] } });
+      await a.putBundle({ projectId: "p1", populationId: "g2", serverTime: "t", data: { plants: [2] } });
+      const list = await a.listBundles();
+      expect(list.map((b) => b.populationId).sort()).toEqual(["g1", "g2"]);
+      expect(list[0]).not.toHaveProperty("data");
+      expect(list[0]).toMatchObject({ projectId: "p1", approxBytes: expect.any(Number) });
+      const b = await open(USER_B);
+      expect(await b.listBundles()).toEqual([]);
+    });
+
     it("probe succeeds on a working store", async () => {
       const a = await open(USER_A);
       await expect(a.probe()).resolves.toBeUndefined();

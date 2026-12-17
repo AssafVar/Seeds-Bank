@@ -62,3 +62,37 @@ export const hiddenSx = {
   clip: "rect(0 0 0 0)",
   whiteSpace: "nowrap",
 };
+
+// ---- Sync (PR 7) ----
+// The sync chip: a real button, 32 px visible inside the 44 px slot. Text is always
+// text.primary; only the border and the icon carry the state colour.
+export const syncChipSx = (borderColor) => ({
+  ...offlineChipSx,
+  borderColor,
+  backgroundColor: "transparent",
+  cursor: "pointer",
+  font: "inherit",
+  fontSize: "0.8125rem",
+  fontWeight: 600,
+  maxWidth: "100%",
+  "&:hover": { backgroundColor: "action.hover" },
+  "&:focus-visible": { outline: "2px solid", outlineColor: (t) => t.palette.primary.main, outlineOffset: 2 },
+  position: "relative",
+  // 32 px to look at, 44 px to touch.
+  "&::before": { content: '""', position: "absolute", top: -6, bottom: -6, left: 0, right: 0 },
+  "& .chip-short": { display: "none" },
+  "@media (max-width:480px)": { "& .chip-full": { display: "none" }, "& .chip-short": { display: "inline" } },
+});
+
+export const syncRowSx = {
+  display: "grid",
+  gap: 0.25,
+  py: 1.25,
+  minHeight: 72,
+  borderBottom: 1,
+  borderColor: "divider",
+  listStyle: "none",
+};
+
+export const sectionHeadingSx = { display: "flex", alignItems: "center", gap: 0.75, fontSize: "1rem", fontWeight: 700, m: 0 };
+export const monoTagSx = { fontFamily: "monospace", fontWeight: 700 };

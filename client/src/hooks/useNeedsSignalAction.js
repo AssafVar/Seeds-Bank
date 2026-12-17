@@ -9,7 +9,7 @@ export const NEEDS_SIGNAL_TAP = "Needs signal. Nothing was saved yet.";
 // tap does nothing to the data: it shows a Toast and keeps everything typed.
 //   offline      true while there is no signal
 //   blockedTap   call from onClick: returns true when it blocked the action
-export default function useNeedsSignalAction() {
+export default function useNeedsSignalAction(message = NEEDS_SIGNAL_TAP) {
   const { status } = useConnectivity();
   const { notify } = useOfflineUi();
   const offline = status === "offline";
@@ -18,10 +18,10 @@ export default function useNeedsSignalAction() {
       if (!offline) return false;
       event?.preventDefault?.();
       event?.stopPropagation?.();
-      notify(NEEDS_SIGNAL_TAP, "info", 4000);
+      notify(message, "info", 4000);
       return true;
     },
-    [offline, notify]
+    [offline, notify, message]
   );
   return { offline, blockedTap };
 }

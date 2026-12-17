@@ -5,6 +5,8 @@ import Box from "@mui/material/Box";
 import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import RegisterForm from "../../components/forms/RegisterForm";
+import useAuth from "../../hooks/useAuth";
+import useItemsWaitingForExpiredUser from "../../hooks/useItemsWaitingForExpiredUser";
 import useDocumentTitle from "../../hooks/useDocumentTitle";
 import { safeAppPath } from "../../routes/returnTo";
 import { cardSx, pageTitleSx } from "../../styles/publicStyle";
@@ -30,6 +32,8 @@ function AuthPage({ mode }) {
   const { title, lead, docTitle } = COPY[isSignup ? "signup" : "signin"];
   const location = useLocation();
   useDocumentTitle(docTitle);
+  const { activeUser } = useAuth() ?? {};
+  const itemsWaiting = useItemsWaitingForExpiredUser(isSignup ? null : activeUser);
 
   // A guard sent the visitor here from a page that needs an account.
   const wasSentHere = Boolean(safeAppPath(location.state?.from));
@@ -45,6 +49,9 @@ function AuthPage({ mode }) {
             {lead}
           </Typography>
         </Box>
+        {itemsWaiting && (
+          <Alert severity="info">Items are waiting on this phone for the account whose login ran out. Sign in with the same account to send them.</Alert>
+        )}
         {wasSentHere && <Alert severity="info">Sign in to continue to that page.</Alert>}
         <RegisterForm isSignup={isSignup} />
       </Box>

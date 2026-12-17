@@ -15,8 +15,8 @@ import { dimmedButtonSx, needsSignalCaptionSx } from "../../styles/offlineStyle"
 // A button that is natively disabled for another reason (form not valid, busy)
 // stays natively disabled and shows no caption.
 // The button is never wrapped or remounted when signal changes, so focus stays.
-const NeedsSignalButton = React.forwardRef(function NeedsSignalButton({ onClick, disabled, sx, caption = true, captionId: captionIdProp, ...rest }, ref) {
-  const { offline, blockedTap } = useNeedsSignalAction();
+const NeedsSignalButton = React.forwardRef(function NeedsSignalButton({ onClick, disabled, sx, caption = true, captionId: captionIdProp, needsSignalMessage, ...rest }, ref) {
+  const { offline, blockedTap } = useNeedsSignalAction(needsSignalMessage);
   const ownId = useId();
   const captionId = captionIdProp ?? ownId;
   const blocked = offline && !disabled;

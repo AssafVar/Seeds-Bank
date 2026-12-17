@@ -1,9 +1,11 @@
 import { OfflineUnavailableError } from "./offlineStorage";
+import { newClientId } from "./clientId";
 import { describeUploadError } from "./photos";
 
 // The offline queue: pure logic over an injected store (libs/offlineStore.js or
-// the in-memory twin). It has no idb import and no network code. PR 6 ships it
-// tested but unwired: nothing writes to it and no loop runs until PR 7.
+// the in-memory twin). It has no idb import and no network code. The sync loop
+// (libs/syncLoop.js) and the provider (components/offline/OfflineDataProvider)
+// drive it; this file stays free of timers and React.
 //
 // Rules it keeps: an item is dropped only after the server gave a result for
 // it; a failed send is "keep and retry", never an error that discards; nothing
@@ -41,11 +43,14 @@ function retryAfterMs(error) {
 export function classifyOutcome(error) {
   const status = error?.response?.status;
   if (!status) return { action: "retry" }; // network error, no response, timeout
-  if (status === 401) return { action: "needsSignIn" };
+  if (status === 401) return { action: "needsSignIn", reason: "unauthorized" };
+  // 403 on the project route means the route's userId is not the caller: a wrong or
+  // stale session, not a verdict on the data. Park everything, change nothing.
+  if (status === 403) return { action: "needsSignIn", reason: "forbidden" };
   if (status === 408 || status === 429) return { action: "retry", retryAfterMs: retryAfterMs(error) };
   if (status >= 500) return { action: "retry", retryAfterMs: retryAfterMs(error) };
   if (status === 400 || status === 413) return { action: "split" };
-  if (status === 403 || status === 404) {
+  if (status === 404) {
     return { action: "attention", code: "project_unavailable", message: "This project is no longer available." };
   }
   return { action: "attention", code: `http_${status}`, message: "The server did not accept this item." };
@@ -80,26 +85,46 @@ export function classifyPhotoOutcome(error, attempt = 0) {
   return { action: "attention", code: info.key, message: info.exhausted };
 }
 
-// Splits pending items (already in seq order) into batches of at most
-// MAX_BATCH_ITEMS items and MAX_BATCH_BYTES of JSON. A single oversized item
-// still forms its own batch (the server will answer 413 and it goes to attention).
+// Splits pending items (already in seq order) into batches. The sync route is per
+// project, so items are grouped by projectId first (seq order kept inside a group);
+// each group is then split into batches of at most MAX_BATCH_ITEMS items and
+// MAX_BATCH_BYTES of JSON. A single oversized item still forms its own batch (the
+// server will answer 413 and it goes to attention). A batch never mixes projects.
 export function buildBatches(items, { maxItems = MAX_BATCH_ITEMS, maxBytes = MAX_BATCH_BYTES } = {}) {
-  const batches = [];
-  let current = [];
-  let bytes = 0;
+  const groups = new Map();
   items.forEach((item) => {
-    const size = JSON.stringify(item.payload ?? null).length + 64;
-    if (current.length && (current.length >= maxItems || bytes + size > maxBytes)) {
-      batches.push(current);
-      current = [];
-      bytes = 0;
-    }
-    current.push(item);
-    bytes += size;
+    if (!groups.has(item.projectId)) groups.set(item.projectId, []);
+    groups.get(item.projectId).push(item);
   });
-  if (current.length) batches.push(current);
+  const batches = [];
+  groups.forEach((group) => {
+    let current = [];
+    let bytes = 0;
+    group.forEach((item) => {
+      const size = JSON.stringify(item.payload ?? null).length + 64;
+      if (current.length && (current.length >= maxItems || bytes + size > maxBytes)) {
+        batches.push(current);
+        current = [];
+        bytes = 0;
+      }
+      current.push(item);
+      bytes += size;
+    });
+    if (current.length) batches.push(current);
+  });
   return batches;
 }
+
+// What the screens show about a sent item, copied from the item itself.
+const snapshotOf = (item) => ({
+  plantId: item.plantId ?? null,
+  projectId: item.projectId ?? null,
+  plantTag: item.plantTag ?? null,
+  traitName: item.traitName ?? null,
+  valueText: item.valueText ?? null,
+  observedOn: item.payload?.observedOn ?? null,
+  createdAt: item.createdAt ?? null,
+});
 
 const PING_KEY = "sb-offline-ping";
 
@@ -108,7 +133,7 @@ export function createOfflineQueue({
   getUserId,
   now = () => Date.now(),
   random = Math.random,
-  newId = () => window.crypto.randomUUID(),
+  newId = newClientId,
   senders = {},
   locks = typeof navigator !== "undefined" ? navigator.locks : undefined,
   createChannel = (name) => (typeof BroadcastChannel !== "undefined" ? new BroadcastChannel(name) : null),
@@ -118,6 +143,7 @@ export function createOfflineQueue({
   const emptyCounts = { pending: 0, sending: 0, attention: 0, needsUpdate: 0, corrupt: 0, total: 0 };
   let snapshot = emptyCounts;
   const listeners = new Set();
+  const resultListeners = new Set();
   const isoNow = () => new Date(now()).toISOString();
 
   // Every operation checks that the signed-in user is the one this store belongs to.
@@ -189,12 +215,15 @@ export function createOfflineQueue({
   };
 
   // ---- Mutations ----
-  async function enqueue({ kind, projectId, plantId, payload, blob, id, traitName, plantTag }) {
+  // Phone first: the caller saves here, the session moves on, the loop sends.
+  // `valueText` is the value as the person saw it ("4", "Yes", "12.5 cm"); it and
+  // the tag and trait name are display copies for the sheet, never sent.
+  async function enqueue({ kind, projectId, plantId, payload, blob, id, traitName, plantTag, valueText }) {
     guard();
     const itemId = id ?? newId();
     // Throws OfflineStorageFullError / OfflineUnavailableError; the queue is untouched then.
     const item = await store.addItem(
-      { id: itemId, kind, projectId, plantId, payload, createdAt: isoNow(), traitName, plantTag },
+      { id: itemId, kind, projectId, plantId, payload, createdAt: isoNow(), traitName, plantTag, valueText },
       blob ? { id: itemId, bytes: blob.bytes, type: blob.type } : undefined
     );
     await announce();
@@ -215,11 +244,48 @@ export function createOfflineQueue({
   // Explicit and only for items that need attention. Never automatic.
   async function discard(id) {
     guard();
-    const item = await store.getItem(id);
-    if (!item || item.status !== "attention") return false;
-    const removed = await store.removeItem(id);
-    await announce();
+    const removed = await store.removeItem(id, { onlyStatus: "attention" });
+    if (removed) await announce();
     return removed;
+  }
+
+  // Takes back a value the person just tapped, only while it still waits. The
+  // status check happens inside the delete itself, so an item the loop just
+  // started sending is never removed. -> { cancelled } or { cancelled: false, reason }.
+  async function cancel(id) {
+    guard();
+    const item = await store.getItem(id);
+    if (!item) return { cancelled: false, reason: "missing" };
+    if (item.kind !== "observation") return { cancelled: false, reason: "not-a-value" };
+    if (item.status !== "pending") return { cancelled: false, reason: item.status };
+    const removed = await store.removeItem(id, { onlyStatus: "pending" });
+    if (!removed) return { cancelled: false, reason: "sending" };
+    await announce();
+    return { cancelled: true };
+  }
+
+  // When the earliest waiting retry is due (ms since epoch), or null.
+  async function nextDueAt() {
+    guard();
+    const due = (await store.getItems({ status: "pending" })).items.map((i) => i.nextTryAt).filter(Boolean);
+    return due.length ? Math.min(...due) : null;
+  }
+
+  // Called once per item the moment its outcome is known (sent or needs attention).
+  function onResult(listener) {
+    resultListeners.add(listener);
+    return () => resultListeners.delete(listener);
+  }
+  function emitResult(item, decision) {
+    const entry = { id: item.id, ...snapshotOf(item), ...decision };
+    resultListeners.forEach((l) => {
+      try {
+        l(entry);
+      } catch (e) {
+        // a screen's handler must never break sending
+      }
+    });
+    return entry;
   }
 
   // Items stuck in "sending" past their lease (a crash or closed tab) go back to pending.
@@ -256,6 +322,7 @@ export function createOfflineQueue({
     if (decision.action === "needsSignIn") {
       for (const item of batch) await store.updateItem(item.id, { status: "pending", lockedUntil: null });
       summary.needsSignIn = true;
+      summary.signInReason = decision.reason ?? "unauthorized";
       return;
     }
     if (decision.action === "attention") {
@@ -306,6 +373,7 @@ export function createOfflineQueue({
         return;
       }
       await applyFailure(batch, decision, summary);
+      if (decision.action === "attention") batch.forEach((item) => summary.results.push(emitResult(item, decision)));
       return;
     }
     if (getUserId() !== userId) {
@@ -321,7 +389,7 @@ export function createOfflineQueue({
         continue;
       }
       const decision = classifyItemResult(result);
-      summary.results.push({ id: item.id, ...decision });
+      summary.results.push(emitResult(item, decision));
       if (decision.action === "sent") {
         await store.removeItem(item.id);
         summary.sent += 1;
@@ -331,11 +399,11 @@ export function createOfflineQueue({
     }
   }
 
-  // One pass over the observation lane: no loop, no timers. PR 7 calls it.
+  // One pass over the observation lane: no loop, no timers (libs/syncLoop.js calls it).
   // `sender(batch)` resolves the server's { results: [{ clientId, status, ... }] }.
   async function processOnce(sender = senders.observation) {
     guard();
-    const summary = { sent: 0, attention: 0, retried: 0, needsSignIn: false, aborted: false, skipped: null, results: [] };
+    const summary = { sent: 0, attention: 0, retried: 0, needsSignIn: false, signInReason: null, aborted: false, skipped: null, results: [] };
     if (!sender) return { ...summary, skipped: "no-sender" };
     const outcome = await withSenderLock(async () => {
       await recoverExpired();
@@ -374,6 +442,9 @@ export function createOfflineQueue({
     requeue,
     release,
     discard,
+    cancel,
+    nextDueAt,
+    onResult,
     recoverExpired,
     resetBackoff,
     processOnce,
@@ -381,6 +452,7 @@ export function createOfflineQueue({
       storageTarget?.removeEventListener?.("storage", onStorage);
       if (channel) channel.close();
       listeners.clear();
+      resultListeners.clear();
     },
   };
 }
