@@ -2,6 +2,7 @@ import axios from "axios";
 import { nanoid } from "nanoid";
 import { converToCitiesList } from "../libs/cities";
 import { connectivity } from "../libs/connectivity";
+import { isOfflineCapable } from "../offline/routeModes";
 
 // Same origin: the API is served under /api by the same host as the app
 // (in development the CRA dev server proxies /api, see "proxy" in package.json).
@@ -9,13 +10,37 @@ const api = axios.create({
   baseURL: "/api/",
 });
 
+const AUTH_ENDPOINTS = ["/users/login", "/users/signup"];
+
+function readStoredSession() {
+  try {
+    const session = JSON.parse(localStorage.getItem("activeUser"));
+    return session && typeof session === "object" ? session : null;
+  } catch (e) {
+    // Corrupt storage: AuthProvider clears it.
+    return null;
+  }
+}
+
+// Thrown (as a rejected request) instead of calling the server while the login
+// has run out. No token means a 401 for sure, and a 401 must not happen here.
+export const EXPIRED_SESSION_CODE = "ERR_SESSION_EXPIRED";
+
 api.interceptors.request.use((config) => {
   const isOwnServerRequest = !/^https?:\/\//i.test(config.url);
-  let token = null;
-  try {
-    token = JSON.parse(localStorage.getItem("activeUser"))?.token ?? null;
-  } catch (e) {
-    // Corrupt storage: send the request unauthenticated; AuthProvider clears it.
+  const session = readStoredSession();
+  const token = session?.token ?? null;
+  // Expired mode (token gone, id kept for the offline window): the signed-in app
+  // area makes no API call except on offline-capable routes and the login itself.
+  const isAuthEndpoint = AUTH_ENDPOINTS.some((path) => config.url?.endsWith(path));
+  if (
+    isOwnServerRequest &&
+    session?.expired === true &&
+    !isAuthEndpoint &&
+    window.location.pathname.startsWith("/app") &&
+    !isOfflineCapable(window.location.pathname)
+  ) {
+    return Promise.reject(Object.assign(new Error("Your login has run out."), { code: EXPIRED_SESSION_CODE, config }));
   }
   if (isOwnServerRequest && typeof token === "string" && token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -23,10 +48,11 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-const AUTH_ENDPOINTS = ["/users/login", "/users/signup"];
-
-// Set `skipAuthRedirect: true` on a request config (the offline sender does)
-// to keep a 401 from clearing the session and redirecting: the caller decides.
+// Set `skipAuthRedirect: true` on a request config (the offline sender, the
+// bundle download and photo uploads do) to keep a 401 from clearing the session
+// and redirecting: the caller decides. A 401 also never clears or redirects when
+// the stored session has no token (an expired session inside the 3 day offline
+// window): there is nothing to protect, and wiping it would end offline mode.
 api.interceptors.response.use(
   (response) => {
     connectivity.reportSuccess();
@@ -36,12 +62,14 @@ api.interceptors.response.use(
     if (error.response && error.response.status < 500) {
       // Any real answer, even a 4xx, proves the server is reachable.
       connectivity.reportSuccess();
-    } else if (error.code !== "ERR_CANCELED") {
+    } else if (error.code !== "ERR_CANCELED" && error.code !== EXPIRED_SESSION_CODE) {
       // No response, or a 5xx (often a gateway with the server down): suspect.
       connectivity.report("network");
     }
     const isAuthEndpoint = AUTH_ENDPOINTS.some((path) => error.config?.url?.endsWith(path));
-    if (error.response?.status === 401 && !isAuthEndpoint && !error.config?.skipAuthRedirect) {
+    const stored = error.response?.status === 401 ? readStoredSession() : null;
+    const hadToken = typeof stored?.token === "string" && stored.token !== "" && stored.expired !== true;
+    if (error.response?.status === 401 && !isAuthEndpoint && !error.config?.skipAuthRedirect && hadToken) {
       // "/" sends signed-in users to /app, so clear the session first: with no
       // stored user the landing page shows and there is no redirect loop.
       // Only the session key goes; saved offline data is never touched.
@@ -587,8 +615,32 @@ export const getObservations = async (userId, projectId, plantId, { traitId, pag
 };
 
 // `items`: [{ traitId, value | optionId, observedOn?, note?, source? }], all or none.
-export const createObservations = async (userId, projectId, plantId, { items }) => {
-  const response = await api.post(observationsPath(userId, projectId, plantId), { items });
+// `options.skipAuthRedirect`: the phone-first save sends with this so a 401 in the
+// middle of a session keeps the screen (the value is already on the phone).
+export const createObservations = async (userId, projectId, plantId, { items }, options = {}) => {
+  const url = observationsPath(userId, projectId, plantId);
+  const response = options.skipAuthRedirect ? await api.post(url, { items }, { skipAuthRedirect: true }) : await api.post(url, { items });
+  return response.data;
+};
+
+// ---- Offline: sync and bundles ----
+// Both skip the 401 redirect: the caller decides what a 401 means ("Sign in to send").
+// The URL is built from the ids passed in (the queue item's own userId and projectId).
+
+// Up to 100 items. Item = { clientId, plantId, traitId, value | optionId, observedOn, note,
+// source, recordedAt }. Returns { results: [{ clientId, status: "created" | "replayed" |
+// "rejected", ... }] } in the same order.
+export const syncObservations = async (userId, projectId, items) => {
+  const response = await api.post(`${projectPath(userId, projectId)}/offline/observations/sync`, { items }, { skipAuthRedirect: true, timeout: 30000 });
+  return response.data;
+};
+
+// One page of the data needed to score a population with no signal.
+export const getOfflineBundle = async (userId, projectId, populationId, { page = 1, pageSize = 500 } = {}) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/offline/populations/${encodeURIComponent(populationId)}/bundle`, {
+    params: cleanParams({ page, pageSize }),
+    skipAuthRedirect: true,
+  });
   return response.data;
 };
 
@@ -809,7 +861,7 @@ export const getPlantPhoto = async (userId, projectId, plantId, photoId) => {
 
 // Multipart. The client chooses photoId, so a retry with the same id is safe
 // (200 with the stored photo instead of 201). onUploadProgress gets axios events.
-export const uploadPlantPhoto = async (userId, projectId, plantId, { photoId, file, takenOn, caption, traitId }, { onUploadProgress, signal } = {}) => {
+export const uploadPlantPhoto = async (userId, projectId, plantId, { photoId, file, takenOn, caption, traitId }, { onUploadProgress, signal, skipAuthRedirect } = {}) => {
   const form = new FormData();
   form.append("file", file, "photo.jpg");
   form.append("photoId", photoId);
@@ -821,6 +873,7 @@ export const uploadPlantPhoto = async (userId, projectId, plantId, { photoId, fi
     timeout: 120000,
     onUploadProgress,
     signal,
+    ...(skipAuthRedirect ? { skipAuthRedirect: true } : {}),
   });
   return response.data;
 };

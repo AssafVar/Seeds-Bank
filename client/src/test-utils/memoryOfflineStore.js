@@ -96,10 +96,10 @@ export async function openMemoryStoreForUser(backend, userId) {
       db.queue.set(id, next);
       return clone(next);
     },
-    async removeItem(id) {
+    async removeItem(id, { onlyStatus } = {}) {
       live();
       const r = db.queue.get(id);
-      if (classifyItemRecord(r, userId) !== "ok") return false;
+      if (classifyItemRecord(r, userId) !== "ok" || (onlyStatus && r.status !== onlyStatus)) return false;
       db.queue.delete(id);
       if (r.blobId && db.blobs.get(r.blobId)?.userId === userId) db.blobs.delete(r.blobId);
       return true;
@@ -151,6 +151,24 @@ export async function openMemoryStoreForUser(backend, userId) {
       live();
       const k = bundleKey(projectId, populationId);
       if (db.bundles.get(k)?.userId === userId) db.bundles.delete(k);
+    },
+    async listBundles() {
+      live();
+      return [...db.bundles.values()]
+        .filter((b) => b.userId === userId)
+        .map(({ projectId, populationId, savedAt, serverTime, lastUsedAt, approxBytes }) => ({
+          projectId,
+          populationId,
+          savedAt,
+          serverTime,
+          lastUsedAt,
+          approxBytes,
+        }));
+    },
+    async hasData() {
+      live();
+      const mine = (r) => r?.userId === userId;
+      return [...db.queue.values(), ...db.blobs.values(), ...db.bundles.values()].some(mine);
     },
     async usage() {
       live();

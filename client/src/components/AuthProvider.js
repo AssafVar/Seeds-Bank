@@ -123,11 +123,41 @@ function AuthProvider({children}) {
         setActiveUser(updatedUser);
     }
 
+    // The server turned the token down (401, or 403 for the wrong account): keep the
+    // person's id for the offline window, drop the token, and let them sign in again.
+    // Nothing offline is touched here.
+    function expireSession() {
+        if (!activeUser || activeUser.expired) return;
+        // This tab's copy may be stale (another tab signed out or in as someone else):
+        // only expire the session that is really stored for this same user and token.
+        let stored = null;
+        try {
+            stored = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        } catch (e) {
+            stored = null;
+        }
+        if (!stored || stored.userId !== activeUser.userId || stored.token !== activeUser.token) {
+            setActiveUser(readStoredUser());
+            return;
+        }
+        if (!isWithinExpiredWindow(stored.signedInAt)) {
+            handleLogout();
+            return;
+        }
+        const expired = toExpiredSession(stored);
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(expired));
+        } catch (e) {
+            // the in-memory state still changes below
+        }
+        setActiveUser(expired);
+    }
+
     // activeUser.isAdmin comes from browser storage, so it only decides what the
     // UI shows. The server's AdminOnly policy is the authority on admin access.
     // isReady is true from the first render because the session is read
     // synchronously; it exists so guards need not change if that ever becomes async.
-    const value = { activeUser, isReady: true, onLogin: handleLogin, onLogout: handleLogout, updateActiveUser };
+    const value = { activeUser, isReady: true, onLogin: handleLogin, onLogout: handleLogout, updateActiveUser, expireSession };
 
       return (
         <AuthContext.Provider value={value}>
