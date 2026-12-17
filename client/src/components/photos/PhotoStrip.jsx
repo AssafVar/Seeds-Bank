@@ -9,10 +9,12 @@ import useMediaQuery from "@mui/material/useMediaQuery";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LinkOutlinedIcon from "@mui/icons-material/LinkOutlined";
+import useConnectivity from "../../hooks/useConnectivity";
 import usePlantPhotos from "../../hooks/usePlantPhotos";
 import { MAX_PHOTOS_PER_PLANT, photoAlt } from "../../libs/photos";
 import { overlayChipSx, stripSx, thumbButtonSx, TILE } from "../../styles/photoStyle";
 import { srOnlySx } from "../../styles/selectionStyle";
+import NeedsSignalAlert from "../offline/NeedsSignalAlert.jsx";
 import PhotoAddButton from "./PhotoAddButton.jsx";
 import PhotoThumb from "./PhotoThumb.jsx";
 import UploadTile from "./UploadTile.jsx";
@@ -30,6 +32,8 @@ export default function PhotoStrip(props) {
 function PhotoStripInner({ userId, projectId, plant, traits = [], showToast }) {
   const shared = usePhotos();
   const coarse = useMediaQuery("(pointer: coarse)");
+  // Offline is not an error: no red Alert next to the neutral Offline chip.
+  const offline = useConnectivity().status === "offline";
   const p = usePlantPhotos({ userId, projectId, plantId: plant.plantId, tag: plant.tag });
   const [announcement, setAnnouncement] = useState("");
   const addTile = useRef(null);
@@ -167,7 +171,8 @@ function PhotoStripInner({ userId, projectId, plant, traits = [], showToast }) {
               : "A photo is still waiting to send. Add another once it is saved."}
         </Typography>
       )}
-      {p.status === "error" && (
+      {p.status === "error" && offline && <NeedsSignalAlert what="Photos" />}
+      {p.status === "error" && !offline && (
         <Alert severity="error" action={<Button color="inherit" onClick={p.reload} sx={{ minHeight: 44 }}>Try again</Button>}>Could not load photos.</Alert>
       )}
       {message && <Alert severity={messageSeverity}>{message}</Alert>}

@@ -12,6 +12,7 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const observations = (n) => `${n} ${n === 1 ? "observation" : "observations"}`;
 
@@ -107,11 +108,11 @@ export default function TraitRemoveDialog({ trait, onClose, onArchive, onDelete,
       <DialogActions sx={{ px: 3, pb: 2 }}>
         <Button onClick={onClose} disabled={busy} sx={{ minHeight: 44 }}>Cancel</Button>
         {mode === "archive" ? (
-          <Button variant="contained" onClick={go} disabled={busy} sx={{ minHeight: 44 }}>Archive trait</Button>
+          <NeedsSignalButton variant="contained" onClick={go} disabled={busy} sx={{ minHeight: 44 }}>Archive trait</NeedsSignalButton>
         ) : (
-          <Button variant="contained" color="error" onClick={go} disabled={busy || (needsTyping && !typedOk)} sx={{ minHeight: 44 }}>
+          <NeedsSignalButton variant="contained" color="error" onClick={go} disabled={busy || (needsTyping && !typedOk)} sx={{ minHeight: 44 }}>
             {n > 0 ? `Delete trait and ${observations(n)}` : "Delete trait"}
-          </Button>
+          </NeedsSignalButton>
         )}
       </DialogActions>
     </Dialog>

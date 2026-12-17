@@ -6,6 +6,7 @@ import Typography from "@mui/material/Typography";
 import CloseIcon from "@mui/icons-material/Close";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
+import StatusSlot from "../offline/StatusSlot";
 
 export const SHEET_WIDTH = 400;
 
@@ -37,9 +38,12 @@ export default function PlantSheet({ open, title, titleId, header, actions, onCl
           {title}
         </Typography>
         {header}
-        <IconButton onClick={onClose} aria-label="Close" sx={{ ml: "auto", width: 44, height: 44 }}>
-          <CloseIcon />
-        </IconButton>
+        <Box sx={{ ml: "auto", display: "flex", alignItems: "center", gap: 1, flexShrink: 0 }}>
+          <StatusSlot />
+          <IconButton onClick={onClose} aria-label="Close" sx={{ width: 44, height: 44 }}>
+            <CloseIcon />
+          </IconButton>
+        </Box>
       </Box>
       <Box sx={{ flex: "1 1 auto", overflowY: "auto", px: 2, py: 2, display: "flex", flexDirection: "column", gap: 2 }}>{children}</Box>
       {actions && (

@@ -26,6 +26,7 @@ import { InlineSpinner } from "../common/Spinner.jsx";
 import FieldBoardView from "../fields/board/FieldBoardView.jsx";
 import useFieldBoard from "../../hooks/useFieldBoard";
 import { fieldPagePath, projectBoardRows } from "../../libs/fieldBoard.js";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const PAGE_SIZE = 12;
 const BOARD_PAGE_SIZE = 20;
@@ -297,9 +298,9 @@ function FieldsList({ userId, projectId }) {
           )}
           <Box sx={{ display: "flex", gap: 1 }}>
             <Button onClick={closeAddFieldDialog} sx={{ minHeight: 44 }}>Cancel</Button>
-            <Button variant="contained" onClick={handleCreateField} disabled={isCreatingField} sx={{ minHeight: 44 }}>
+            <NeedsSignalButton variant="contained" onClick={handleCreateField} disabled={isCreatingField} sx={{ minHeight: 44 }}>
               {isCreatingField ? <InlineSpinner size={20} /> : "Create"}
-            </Button>
+            </NeedsSignalButton>
           </Box>
         </Box>
         {/* A definite height on phones, so the map's height: 100% has something to fill. */}

@@ -1,0 +1,28 @@
+import fs from "fs";
+import path from "path";
+
+// The offline states must work in every palette, so no colour value is written
+// into them: colours come from the MUI theme.
+const FILES = [
+  "styles/offlineStyle.js",
+  "components/offline",
+  "hooks/useNeedsSignalAction.js",
+  "hooks/useOfflineAvailable.js",
+  "components/home/ReferenceTeasers.jsx",
+];
+
+const listFiles = (target) => {
+  const full = path.join(__dirname, "..", target);
+  if (fs.statSync(full).isDirectory()) {
+    return fs.readdirSync(full).filter((f) => !/\.test\./.test(f)).map((f) => path.join(full, f));
+  }
+  return [full];
+};
+
+describe("offline files", () => {
+  it.each(FILES.flatMap(listFiles))("%s has no hard-coded colour", (file) => {
+    const source = fs.readFileSync(file, "utf8");
+    expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expect(source).not.toMatch(/\brgba?\(/);
+  });
+});

@@ -5,6 +5,7 @@ import Breadcrumbs from "@mui/material/Breadcrumbs";
 import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import StorageBlockedAlert from "../offline/StorageBlockedAlert";
 import { pluralLines, pluralPopulations } from "../../libs/homeFormat";
 import { pluralPlants } from "../../libs/pedigree";
 
@@ -45,6 +46,7 @@ export default function ProjectHeader({ name, lines, isPhone }) {
       <Typography color="text.secondary" sx={{ mt: 0.5 }}>
         {projectStats(lines)}
       </Typography>
+      <StorageBlockedAlert sx={{ mt: 1.5 }} />
     </Box>
   );
 }

@@ -12,6 +12,7 @@ import StraightenIcon from "@mui/icons-material/Straighten";
 import { visuallyHidden } from "@mui/utils";
 import { getObservations } from "../../services/serverCalls";
 import { HISTORY_PAGE_SIZE, formatObservationValue, formatObservedOn } from "../../libs/observations";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const touchSx = { width: 40, height: 40, "@media (pointer: coarse)": { width: 44, height: 44 } };
 
@@ -33,9 +34,9 @@ function Row({ trait, obs, firstOfDay, confirming, onEdit, onAskDelete, onKeep, 
         <Button autoFocus onClick={onKeep} sx={{ minHeight: 44 }}>
           Keep
         </Button>
-        <Button color="error" variant="contained" onClick={onDelete} disabled={deleting} sx={{ minHeight: 44 }}>
+        <NeedsSignalButton color="error" variant="contained" onClick={onDelete} disabled={deleting} sx={{ minHeight: 44 }}>
           Delete
-        </Button>
+        </NeedsSignalButton>
       </Box>
     );
   }

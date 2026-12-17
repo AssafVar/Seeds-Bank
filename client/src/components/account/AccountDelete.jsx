@@ -15,6 +15,7 @@ import useAuth from "../../hooks/useAuth";
 import useSignOut from "../../shell/useSignOut";
 import { deleteAccount, extractErrorMessage } from "../../services/serverCalls";
 import { InlineSpinner } from "../common/Spinner.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 // The danger zone. The typed email is only a typo guard; the server checks the
 // password. A 409 means the account can't be deleted yet and nothing is changed.
@@ -113,9 +114,9 @@ function AccountDelete() {
             <Button onClick={close} disabled={isDeleting} sx={{ minHeight: 44 }}>
               Cancel
             </Button>
-            <Button type="submit" variant="contained" color="error" disabled={!canDelete} sx={{ minHeight: 44 }}>
+            <NeedsSignalButton type="submit" variant="contained" color="error" disabled={!canDelete} sx={{ minHeight: 44 }}>
               {isDeleting ? <InlineSpinner size={20} /> : "Delete account"}
-            </Button>
+            </NeedsSignalButton>
           </DialogActions>
         </Box>
       </Dialog>

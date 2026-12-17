@@ -24,6 +24,7 @@ import { bulkDecisions, getPopulationRanking } from "../../services/serverCalls"
 import {
   SUGGEST_PAGE, bulkItems, decisionLabel, describeBulkError, describeLoadError, missingText, parseSuggestNumber, roundScore, suggestSelection,
 } from "../../libs/selection";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const FIELD_LABEL = { count: "How many plants", percent: "Percent of ranked plants" };
 
@@ -233,7 +234,7 @@ export default function SuggestDialog({ open, userId, projectId, populationId, o
       </DialogContent>
       <DialogActions sx={{ px: 3, py: 1.5 }}>
         <Button onClick={onClose} disabled={busy} sx={{ minHeight: 44 }}>Cancel</Button>
-        <Button
+        <NeedsSignalButton
           variant="contained"
           disabled={busy || load.status !== "ready" || !selection || k === 0}
           onClick={doApply}
@@ -241,7 +242,7 @@ export default function SuggestDialog({ open, userId, projectId, populationId, o
           sx={{ minHeight: 48 }}
         >
           {busy ? "Applying…" : `Apply to ${k} ${k === 1 ? "plant" : "plants"}`}
-        </Button>
+        </NeedsSignalButton>
       </DialogActions>
     </Dialog>
   );

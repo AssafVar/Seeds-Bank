@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import FormControl from "@mui/material/FormControl";
 import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
@@ -9,6 +8,7 @@ import Select from "@mui/material/Select";
 import TextField from "@mui/material/TextField";
 import { updateFieldProperties } from "../../services/serverCalls";
 import { STATUS_OPTIONS } from "../../libs/fieldStatus.js";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const dateValue = (v) => (typeof v === "string" ? v.slice(0, 10) : "");
 
@@ -127,9 +127,9 @@ export default function FieldDataForm({ userId, projectId, field, varieties, onS
         helperText={`${values.notes.length}/2000`}
       />
       {message && <Alert severity={message.severity}>{message.text}</Alert>}
-      <Button type="submit" variant="contained" disabled={saving} sx={{ minHeight: 44 }}>
+      <NeedsSignalButton type="submit" variant="contained" disabled={saving} sx={{ minHeight: 44 }}>
         Save season data
-      </Button>
+      </NeedsSignalButton>
     </Box>
   );
 }

@@ -7,9 +7,12 @@ import DialogContent from "@mui/material/DialogContent";
 import DialogTitle from "@mui/material/DialogTitle";
 import ModalCloseButton from "../common/ModalCloseButton.jsx";
 import { InlineSpinner } from "../common/Spinner.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 // A confirmation dialog: title, body, Cancel and a confirm button. Used for
 // delete and discard prompts. `error` is shown as text (never as HTML).
+// `needsSignal`: the confirm action calls the server (a delete), so with no
+// signal its button is dimmed and explains itself; a local discard leaves it off.
 export default function DialogModal({
   isOpen,
   title,
@@ -17,12 +20,14 @@ export default function DialogModal({
   cancelLabel = "Cancel",
   confirmLabel = "Confirm",
   destructive = false,
+  needsSignal = false,
   busy = false,
   error = "",
   focusCancel = false,
   onCancel,
   onConfirm,
 }) {
+  const ConfirmButton = needsSignal ? NeedsSignalButton : Button;
   const cancelRef = useRef(null);
   return (
     <Dialog
@@ -49,7 +54,7 @@ export default function DialogModal({
         <Button ref={cancelRef} onClick={onCancel} disabled={busy} autoFocus={focusCancel} sx={{ minHeight: 44 }}>
           {cancelLabel}
         </Button>
-        <Button
+        <ConfirmButton
           onClick={onConfirm}
           disabled={busy}
           variant="contained"
@@ -57,7 +62,7 @@ export default function DialogModal({
           sx={{ minHeight: 44 }}
         >
           {busy ? <InlineSpinner size={20} /> : confirmLabel}
-        </Button>
+        </ConfirmButton>
       </DialogActions>
     </Dialog>
   );

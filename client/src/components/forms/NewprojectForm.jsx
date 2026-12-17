@@ -8,6 +8,7 @@ import TextField from "@mui/material/TextField";
 import useAuth from "../../hooks/useAuth.js";
 import { createNewProject, extractErrorMessage } from "../../services/serverCalls.js";
 import { InlineSpinner } from "../common/Spinner.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 // The body of the New project dialog. Stays open with an inline error when the
 // server refuses; calls onCreated and then onClose only after a successful save.
@@ -73,9 +74,9 @@ function NewprojectForm({ onClose, onCreated }) {
         <Button onClick={onClose} disabled={saving} sx={{ minHeight: 44 }}>
           Cancel
         </Button>
-        <Button type="submit" variant="contained" disabled={saving || !canSubmit} sx={{ minHeight: 44 }}>
+        <NeedsSignalButton type="submit" variant="contained" disabled={saving || !canSubmit} sx={{ minHeight: 44 }}>
           {saving ? <InlineSpinner size={20} /> : "Create project"}
-        </Button>
+        </NeedsSignalButton>
       </DialogActions>
     </Box>
   );

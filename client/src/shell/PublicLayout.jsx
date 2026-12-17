@@ -14,6 +14,8 @@ import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
 import MenuIcon from "@mui/icons-material/Menu";
 import CloseIcon from "@mui/icons-material/Close";
+import OfflineGate from "../components/offline/OfflineGate";
+import OfflineUiProvider from "../components/offline/OfflineUiProvider";
 import useSignedInUser from "../hooks/useSignedInUser";
 import SeedsBankLogo from "./SeedsBank.png";
 import { TOUCH_TARGET } from "./constants";
@@ -83,6 +85,7 @@ function PublicLayout() {
     );
 
   return (
+    <OfflineUiProvider>
     <Box sx={{ minHeight: "100vh", display: "flex", flexDirection: "column", bgcolor: "background.default", color: "text.primary" }}>
       <SkipLink />
       <Box
@@ -125,7 +128,9 @@ function PublicLayout() {
       </Box>
 
       <Box component="main" id="main" tabIndex={-1} sx={{ ...widthSx, width: "100%", flex: 1, outline: "none" }}>
-        <Outlet />
+        <OfflineGate scope="public">
+          <Outlet />
+        </OfflineGate>
       </Box>
 
       <Box component="footer" sx={{ mt: 2.5, borderTop: "1px solid var(--color-divider)", bgcolor: "background.paper" }}>
@@ -200,6 +205,7 @@ function PublicLayout() {
         </Box>
       </Drawer>
     </Box>
+    </OfflineUiProvider>
   );
 }
 

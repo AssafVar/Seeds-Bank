@@ -1,13 +1,13 @@
 import React, { useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import InputAdornment from "@mui/material/InputAdornment";
 import TextField from "@mui/material/TextField";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import useAuth from "../../hooks/useAuth";
 import { extractErrorMessage, updateProfile } from "../../services/serverCalls";
 import { InlineSpinner } from "../common/Spinner.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const MAX_NAME = 80;
 
@@ -63,9 +63,9 @@ function AccountDetails() {
         helperText="Your email is your sign-in, so it can't be changed here."
       />
       <Box>
-        <Button type="submit" variant="contained" disabled={unchanged || isSaving} sx={{ minHeight: 44 }}>
+        <NeedsSignalButton type="submit" variant="contained" disabled={unchanged || isSaving} sx={{ minHeight: 44 }}>
           {isSaving ? <InlineSpinner size={20} /> : "Save name"}
-        </Button>
+        </NeedsSignalButton>
       </Box>
       {status && <Alert severity={status.severity}>{status.text}</Alert>}
     </Box>

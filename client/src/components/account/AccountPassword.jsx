@@ -1,11 +1,11 @@
 import React, { useState } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
 import useAuth from "../../hooks/useAuth";
 import { changePassword, extractErrorMessage } from "../../services/serverCalls";
 import { InlineSpinner } from "../common/Spinner.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 export const MIN_NEW_PASSWORD = 8;
 export const MAX_NEW_PASSWORD = 72;
@@ -87,9 +87,9 @@ function AccountPassword() {
         fullWidth
       />
       <Box>
-        <Button type="submit" variant="contained" disabled={isSaving} sx={{ minHeight: 44 }}>
+        <NeedsSignalButton type="submit" variant="contained" disabled={isSaving} sx={{ minHeight: 44 }}>
           {isSaving ? <InlineSpinner size={20} /> : "Change password"}
-        </Button>
+        </NeedsSignalButton>
       </Box>
       {serverError && <Alert severity="error">{serverError}</Alert>}
       {done && <Alert severity="success">Password changed.</Alert>}

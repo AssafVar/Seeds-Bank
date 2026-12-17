@@ -9,6 +9,7 @@ import DialogContentText from "@mui/material/DialogContentText";
 import DialogTitle from "@mui/material/DialogTitle";
 import { describeSeedError, parentLabel, seedsLabel, shortDate } from "../../libs/seeds";
 import { deletePollination, deleteSeedLot } from "../../services/serverCalls";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 // Confirm, then delete a lot (row with a lot) or a pollination with no lot.
 export default function DeleteDialog({ row, userId, projectId, onClose, onDeleted, onRefresh }) {
@@ -64,9 +65,9 @@ export default function DeleteDialog({ row, userId, projectId, onClose, onDelete
         ) : (
           <>
             <Button disabled={busy} onClick={onClose} sx={{ minHeight: 44 }}>Keep</Button>
-            <Button color="error" variant="contained" disabled={busy} onClick={run} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
+            <NeedsSignalButton color="error" variant="contained" disabled={busy} onClick={run} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
               {busy ? "Deleting…" : isLot ? "Delete lot" : "Delete pollination"}
-            </Button>
+            </NeedsSignalButton>
           </>
         )}
       </DialogActions>

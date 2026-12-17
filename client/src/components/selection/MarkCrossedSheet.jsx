@@ -14,6 +14,7 @@ import Typography from "@mui/material/Typography";
 import { CROSS_REVERSE_MAX, addDays, crossesLabel, describeCrossError, groupBecomes, localToday, shortDate, tagList } from "../../libs/seeds";
 import { crossBatch, crossPreview } from "../../services/serverCalls";
 import SeedSheet, { stackedAction } from "../seeds/SeedSheet.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 const MAX_CHIPS = 12;
 const MAX_GROUPS = 8;
@@ -199,9 +200,9 @@ export default function MarkCrossedSheet({ open, father, mothers, userId, projec
       actions={
         <>
           <Button disabled={busy} onClick={onClose} sx={{ minHeight: 44 }}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={busy || overReverse} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
+          <NeedsSignalButton type="submit" variant="contained" disabled={busy || overReverse} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
             {busy ? "Saving…" : submitLabel}
-          </Button>
+          </NeedsSignalButton>
         </>
       }
     >

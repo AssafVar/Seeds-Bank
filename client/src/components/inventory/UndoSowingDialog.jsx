@@ -12,6 +12,7 @@ import { describeSeedError } from "../../libs/seeds";
 import { lotsText, sowingTagsText } from "../../libs/sowing";
 import { getSowing } from "../../services/serverCalls";
 import { linesUrl, runUndo } from "./undoSowingFlow";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 // Asks before undoing a sowing from a lot's history. It reads the sowing first, so the
 // text uses the live counts and a blocked sowing says why.
@@ -102,9 +103,9 @@ export default function UndoSowingDialog({ userId, projectId, sowingId, onClose,
     actions = (
       <>
         <Button ref={keepRef} onClick={close} disabled={busy} sx={{ minHeight: 44 }}>Keep sowing</Button>
-        <Button variant="contained" color="error" onClick={confirm} disabled={busy} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
+        <NeedsSignalButton variant="contained" color="error" onClick={confirm} disabled={busy} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
           {busy ? "Undoing…" : "Undo sowing"}
-        </Button>
+        </NeedsSignalButton>
       </>
     );
   }

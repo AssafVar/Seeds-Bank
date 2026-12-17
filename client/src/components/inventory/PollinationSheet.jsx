@@ -6,6 +6,7 @@ import TextField from "@mui/material/TextField";
 import { NOTE_MAX, describeSeedError, isIsoDate, localToday, parentLabel } from "../../libs/seeds";
 import { updatePollination } from "../../services/serverCalls";
 import SeedSheet, { stackedAction } from "../seeds/SeedSheet.jsx";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 // Edit a pollination's date and note (from an Inventory row).
 export default function PollinationSheet({ row, userId, projectId, onClose, onSaved, onGone }) {
@@ -60,9 +61,9 @@ export default function PollinationSheet({ row, userId, projectId, onClose, onSa
       actions={
         <>
           <Button disabled={busy} onClick={onClose} sx={{ minHeight: 44 }}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={busy || !changed} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
+          <NeedsSignalButton type="submit" variant="contained" disabled={busy || !changed} startIcon={busy ? <CircularProgress size={16} color="inherit" /> : null} sx={{ minHeight: 44 }}>
             {busy ? "Saving…" : "Save"}
-          </Button>
+          </NeedsSignalButton>
         </>
       }
     >
