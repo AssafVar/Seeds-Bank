@@ -1,6 +1,5 @@
 import { newClientId } from "./clientId";
 import { createItem, formatObservationValue, sortedOptions, valuePart } from "./observations";
-import { OfflineStorageFullError } from "./offlineStorage";
 import { createObservations } from "../services/serverCalls";
 
 // ONE save path for a tapped score: phone first, then send (PR 7 user answer 1).
@@ -11,7 +10,7 @@ import { createObservations } from "../services/serverCalls";
 //                                     sync loop sends it right after.
 //   storage full                   -> throws OfflineStorageFullError. Nothing was written.
 //                                     The screen keeps the plant and shows StorageFullAlert.
-//   storage unavailable / not open -> a direct online save with the same client id
+//   storage not open / unavailable -> (no enqueue given) a direct online save with the same client id
 //                                     (today's behaviour) and { queued: false, observation }.
 //                                     A failure there throws the server's error, with
 //                                     `clientId` attached so "Retry" reuses the id and the
@@ -46,8 +45,10 @@ export async function saveObservation({ userId, projectId, plant, trait, draft, 
       });
       return { queued: true, clientId, text, item };
     } catch (err) {
-      if (err instanceof OfflineStorageFullError) throw err;
-      // Any other storage failure: the phone cannot keep it, so send it straight away.
+      // Never fall back to a direct send here: a full phone stops the plant, and a user mismatch or a
+      // closed queue (guard) must not send this value under whatever account is signed in now.
+      // If enqueue failed AFTER the item was written, the client id makes a later send a harmless replay.
+      throw err;
     }
   }
 

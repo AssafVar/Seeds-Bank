@@ -207,6 +207,7 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   const [announce, setAnnounce] = useState("");
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [undo, setUndo] = useState({ confirm: false, busy: false, error: "", done: false });
+  const [neutral, setNeutral] = useState(""); // a plain note that is not an error ("being sent")
   const [clash, setClash] = useState({}); // plantId -> { count } the server reported (other values that day)
   const [, setTick] = useState(0);
   const { ready, enqueue, cancel, onResult, offline, counts: queueCounts } = useOfflineData();
@@ -315,6 +316,7 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   }, [phase]);
 
   const goTo = useCallback((i) => {
+    setNeutral("");
     setDraft(EMPTY_DRAFT);
     setIdx(i);
     setFocusTick((n) => n + 1);
@@ -429,6 +431,7 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
       return;
     }
     busyRef.current = true;
+    setNeutral("");
     setDraft((d) => ({ ...d, busy: true, general: "", retry: false }));
     try {
       let serverId = entry.serverId;
@@ -443,8 +446,11 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
         const answer = resultsRef.current.get(entry.id);
         serverId = answer?.observation?.id ?? serverId;
         if (!serverId) {
-          const message = result.reason === "attention" ? "This value was not accepted. Open the list on this phone to retry or discard it." : "This value is being sent. Try again in a moment.";
-          setDraft((d) => ({ ...d, busy: false, general: message }));
+          if (result.reason === "attention") setDraft((d) => ({ ...d, busy: false, general: "This value was not accepted. Open the list on this phone to retry or discard it." }));
+          else {
+            setNeutral("This value is being sent. Try again in a moment.");
+            setDraft((d) => ({ ...d, busy: false }));
+          }
           return;
         }
       }
@@ -801,6 +807,11 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
         </Box>
       )}
 
+      {neutral && (
+        <Typography data-testid="neutral-note" variant="body2" color="text.secondary" sx={{ fontSize: "0.8125rem" }}>
+          {neutral}
+        </Typography>
+      )}
       {draft.general && (
         <Alert
           severity="error"

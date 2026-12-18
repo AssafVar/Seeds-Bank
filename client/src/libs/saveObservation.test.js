@@ -65,12 +65,13 @@ describe("saveObservation (phone first)", () => {
     expect(send).toHaveBeenCalledWith(A, "p1", "pl-1", { items: [expect.objectContaining({ traitId: 1, value: 5, clientId: result.clientId })] }, { skipAuthRedirect: true });
   });
 
-  it("storage that fails to write (not full): falls back to the direct save", async () => {
-    const enqueue = jest.fn().mockRejectedValue(new OfflineUnavailableError());
-    const send = jest.fn().mockResolvedValue([{ id: 1, traitId: 1, value: 5 }]);
-    const result = await saveObservation({ ...base, draft: draft("5"), enqueue, send });
-    expect(result.queued).toBe(false);
-    expect(send).toHaveBeenCalledTimes(1);
+  it("a queue that refuses (another user's store, a closed queue) is rethrown and NEVER sent directly", async () => {
+    const send = jest.fn();
+    const enqueue = jest.fn().mockRejectedValue(new OfflineUnavailableError("Offline storage belongs to another user."));
+    await expect(saveObservation({ ...base, draft: draft("5"), enqueue, send })).rejects.toBeInstanceOf(OfflineUnavailableError);
+    expect(send).not.toHaveBeenCalled();
+    await expect(saveObservation({ ...base, draft: draft("5"), enqueue: jest.fn().mockRejectedValue(new Error("closed")), send })).rejects.toThrow("closed");
+    expect(send).not.toHaveBeenCalled();
   });
 
   it("a direct save that fails throws the server's error with the client id attached for the retry", async () => {

@@ -182,7 +182,7 @@ export default function PlantTraitsSection({
         setClashes((c) => ({ ...c, [trait.id]: { count: prior + 1, date: d.date, time: tapTime() } }));
         if (saved.queued) {
           const id = saved.clientId;
-          showToast?.(offline ? "Saved on this phone, not yet sent" : `${trait.name} saved for ${plant.tag}`, "success", {
+          showToast?.(offline ? "Saved on this phone. It will send when you are back online." : `${trait.name} saved for ${plant.tag}`, "success", {
             label: "Undo",
             onClick: async () => {
               try {
@@ -190,7 +190,7 @@ export default function PlantTraitsSection({
                 if (!result.cancelled) {
                   const serverId = sentRef.current.get(id);
                   if (!serverId) {
-                    showToast?.("This value is being sent. Try again in a moment.", "error");
+                    showToast?.("This value is being sent. Try again in a moment.", "info");
                     return;
                   }
                   await deleteObservation(userId, projectId, plant.plantId, serverId);

@@ -17,6 +17,7 @@ const FILES = [
   "libs/saveObservation.js",
   "components/traits/ScoreSession.jsx",
   "components/traits/PlantTraitsSection.jsx",
+  "components/traits/ObservationForm.jsx",
   "hooks/useOfflineData.js",
   "hooks/useItemsWaitingForExpiredUser.js",
   "shell/useSignOut.js",
