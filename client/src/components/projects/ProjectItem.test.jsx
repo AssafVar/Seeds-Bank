@@ -160,7 +160,7 @@ describe("ProjectItem", () => {
 
       sheet = await screen.findByRole("dialog", { name: "RA-F3-002" });
       expect(await within(sheet).findByRole("form", { name: "New Fruit weight observation" })).toBeInTheDocument();
-      expect(api.createObservations).toHaveBeenCalledWith("u1", "p1", "pl-1", { items: [expect.objectContaining({ traitId: 1, value: 95 })] });
+      expect(api.createObservations).toHaveBeenCalledWith("u1", "p1", "pl-1", { items: [expect.objectContaining({ traitId: 1, value: 95 })] }, { skipAuthRedirect: true });
       // the last plant has no next one
       userEvent.type(within(sheet).getByLabelText("Value"), "7");
       expect(within(sheet).queryByRole("button", { name: "Save and next plant" })).not.toBeInTheDocument();

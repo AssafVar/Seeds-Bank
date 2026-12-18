@@ -7,6 +7,10 @@ const FILES = [
   "styles/offlineStyle.js",
   "components/offline",
   "hooks/useNeedsSignalAction.js",
+  "libs/saveObservation.js",
+  "components/traits/ScoreSession.jsx",
+  "components/traits/PlantTraitsSection.jsx",
+  "components/traits/ObservationForm.jsx",
   "hooks/useOfflineAvailable.js",
   "components/home/ReferenceTeasers.jsx",
 ];

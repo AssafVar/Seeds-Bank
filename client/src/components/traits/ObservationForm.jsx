@@ -2,6 +2,7 @@ import React, { useEffect, useRef } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 import FormHelperText from "@mui/material/FormHelperText";
 import InputAdornment from "@mui/material/InputAdornment";
 import TextField from "@mui/material/TextField";
@@ -202,9 +203,16 @@ export default function ObservationForm({ trait, draft, nextLabel, onChange, onS
         </Alert>
       )}
       <Box sx={{ display: "flex", columnGap: 0.5, rowGap: 1, flexWrap: "wrap" }}>
-        <Button type="submit" variant="contained" disabled={draft.busy} sx={{ minHeight: 44 }}>
-          {editing ? "Save changes" : "Save"}
-        </Button>
+        {/* A new value saves on the phone, so it works with no signal. Changing a value the server already has needs signal. */}
+        {editing ? (
+          <NeedsSignalButton type="submit" variant="contained" disabled={draft.busy} sx={{ minHeight: 44 }}>
+            Save changes
+          </NeedsSignalButton>
+        ) : (
+          <Button type="submit" variant="contained" disabled={draft.busy} sx={{ minHeight: 44 }}>
+            Save
+          </Button>
+        )}
         {!editing && onSaveAndNext && (
           <Button type="button" variant="outlined" onClick={onSaveAndNext} disabled={draft.busy} sx={{ minHeight: 44 }}>
             {nextLabel}
