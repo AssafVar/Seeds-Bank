@@ -13,6 +13,7 @@ export const defaultOfflineData = Object.freeze({
   items: Object.freeze([]),
   chip: null,
   needsSignIn: false,
+  offline: false,
   running: false,
   retryAt: null,
   recentResults: Object.freeze([]),

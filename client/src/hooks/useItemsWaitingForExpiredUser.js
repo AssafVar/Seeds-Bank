@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { openForUser } from "../libs/offlineStore";
 
 // For the sign-in page only: does the account whose login ran out still have
-// unsent items on this phone? Reads that one user's own store (the id comes from
+// data on this phone? Reads that one user's own store (the id comes from
 // the expired session itself) and answers yes or no, never a count or a name.
 // Without an expired session it opens nothing.
 export default function useItemsWaitingForExpiredUser(activeUser, open = openForUser) {
@@ -18,8 +18,9 @@ export default function useItemsWaitingForExpiredUser(activeUser, open = openFor
       let store;
       try {
         store = await open(userId);
-        const { items, needsUpdate, corrupt } = await store.getItems();
-        if (!cancelled) setWaiting(items.length + needsUpdate + corrupt > 0);
+        // Real records only (items, photos, bundles): an empty or freshly probed database is "no".
+        const has = await store.hasData();
+        if (!cancelled) setWaiting(has);
       } catch (e) {
         if (!cancelled) setWaiting(false);
       } finally {

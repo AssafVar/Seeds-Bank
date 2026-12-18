@@ -12,10 +12,12 @@ import AddIcon from "@mui/icons-material/Add";
 import ExpandLessIcon from "@mui/icons-material/ExpandLess";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { createObservations, deleteObservation, updateObservation } from "../../services/serverCalls";
+import useOfflineData from "../../hooks/useOfflineData";
+import { saveObservation, tapTime } from "../../libs/saveObservation";
+import { OfflineStorageFullError } from "../../libs/offlineStorage";
 import { latestFor } from "../../libs/traits";
 import {
   bodyFromObservation,
-  createItem,
   draftFromObservation,
   formatObservationValue,
   formatObservedOn,
@@ -26,6 +28,8 @@ import {
   updateBody,
   validateDraft,
 } from "../../libs/observations";
+import ClashNotice from "../offline/ClashNotice.jsx";
+import StorageFullAlert from "../offline/StorageFullAlert.jsx";
 import ObservationForm from "./ObservationForm.jsx";
 import ObservationHistory from "./ObservationHistory.jsx";
 
@@ -58,6 +62,10 @@ export default function PlantTraitsSection({
     return t ? { [t.id]: newDraft(t, resume.date || localToday()) } : {};
   });
   const [versions, setVersions] = useState({});
+  const [clashes, setClashes] = useState({}); // traitId -> { count, time, date } for values saved here today
+  const { ready, enqueue, cancel: cancelQueued, onResult, offline, counts } = useOfflineData();
+  const sentRef = useRef(new Map()); // clientId -> server observation id, for Undo
+  const retryRef = useRef(null); // { id, key } of a direct save whose answer did not come
   const rootRef = useRef(null);
   const focusAfter = useRef(null);
   const mounted = useRef(true);
@@ -66,6 +74,19 @@ export default function PlantTraitsSection({
       mounted.current = false;
     },
     []
+  );
+
+  // A value saved from here goes out a moment later: when it arrives, the history reloads.
+  useEffect(
+    () =>
+      onResult((r) => {
+        if (r.action !== "sent") return;
+        sentRef.current.set(r.id, r.observation?.id ?? null);
+        if (r.plantId !== plant.plantId || !mounted.current) return;
+        setVersions((v) => Object.fromEntries(traits.map((t) => [t.id, (v[t.id] ?? 0) + 1])));
+        Promise.resolve(onRefresh?.()).catch(() => null);
+      }),
+    [onResult, plant.plantId, traits, onRefresh]
   );
 
   const dirty = Object.values(drafts).some((d) => d.touched);
@@ -127,7 +148,7 @@ export default function PlantTraitsSection({
       focusAfter.current = `form[data-trait="${trait.id}"] [aria-invalid="true"], form[data-trait="${trait.id}"] [data-invalid="true"]`;
       return;
     }
-    setDraft(trait.id, { busy: true, errors: {}, general: "", retry: false });
+    setDraft(trait.id, { busy: true, errors: {}, general: "", retry: false, storageFull: null });
     try {
       if (d.editId !== null) {
         const previous = d.original;
@@ -146,26 +167,68 @@ export default function PlantTraitsSection({
           },
         });
       } else {
-        const created = await createObservations(userId, projectId, plant.plantId, { items: [createItem(trait, d)] });
-        const obs = Array.isArray(created) ? created[0] : null;
-        showToast?.(`${trait.name} saved for ${plant.tag}`, "success", obs
-          ? {
-              label: "Undo",
-              onClick: async () => {
-                try {
-                  await deleteObservation(userId, projectId, plant.plantId, obs.id);
-                  if (mounted.current) bump(trait.id);
-                  await refresh();
-                  announce?.(`Removed the ${trait.name} value for ${plant.tag}.`);
-                } catch (err) {
-                  showToast?.(observationFailure(err, "Could not undo. Nothing was changed.").general, "error");
+        const key = `${plant.plantId}|${trait.id}|${d.value}|${d.date}|${d.note}`;
+        const saved = await saveObservation({
+          userId,
+          projectId,
+          plant,
+          trait,
+          draft: d,
+          clientId: retryRef.current?.key === key ? retryRef.current.id : undefined,
+          enqueue: ready ? enqueue : null,
+        });
+        retryRef.current = null;
+        const prior = clashes[trait.id]?.date === d.date ? clashes[trait.id].count : latestFor(plant, trait.id)?.observedOn?.slice(0, 10) === d.date ? 1 : 0;
+        setClashes((c) => ({ ...c, [trait.id]: { count: prior + 1, date: d.date, time: tapTime() } }));
+        if (saved.queued) {
+          const id = saved.clientId;
+          showToast?.(offline ? "Saved on this phone, not yet sent" : `${trait.name} saved for ${plant.tag}`, "success", {
+            label: "Undo",
+            onClick: async () => {
+              try {
+                const result = await cancelQueued(id);
+                if (!result.cancelled) {
+                  const serverId = sentRef.current.get(id);
+                  if (!serverId) {
+                    showToast?.("This value is being sent. Try again in a moment.", "error");
+                    return;
+                  }
+                  await deleteObservation(userId, projectId, plant.plantId, serverId);
                 }
-              },
-            }
-          : null);
+                if (mounted.current) bump(trait.id);
+                await refresh();
+                announce?.(`Removed the ${trait.name} value for ${plant.tag}.`);
+              } catch (err) {
+                showToast?.(observationFailure(err, "Could not undo. Nothing was changed.").general, "error");
+              }
+            },
+          });
+        } else {
+          const obs = saved.observation;
+          showToast?.(`${trait.name} saved for ${plant.tag}`, "success", obs
+            ? {
+                label: "Undo",
+                onClick: async () => {
+                  try {
+                    await deleteObservation(userId, projectId, plant.plantId, obs.id);
+                    if (mounted.current) bump(trait.id);
+                    await refresh();
+                    announce?.(`Removed the ${trait.name} value for ${plant.tag}.`);
+                  } catch (err) {
+                    showToast?.(observationFailure(err, "Could not undo. Nothing was changed.").general, "error");
+                  }
+                },
+              }
+            : null);
+        }
       }
     } catch (err) {
+      if (err instanceof OfflineStorageFullError) {
+        setDraft(trait.id, { busy: false, general: "", retry: false, errors: {}, storageFull: { andNext } });
+        return;
+      }
       const failure = observationFailure(err);
+      if (failure.retry && err?.clientId) retryRef.current = { id: err.clientId, key: `${plant.plantId}|${trait.id}|${d.value}|${d.date}|${d.note}` };
       if (failure.gone || failure.archived) {
         dropDraft(trait.id);
         handleGone(failure);
@@ -271,6 +334,9 @@ export default function PlantTraitsSection({
             </ButtonBase>
             <Collapse in={open} unmountOnExit>
               <Box id={panelId} sx={{ borderTop: 1, borderColor: "divider", p: 1.5, display: "flex", flexDirection: "column", gap: 1.5 }}>
+                {draft?.storageFull && (
+                  <StorageFullAlert waiting={counts.pending + counts.sending} onRetry={() => submit(trait, Boolean(draft.storageFull.andNext))} />
+                )}
                 {draft ? (
                   <ObservationForm
                     trait={trait}
@@ -288,6 +354,7 @@ export default function PlantTraitsSection({
                     </Button>
                   </Box>
                 )}
+                {clashes[trait.id] && <ClashNotice tag={plant.tag} count={clashes[trait.id].count} time={clashes[trait.id].time} when={clashes[trait.id].date === localToday() ? "today" : `on ${formatObservedOn(clashes[trait.id].date)}`} />}
                 <ObservationHistory
                   userId={userId}
                   projectId={projectId}

@@ -24,13 +24,15 @@ import PhotoCameraOutlinedIcon from "@mui/icons-material/PhotoCameraOutlined";
 import SkipNextIcon from "@mui/icons-material/SkipNext";
 import LeaderboardOutlinedIcon from "@mui/icons-material/LeaderboardOutlined";
 import UndoIcon from "@mui/icons-material/Undo";
-import { createObservations, deleteObservation } from "../../services/serverCalls";
+import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
+import SmartphoneOutlinedIcon from "@mui/icons-material/SmartphoneOutlined";
+import { deleteObservation } from "../../services/serverCalls";
 import {
   NOTE_LIMIT,
   TEXT_VALUE_LIMIT,
-  createItem,
   formatObservationValue,
   formatObservedOn,
+  localToday,
   observationFailure,
   sortedOptions,
   validateDraft,
@@ -40,13 +42,53 @@ import { latestFor, plural, sessionCounts } from "../../libs/scoring";
 import { selectPath } from "../../libs/selection";
 import { newPhotoId } from "../../libs/photos";
 import useScorePhotos from "../../hooks/useScorePhotos";
+import useOfflineData from "../../hooks/useOfflineData";
+import useNeedsSignalAction from "../../hooks/useNeedsSignalAction";
+import { saveObservation, tapTime } from "../../libs/saveObservation";
+import { OfflineStorageFullError } from "../../libs/offlineStorage";
 import PopulationMenu from "../selection/PopulationMenu.jsx";
 import PhotoUploadChip from "../photos/PhotoUploadChip.jsx";
 import StatusSlot from "../offline/StatusSlot.jsx";
+import StorageFullAlert from "../offline/StorageFullAlert.jsx";
+import ClashNotice from "../offline/ClashNotice.jsx";
 import ScorePhotoBlock from "../photos/ScorePhotoBlock.jsx";
 
 const STRIP_MAX = 30;
-const EMPTY_DRAFT = { value: "", note: "", showNote: false, error: "", noteError: "", general: "", retry: false, busy: false };
+const EMPTY_DRAFT = { value: "", note: "", showNote: false, error: "", noteError: "", general: "", retry: false, busy: false, storageFull: false };
+
+// Online, a value that is still unsent after this long gets the "On this phone" marker.
+const MARKER_AFTER_MS = 2000;
+
+// One saved value for the current plant. A value still waiting to be sent carries a
+// small "On this phone" label (offline at once, online only if it is slow to go).
+function SavedChip({ entry, traitName, showMarker, disabled, onRemove, needsSignal }) {
+  const marker = entry.queued && showMarker;
+  return (
+    <Box
+      role={marker ? "group" : undefined}
+      aria-label={marker ? `${traitName} ${entry.text}, saved on this phone, not yet sent` : undefined}
+      sx={{ display: "inline-flex", alignItems: "center", pl: 1.5, border: 1, borderColor: "divider", borderRadius: 5, minHeight: 44, maxWidth: "100%" }}
+    >
+      <CheckIcon fontSize="small" color="primary" />
+      <Typography component="span" sx={{ mx: 0.75, overflowWrap: "anywhere" }}>{entry.text}</Typography>
+      {marker && (
+        <Typography component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.25, mr: 0.5, color: "text.secondary", fontSize: 12, whiteSpace: "nowrap" }}>
+          <SmartphoneOutlinedIcon aria-hidden="true" sx={{ fontSize: 14 }} />
+          On this phone
+        </Typography>
+      )}
+      <IconButton
+        aria-label={`Remove ${entry.text}`}
+        aria-disabled={needsSignal ? "true" : undefined}
+        onClick={onRemove}
+        disabled={disabled}
+        sx={{ width: 44, height: 44, ...(needsSignal ? { opacity: 0.6 } : null) }}
+      >
+        <CloseIcon fontSize="small" />
+      </IconButton>
+    </Box>
+  );
+}
 
 const hiddenSx = { position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
@@ -165,6 +207,13 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   const [announce, setAnnounce] = useState("");
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [undo, setUndo] = useState({ confirm: false, busy: false, error: "", done: false });
+  const [clash, setClash] = useState({}); // plantId -> { count } the server reported (other values that day)
+  const [, setTick] = useState(0);
+  const { ready, enqueue, cancel, onResult, offline, counts: queueCounts } = useOfflineData();
+  const { blockedTap } = useNeedsSignalAction("Needs signal. Nothing was changed.");
+  const createdRef = useRef([]);
+  const resultsRef = useRef(new Map());
+  const retryRef = useRef(null); // { id, key } of a direct save whose answer did not come
   const [focusTick, setFocusTick] = useState(0);
   const busyRef = useRef(false);
   const headingRef = useRef(null);
@@ -180,7 +229,12 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   const oneTap = quickType && auto;
   const mine = created.filter((c) => c.plantId === plant?.plantId);
   const createdIds = useMemo(() => new Set(created.map((c) => c.plantId)), [created]);
+  createdRef.current = created;
   const counts = sessionCounts(plants, created, skipped);
+  const queuedCount = created.filter((c) => c.queued).length;
+  const waitingOnPhone = queueCounts.pending + queueCounts.sending;
+  const lateEntry = (c) => offline || Date.now() - c.at >= MARKER_AFTER_MS;
+  const unsentHere = mine.filter((c) => c.queued && lateEntry(c));
   const rankTargets = useMemo(() => scoredPopulations(plants, created, populationNames), [plants, created, populationNames]);
   const goSelect = (populationId) => navigate(selectPath(projectId, populationId), { state: { from: location.state?.from ?? `/app/projects/${projectId}/lines` } });
   const last = latestFor(plant ?? {}, trait.id);
@@ -205,6 +259,37 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   useEffect(() => {
     dismissNotices(plant?.plantId);
   }, [plant?.plantId, dismissNotices]);
+
+  // A value that is still unsent two seconds after it was tapped gets its marker then.
+  useEffect(() => {
+    const due = created.filter((c) => c.queued && !offline).map((c) => c.at + MARKER_AFTER_MS - Date.now()).filter((ms) => ms > 0);
+    if (!due.length) return undefined;
+    const timer = setTimeout(() => setTick((n) => n + 1), Math.min(...due) + 20);
+    return () => clearTimeout(timer);
+  }, [created, offline]);
+
+  // Each answer from the sync loop: a sent value loses its marker and keeps the server id (so
+  // Remove can reach it); one that needs attention stays on the phone and says so.
+  const applyResult = useCallback((r) => {
+    setCreated((list) =>
+      list.map((c) => {
+        if (c.id !== r.id) return c;
+        if (r.action === "sent") return { ...c, queued: false, attention: false, serverId: r.observation?.id ?? c.serverId ?? null, clamped: Boolean(r.clamped) };
+        return { ...c, attention: true };
+      })
+    );
+    if (r.action === "sent" && r.sameDayCount > 0 && createdRef.current.some((c) => c.id === r.id)) {
+      setClash((m) => ({ ...m, [r.plantId]: { count: Math.max(m[r.plantId]?.count ?? 0, r.sameDayCount + 1) } }));
+    }
+  }, []);
+  useEffect(
+    () =>
+      onResult((r) => {
+        resultsRef.current.set(r.id, r);
+        applyResult(r);
+      }),
+    [onResult, applyResult]
+  );
 
   // After moving to another plant, put focus where the next entry starts.
   useEffect(() => {
@@ -240,13 +325,14 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
     setPhase("done");
   };
 
-  const advance = (message) => {
+  const advance = (message, { extra = "", waiting = 0 } = {}) => {
     const i = idx + 1;
+    const said = extra ? `${message}. ${extra}` : message;
     if (i >= order.length) {
-      setAnnounce(`${message}. Session finished.`);
+      setAnnounce(`${said}. Session finished.${waiting > 0 ? ` ${plural(waiting, "value is", "values are")} on this phone, not yet sent.` : ""}`);
       finish();
     } else {
-      setAnnounce(`${message}, next ${order[i].tag}`);
+      setAnnounce(`${said}, next ${order[i].tag}`);
       goTo(i);
     }
   };
@@ -259,24 +345,46 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
       return;
     }
     busyRef.current = true;
-    setDraft((d) => ({ ...d, value, error: "", noteError: "", general: "", retry: false, busy: true }));
+    setDraft((d) => ({ ...d, value, error: "", noteError: "", general: "", retry: false, busy: true, storageFull: false }));
+    const retryKey = `${plant.plantId}|${value}|${draft.note}`;
     try {
-      const result = await createObservations(userId, projectId, plant.plantId, { items: [createItem(trait, { value, date, note: draft.note })] });
-      const obs = Array.isArray(result) ? result[0] : null;
-      const entry = { plantId: plant.plantId, id: obs?.id, text: obs ? formatObservationValue(trait, obs) : value };
+      // Phone first: the value is written to this account's queue and the sync loop sends it.
+      const saved = await saveObservation({
+        userId,
+        projectId,
+        plant,
+        trait,
+        draft: { value, date, note: draft.note },
+        clientId: retryRef.current?.key === retryKey ? retryRef.current.id : undefined,
+        enqueue: ready ? enqueue : null,
+      });
+      retryRef.current = null;
+      const entry = { plantId: plant.plantId, id: saved.clientId, serverId: saved.observation?.id ?? null, text: saved.text, queued: saved.queued, at: Date.now() };
+      const early = resultsRef.current.get(entry.id); // the loop can answer before this line runs
+      if (early?.action === "sent") Object.assign(entry, { queued: false, serverId: early.observation?.id ?? null });
       setCreated((c) => [...c, entry]);
       setSkipped((s) => s.filter((id) => id !== plant.plantId));
       busyRef.current = false;
+      const todayWord = date === localToday() ? "today" : `on ${formatObservedOn(date)}`;
+      const sameDay = mine.length + 1 + (last?.observedOn?.slice(0, 10) === date ? 1 : 0);
+      const extra = sameDay >= 2 ? `${sameDay} values for ${plant.tag} ${todayWord}` : "";
+      const waitingAfter = queuedCount + (saved.queued ? 1 : 0);
       if (another) {
         setDraft(EMPTY_DRAFT);
-        setAnnounce(`Saved ${entry.text} for ${plant.tag}. Add another value.`);
+        setAnnounce(`Saved ${entry.text} for ${plant.tag}${saved.queued && offline ? " on this phone, not yet sent" : ""}. Add another value.`);
         setFocusTick((n) => n + 1);
       } else {
-        advance(`Saved ${entry.text} for ${plant.tag}`);
+        advance(`Saved ${entry.text} for ${plant.tag}${saved.queued && offline ? " on this phone, not yet sent" : ""}`, { extra, waiting: offline ? waitingAfter : 0 });
       }
     } catch (err) {
       busyRef.current = false;
+      if (err instanceof OfflineStorageFullError) {
+        // Nothing was written. The plant stays, the typed value stays, Try again re-runs this save.
+        setDraft((d) => ({ ...d, busy: false, storageFull: true, general: "", retry: false }));
+        return;
+      }
       const failure = observationFailure(err);
+      if (failure.retry && err?.clientId) retryRef.current = { id: err.clientId, key: retryKey };
       setDraft((d) => ({
         ...d,
         busy: false,
@@ -311,12 +419,36 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
     goTo(i);
   };
 
+  // Takes a value back. One still waiting on the phone is cancelled there (no signal needed);
+  // one the server already has is deleted online.
   const removeEntry = async (entry) => {
     if (busyRef.current) return;
+    const sent = !entry.queued;
+    if (sent && offline) {
+      blockedTap();
+      return;
+    }
     busyRef.current = true;
     setDraft((d) => ({ ...d, busy: true, general: "", retry: false }));
     try {
-      await deleteObservation(userId, projectId, entry.plantId, entry.id);
+      let serverId = entry.serverId;
+      if (entry.queued) {
+        const result = await cancel(entry.id);
+        if (result.cancelled) {
+          setCreated((c) => c.filter((x) => x.id !== entry.id));
+          setAnnounce(`Removed ${trait.name} ${entry.text} for ${plant.tag}. It was not sent.`);
+          setDraft((d) => ({ ...d, busy: false }));
+          return;
+        }
+        const answer = resultsRef.current.get(entry.id);
+        serverId = answer?.observation?.id ?? serverId;
+        if (!serverId) {
+          const message = result.reason === "attention" ? "This value was not accepted. Open the list on this phone to retry or discard it." : "This value is being sent. Try again in a moment.";
+          setDraft((d) => ({ ...d, busy: false, general: message }));
+          return;
+        }
+      }
+      await deleteObservation(userId, projectId, entry.plantId, serverId);
       setCreated((c) => c.filter((x) => x.id !== entry.id));
       setAnnounce(`Removed ${entry.text} for ${plant.tag}`);
       setDraft((d) => ({ ...d, busy: false }));
@@ -337,12 +469,28 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
     setFocusTick((n) => n + 1);
   };
 
+  // Values still waiting are cancelled on the phone; the ones the server has need signal.
   const undoSession = async () => {
     setUndo((u) => ({ ...u, busy: true, error: "" }));
     const failed = [];
     for (const entry of created) {
+      let serverId = entry.serverId;
+      if (entry.queued) {
+        try {
+          const result = await cancel(entry.id);
+          if (result.cancelled) continue;
+        } catch (err) {
+          failed.push(entry);
+          continue;
+        }
+        serverId = resultsRef.current.get(entry.id)?.observation?.id ?? serverId;
+        if (!serverId) {
+          failed.push(entry);
+          continue;
+        }
+      }
       try {
-        await deleteObservation(userId, projectId, entry.plantId, entry.id);
+        await deleteObservation(userId, projectId, entry.plantId, serverId);
       } catch (err) {
         if (err?.response?.status !== 404) failed.push(entry);
       }
@@ -355,6 +503,7 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
     }
   };
 
+  const undoNeedsSignal = offline && created.some((c) => !c.queued);
   const requestClose = () => (phase === "run" ? setLeaveOpen(true) : onExit());
 
   const jumpToFailed = () => {
@@ -387,6 +536,11 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
             ? `${created.length === 1 ? "The 1 value already saved stays" : `The ${created.length} values already saved stay`} saved. You can start another session any time.`
             : "Nothing has been saved yet."}
         </DialogContentText>
+        {queuedCount > 0 && (
+          <DialogContentText sx={{ mt: 1 }}>
+            {`${plural(queuedCount, "value is", "values are")} waiting on this phone. ${queuedCount === 1 ? "It stays" : "They stay"} safe and ${queuedCount === 1 ? "sends" : "send"} when you have signal.`}
+          </DialogContentText>
+        )}
         {photos.sending > 0 && (
           <DialogContentText sx={{ mt: 1 }}>
             {`${plural(photos.sending, "photo")} ${photos.sending === 1 ? "is" : "are"} still sending. They keep going if you stay in the app, but closing it stops them.`}
@@ -414,8 +568,13 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
               {`${counts.scored} of ${counts.total} plants scored · ${plural(counts.saved, "observation")} saved · ${counts.skipped} skipped`}
             </Typography>
             <Typography variant="body2" color="text.secondary">
-              {`Dated ${formatObservedOn(date)}. Everything is already saved to each plant's history.`}
+              {queuedCount > 0 ? `Dated ${formatObservedOn(date)}.` : `Dated ${formatObservedOn(date)}. Everything is already saved to each plant's history.`}
             </Typography>
+            {queuedCount > 0 && (
+              <Typography variant="body2" color="text.secondary" data-testid="session-waiting">
+                {`${plural(queuedCount, "value is", "values are")} saved on this phone, not yet sent. ${queuedCount === 1 ? "It sends" : "They send"} when you have signal.`}
+              </Typography>
+            )}
             {photos.addedCount > 0 && (
               <Typography sx={{ display: "flex", alignItems: "center", gap: 0.75 }}>
                 <PhotoCameraOutlinedIcon fontSize="small" aria-hidden="true" />
@@ -484,11 +643,24 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
               size="large"
               startIcon={<UndoIcon />}
               disabled={created.length === 0 || undo.confirm}
-              onClick={() => setUndo({ confirm: true, busy: false, error: "", done: false })}
-              sx={{ minHeight: 48 }}
+              aria-disabled={undoNeedsSignal ? "true" : undefined}
+              aria-describedby={undoNeedsSignal ? "undo-needs-signal" : undefined}
+              onClick={(e) => {
+                if (undoNeedsSignal) {
+                  blockedTap(e);
+                  return;
+                }
+                setUndo({ confirm: true, busy: false, error: "", done: false });
+              }}
+              sx={{ minHeight: 48, ...(undoNeedsSignal ? { opacity: 0.6 } : null) }}
             >
               Undo session
             </Button>
+            {undoNeedsSignal && (
+              <Typography id="undo-needs-signal" variant="caption" color="text.secondary" sx={{ flexBasis: "100%" }}>
+                Needs signal to remove values already sent
+              </Typography>
+            )}
           </Box>
         </Box>
       </Box>
@@ -502,6 +674,9 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   const primary = `${isLast ? "Save and finish" : "Save and next"}`;
   const nextLabel = hasValue ? primary : mine.length ? (isLast ? "Finish" : "Next plant") : primary;
   const canNext = hasValue || mine.length > 0;
+
+  const clashCount = Math.max(mine.length + (last?.observedOn?.slice(0, 10) === date ? 1 : 0), clash[plant.plantId]?.count ?? 0);
+  const clashTime = tapTime(mine[mine.length - 1]?.at);
 
   const card = (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 1.5, minWidth: 0 }}>
@@ -529,6 +704,8 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
         </Typography>
       </Box>
 
+      {draft.storageFull && <StorageFullAlert waiting={waitingOnPhone} onRetry={() => save({ value: draft.value })} />}
+
       {photos.enabled && (
         <ScorePhotoBlock
           userId={userId}
@@ -550,16 +727,27 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
       {mine.length > 0 && (
         <Box role="group" aria-label="Saved for this plant" sx={{ display: "flex", flexWrap: "wrap", gap: 1 }}>
           {mine.map((c) => (
-            <Box key={c.id} sx={{ display: "inline-flex", alignItems: "center", pl: 1.5, border: 1, borderColor: "divider", borderRadius: 5, minHeight: 44 }}>
-              <CheckIcon fontSize="small" color="primary" />
-              <Typography component="span" sx={{ mx: 0.75, overflowWrap: "anywhere" }}>{c.text}</Typography>
-              <IconButton aria-label={`Remove ${c.text}`} onClick={() => removeEntry(c)} disabled={draft.busy} sx={{ width: 44, height: 44 }}>
-                <CloseIcon fontSize="small" />
-              </IconButton>
-            </Box>
+            <SavedChip key={c.id} entry={c} traitName={trait.name} showMarker={lateEntry(c)} disabled={draft.busy} needsSignal={offline && !c.queued} onRemove={() => removeEntry(c)} />
           ))}
         </Box>
       )}
+      {unsentHere.length > 0 && (
+        <Typography data-testid="unsent-line" variant="body2" color="text.secondary" sx={{ display: "flex", alignItems: "flex-start", gap: 0.75, fontSize: "0.8125rem" }}>
+          <CloudUploadOutlinedIcon aria-hidden="true" sx={{ fontSize: 14, mt: "2px", flexShrink: 0 }} />
+          {offline ? "Saved on this phone, not yet sent. It will send when you are back online." : "Saved on this phone, not yet sent."}
+        </Typography>
+      )}
+      {mine.some((c) => c.attention) && (
+        <Typography variant="body2" color="text.secondary" sx={{ fontSize: "0.8125rem" }}>
+          One value was not accepted. Open the list on this phone to retry or discard it.
+        </Typography>
+      )}
+      {mine.some((c) => c.clamped) && (
+        <Typography variant="body2" color="text.secondary" sx={{ fontSize: "0.8125rem" }}>
+          The clock on this phone looked wrong, so the server adjusted the time of one value.
+        </Typography>
+      )}
+      <ClashNotice tag={plant.tag} count={clashCount} time={clashTime} when={date === localToday() ? "today" : `on ${formatObservedOn(date)}`} />
 
       {typed ? (
         <TextField
