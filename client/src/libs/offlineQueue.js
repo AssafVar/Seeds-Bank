@@ -241,6 +241,14 @@ export function createOfflineQueue({
   const requeue = (id) => mutate(id, { status: "pending", lastError: null, nextTryAt: null, lockedUntil: null, attempts: 0 });
   const release = (id, { retryAt = null } = {}) => mutate(id, { status: "pending", lockedUntil: null, nextTryAt: retryAt });
 
+  // A photo keeps its photoId and trait link in its payload; both can change once (id taken, trait gone).
+  async function updatePhotoPayload(id, patch) {
+    guard();
+    const item = await store.getItem(id);
+    if (!item || item.kind !== "photo") return null;
+    return mutate(id, { payload: { ...(item.payload ?? {}), ...patch } });
+  }
+
   // Explicit and only for items that need attention. Never automatic.
   async function discard(id) {
     guard();
@@ -441,6 +449,7 @@ export function createOfflineQueue({
     markAttention,
     requeue,
     release,
+    updatePhotoPayload,
     discard,
     cancel,
     nextDueAt,

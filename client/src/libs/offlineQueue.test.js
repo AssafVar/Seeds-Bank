@@ -206,6 +206,23 @@ describe("offline queue", () => {
     });
   });
 
+  describe("photo payload", () => {
+    it("updates a photo's own payload (id taken, trait gone) and nothing else", async () => {
+      const q = await makeQueue();
+      await q.enqueue({ kind: "photo", id: "ph1", projectId: "p1", plantId: "pl1", payload: { photoId: "ph1", takenOn: "2026-12-14", traitId: 7 }, blob: { bytes: new Uint8Array([1]).buffer, type: "image/jpeg" } });
+      await q.updatePhotoPayload("ph1", { traitId: null, photoId: "ph2" });
+      const [item] = await q.list({ kind: "photo" });
+      expect(item).toMatchObject({ id: "ph1", status: "pending", payload: { photoId: "ph2", takenOn: "2026-12-14", traitId: null } });
+    });
+
+    it("refuses an observation item", async () => {
+      const q = await makeQueue();
+      await q.enqueue({ kind: "observation", id: "o1", projectId: "p1", plantId: "pl1", payload: { traitId: 1, value: 4 } });
+      expect(await q.updatePhotoPayload("o1", { traitId: null })).toBeNull();
+      expect((await q.list())[0].payload).toEqual({ traitId: 1, value: 4 });
+    });
+  });
+
   describe("user isolation", () => {
     it("B on the same phone sees, counts and sends nothing of A's", async () => {
       const qa = await makeQueue(A);

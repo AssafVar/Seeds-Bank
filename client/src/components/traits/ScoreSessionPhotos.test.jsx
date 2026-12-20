@@ -245,7 +245,10 @@ describe("Score session photos", () => {
     setup({ plants: [plants[0]] });
     await click(screen.getByRole("button", { name: /^Add photo of A-014/ }));
     userEvent.upload(input(), file());
-    await screen.findByRole("button", { name: /Plant A-014, photo 1 of 1/ });
+    // Prepare + upload run through async queue steps; under a loaded parallel run they can
+    // take longer than the default 1 s, so wait for the upload call, then for the tile.
+    await waitFor(() => expect(api.uploadPlantPhoto).toHaveBeenCalled(), { timeout: 5000 });
+    await screen.findByRole("button", { name: /Plant A-014, photo 1 of 1/ }, { timeout: 5000 });
     await click(screen.getByRole("button", { name: "2, Average" }));
     await screen.findByText("Session finished");
     expect(screen.getByText("1 photo added")).toBeInTheDocument();

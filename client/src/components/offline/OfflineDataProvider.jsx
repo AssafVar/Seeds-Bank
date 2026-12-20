@@ -6,6 +6,7 @@ import { deleteOwnOfflineDatabase } from "../../libs/offlineAccountData";
 import { observationSender } from "../../libs/offlineSenders";
 import { probeStorage } from "../../libs/offlineStorage";
 import { openForUser } from "../../libs/offlineStore";
+import { MAX_FILE_BYTES, isJpegBytes, readAsDataUrl } from "../../libs/photos";
 import { createSyncLoop } from "../../libs/syncLoop";
 import { ALL_SENT_MS, SETTLE_MS, deriveChipState, summarizeItems } from "../../libs/syncState";
 import { EMPTY_COUNTS, OfflineDataContext } from "./offlineDataContext";
@@ -49,12 +50,13 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
 
   // Latest values for the loop's conditions and the sender (they must not go stale).
   const live = useRef({});
-  live.current = { userId, hasToken, expired, offline, needsSignIn: signInState || expired, announce, notify, expireSession, sentMs, signedInAt: activeUser?.signedInAt };
+  live.current = { userId, hasToken, expired, offline, needsSignIn: signInState || expired, announce, notify, expireSession, sentMs, signedInAt: activeUser?.signedInAt, waiting: counts.pending + counts.sending };
   const progressRef = useRef({ done: 0, total: 0 });
   const chipSeen = useRef(false);
   const prevPending = useRef(0);
   const firstRun = useRef(true);
   const timers = useRef({});
+  const photoActions = useRef(null); // set by PhotosProvider: the photo queue's own retry and discard
 
   const summary = useMemo(() => summarizeItems(items), [items]);
   const needsSignIn = signInState || expired;
@@ -241,8 +243,8 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
   // A token came back (a new login): the same user resumes, with everything intact.
   const hadToken = useRef(hasToken);
   useEffect(() => {
+    if (!hadToken.current && hasToken) setSignInState(false);
     if (!hadToken.current && hasToken && engine) {
-      setSignInState(false);
       const n = engine.queue.getSnapshot().pending + engine.queue.getSnapshot().sending;
       if (n > 0) {
         notify(`Signed in. Sending ${n} ${n === 1 ? "item" : "items"}.`, "success", 4000);
@@ -282,12 +284,76 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
   const cancel = useCallback(async (id) => (engine ? engine.queue.cancel(id) : { cancelled: false, reason: "unavailable" }), [engine]);
   const onResult = useCallback((fn) => (engine ? engine.queue.onResult(fn) : () => {}), [engine]);
   const sendNow = useCallback(async () => {
+    photoActions.current?.wake();
     if (engine) await engine.loop.sendNow();
+  }, [engine]);
+
+  // A photo's server answer was 401 / 403 (the photo queue sends on its own): same "Sign in to send" state
+  // as the value sender. The items stay as they are; expireSession re-reads the stored session itself.
+  const signalSignIn = useCallback(() => {
+    const { announce: say, expireSession: expire, waiting } = live.current;
+    setSignInState(true);
+    say(`Sign in to send your ${waiting || 1} waiting ${waiting === 1 || !waiting ? "item" : "items"}.`);
+    expire?.();
+  }, []);
+
+  const registerPhotoActions = useCallback((actions) => {
+    photoActions.current = actions;
+    return () => {
+      if (photoActions.current === actions) photoActions.current = null;
+    };
+  }, []);
+
+  // What the photo queue needs from the phone's store, bound to the signed-in user (the queue itself
+  // refuses another user). Photos are queue items of kind "photo" with their blob.
+  const photoStore = useMemo(() => {
+    if (!engine) return null;
+    const { queue, store } = engine;
+    return {
+      userId: store.userId,
+      persist: async ({ id, userId: owner, projectId, plantId, tag, takenOn, traitId, blob }) => {
+        if (owner !== store.userId) throw new Error("This picture belongs to another account.");
+        if (blob.type !== "image/jpeg") throw new Error("Only a shrunk JPEG is kept.");
+        const bytes = await blob.arrayBuffer();
+        return queue.enqueue({ kind: "photo", id, projectId, plantId, plantTag: tag, payload: { photoId: id, takenOn, traitId }, blob: { bytes, type: blob.type } });
+      },
+      markSent: (id) => queue.markSent(id),
+      markAttention: (id, { code, message }) => queue.markAttention(id, { code, message }),
+      requeue: (id) => queue.requeue(id),
+      // The person chose to throw it away (Remove / Discard): only an item that needs attention can be discarded.
+      discard: async (id) => {
+        if (await queue.discard(id)) return true;
+        await queue.markAttention(id, { code: "removed", message: "Removed." });
+        return queue.discard(id);
+      },
+      update: (id, patch) => queue.updatePhotoPayload(id, patch),
+      // The phone's copy as a data: URL for a small thumbnail in the sheet (only a small JPEG of this user is read).
+      preview: async (item) => {
+        const blob = item?.blobId ? await store.getBlob(item.blobId) : null;
+        if (!blob || blob.type !== "image/jpeg" || !(blob.size > 0 && blob.size <= MAX_FILE_BYTES) || !isJpegBytes(blob.bytes)) return null;
+        return readAsDataUrl(new Blob([blob.bytes], { type: "image/jpeg" }));
+      },
+      // Every photo item of this user, with its blob, for the restore after a restart.
+      list: async () => {
+        const photos = await queue.list({ kind: "photo" });
+        const out = [];
+        for (const item of photos) {
+          const blob = item.blobId ? await store.getBlob(item.blobId) : null;
+          out.push({ ...item, blob: blob ? { bytes: blob.bytes, type: blob.type } : null });
+        }
+        return out;
+      },
+    };
   }, [engine]);
 
   const retryItem = useCallback(
     async (id) => {
       if (!engine) return false;
+      const kind = (await engine.queue.list()).find((i) => i.id === id)?.kind;
+      if (kind === "photo" && photoActions.current?.retry(id)) {
+        announce(live.current.offline ? "Queued again. It will send when you have signal." : "Queued again. It will send now.");
+        return true;
+      }
       const item = await engine.queue.requeue(id);
       if (!item) return false;
       announce(live.current.offline ? "Queued again. It will send when you have signal." : "Queued again. It will send now.");
@@ -299,6 +365,11 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
   const discardItem = useCallback(
     async (id) => {
       if (!engine) return false;
+      const kind = (await engine.queue.list()).find((i) => i.id === id)?.kind;
+      if (kind === "photo" && photoActions.current?.discard(id)) {
+        announce("Discarded. Nothing else changed.");
+        return true;
+      }
       const removed = await engine.queue.discard(id);
       if (removed) announce("Discarded. Nothing else changed.");
       return removed;
@@ -367,8 +438,11 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
       confirmSignOut,
       removeOwnData,
       hasData,
+      photoStore,
+      signalSignIn,
+      registerPhotoActions,
     }),
-    [engine, userId, counts, summary, items, chip, needsSignIn, offline, running, progress, retryAt, recentResults, enqueue, cancel, onResult, sendNow, retryItem, discardItem, sheetOpen, confirmSignOut, removeOwnData, hasData]
+    [photoStore, signalSignIn, registerPhotoActions, engine, userId, counts, summary, items, chip, needsSignIn, offline, running, progress, retryAt, recentResults, enqueue, cancel, onResult, sendNow, retryItem, discardItem, sheetOpen, confirmSignOut, removeOwnData, hasData]
   );
 
   return (

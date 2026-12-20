@@ -15,6 +15,10 @@ const FILES = [
   "libs/syncState.js",
   "libs/clientId.js",
   "libs/saveObservation.js",
+  "libs/photoUploadQueue.js",
+  "components/photos/PhotosProvider.jsx",
+  "components/photos/UploadTile.jsx",
+  "hooks/useScorePhotos.js",
   "components/traits/ScoreSession.jsx",
   "components/traits/PlantTraitsSection.jsx",
   "components/traits/ObservationForm.jsx",
@@ -40,6 +44,14 @@ describe("sync source files", () => {
 
   it.each(FILES.filter((f) => f !== "libs/offlineQueue.js"))("%s does not touch localStorage or sessionStorage", (rel) => {
     expect(fs.readFileSync(path.join(SRC, rel), "utf8")).not.toMatch(/(local|session)Storage/);
+  });
+
+  it("the photo queue keeps pictures only through its store (no direct IndexedDB, no object URLs, no token in the upload path)", () => {
+    const queue = fs.readFileSync(path.join(SRC, "libs/photoUploadQueue.js"), "utf8");
+    expect(queue).not.toMatch(/indexedDB|openDB|createObjectURL/);
+    const provider = fs.readFileSync(path.join(SRC, "components/photos/PhotosProvider.jsx"), "utf8");
+    expect(provider).toMatch(/skipAuthRedirect: true/);
+    expect(provider).not.toMatch(/indexedDB|openDB|createObjectURL|token/);
   });
 
   it("the queue uses localStorage for one thing only: a timestamp ping between tabs (never an id, token or value)", () => {

@@ -12,3 +12,15 @@ beforeEach(() => {
   resetMatchMedia();
   installMatchMedia();
 });
+
+// Older jsdom has no Blob.arrayBuffer(); the photo queue reads a shrunk picture's bytes with it.
+if (typeof Blob !== "undefined" && !Blob.prototype.arrayBuffer) {
+  Blob.prototype.arrayBuffer = function arrayBuffer() {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(this);
+    });
+  };
+}

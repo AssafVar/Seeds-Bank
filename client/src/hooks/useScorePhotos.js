@@ -14,6 +14,8 @@ export default function useScorePhotos({ sessionId, projectId, trait, plants, on
   const tiles = useMemo(() => all.filter((t) => t.session === sessionId), [all, sessionId]);
   const failed = useMemo(() => tiles.filter((t) => t.status === "failed"), [tiles]);
   const sending = tiles.length - failed.length;
+  // Of those, the ones already kept on the phone: they send on their own, even after the app is closed.
+  const kept = tiles.filter((t) => t.persisted && t.status !== "failed").length;
 
   const [addedCount, setAddedCount] = useState(0);
   const [counts, setCounts] = useState({}); // plantId -> saved photos, once the session has seen it change
@@ -70,8 +72,9 @@ export default function useScorePhotos({ sessionId, projectId, trait, plants, on
   const retryFailed = useCallback(() => failed.filter((t) => t.retry).forEach((t) => shared?.queue.retry(t.id)), [failed, shared]);
 
   const removeFailed = useCallback(() => failed.forEach((t) => shared?.queue.remove(t.id)), [failed, shared]);
-  // A failed picture that cannot be retried (plant gone, not a photo) is final: it no longer holds the "unsaved" warning.
-  const unsaved = tiles.filter((t) => !(t.status === "failed" && !t.retry)).length;
+  // What a closed tab would lose: pictures not yet safe on the phone. One kept on the phone (persisted) survives
+  // a close, and a failed picture that cannot be retried (plant gone, not a photo) is final.
+  const unsaved = tiles.filter((t) => !t.persisted && !(t.status === "failed" && !t.retry)).length;
 
-  return { enabled: Boolean(shared), tiles, failed, sending, unsaved, removeFailed, addedCount, countFor, notices, dismissNotices, retryFailed };
+  return { enabled: Boolean(shared), tiles, failed, sending, kept, unsaved, removeFailed, addedCount, countFor, notices, dismissNotices, retryFailed };
 }
