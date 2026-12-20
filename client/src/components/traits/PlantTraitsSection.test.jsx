@@ -131,8 +131,8 @@ describe("PlantTraitsSection", () => {
         expect(screen.getByRole("list", { name: /History of Fruit weight/ }).closest("[aria-busy]")).toHaveAttribute("aria-busy", "false");
       });
       expect(api.createObservations).toHaveBeenCalledWith("u1", "p1", "pl-1", {
-        items: [{ traitId: 1, value: 192.5, observedOn: localToday(), source: "typed" }],
-      });
+        items: [{ traitId: 1, value: 192.5, observedOn: localToday(), source: "typed", clientId: expect.any(String) }],
+      }, { skipAuthRedirect: true });
       expect(typeof api.createObservations.mock.calls[0][3].items[0].value).toBe("number");
       expect(props.announce).not.toHaveBeenCalled();
       expect(props.showToast).toHaveBeenCalledWith("Fruit weight saved for RA-F3-001", "success", expect.objectContaining({ label: "Undo" }));

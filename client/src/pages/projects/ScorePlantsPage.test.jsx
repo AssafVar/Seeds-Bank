@@ -175,8 +175,8 @@ describe("Scoring session", () => {
     await click(screen.getByRole("button", { name: "3, Strong" }));
     await waitFor(() => expect(heading("P-002")).toBeInTheDocument());
     expect(api.createObservations).toHaveBeenCalledWith("u1", "p1", "a", {
-      items: [expect.objectContaining({ traitId: 2, optionId: 13, source: "typed" })],
-    });
+      items: [expect.objectContaining({ traitId: 2, optionId: 13, source: "typed", clientId: expect.any(String) })],
+    }, { skipAuthRedirect: true });
     expect(screen.getByRole("status")).toHaveTextContent("Saved 3 Strong for P-001, next P-002");
     expect(screen.getByText("Plant 2 of 3")).toBeInTheDocument();
     expect(screen.getByText(/Last 2 Average/)).toBeInTheDocument();
@@ -208,8 +208,8 @@ describe("Scoring session", () => {
     expect(screen.getByRole("group", { name: "Saved for this plant" })).toHaveTextContent("190 g");
     await type(screen.getByLabelText("Value for P-001"), "205{Enter}");
     await waitFor(() => expect(heading("P-002")).toBeInTheDocument());
-    expect(api.createObservations).toHaveBeenNthCalledWith(1, "u1", "p1", "a", { items: [expect.objectContaining({ traitId: 1, value: 190 })] });
-    expect(api.createObservations).toHaveBeenNthCalledWith(2, "u1", "p1", "a", { items: [expect.objectContaining({ traitId: 1, value: 205 })] });
+    expect(api.createObservations).toHaveBeenNthCalledWith(1, "u1", "p1", "a", { items: [expect.objectContaining({ traitId: 1, value: 190 })] }, { skipAuthRedirect: true });
+    expect(api.createObservations).toHaveBeenNthCalledWith(2, "u1", "p1", "a", { items: [expect.objectContaining({ traitId: 1, value: 205 })] }, { skipAuthRedirect: true });
   });
 
   it("rejects a number outside the range without calling the server", async () => {
