@@ -12,6 +12,8 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import useAuth from "../../hooks/useAuth";
+import useOfflineData from "../../hooks/useOfflineData";
+import { useOfflineUi } from "../offline/OfflineUiProvider";
 import useSignOut from "../../shell/useSignOut";
 import { deleteAccount, extractErrorMessage } from "../../services/serverCalls";
 import { InlineSpinner } from "../common/Spinner.jsx";
@@ -22,6 +24,9 @@ import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 function AccountDelete() {
   const { activeUser } = useAuth();
   const signOut = useSignOut();
+  const { summary, counts, removeOwnData } = useOfflineData();
+  const { notify } = useOfflineUi();
+  const unsent = summary.waiting + summary.attention + counts.needsUpdate + counts.corrupt;
   const [open, setOpen] = useState(false);
   const [typedEmail, setTypedEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -55,8 +60,13 @@ function AccountDelete() {
       setIsDeleting(false);
       return;
     }
-    // Deleted: clear the session (removes the stored user and token) and leave.
-    signOut();
+    // Deleted on the server, so nothing of this account's on this phone can ever be
+    // sent: its own offline database goes too (never anyone else's). Then clear the
+    // session (removes the stored user and token) and leave.
+    let removed = await removeOwnData();
+    if (!removed) removed = await removeOwnData(); // another tab may have just let go
+    if (!removed) notify("Some data on this phone will be removed when other tabs close.", "info", 6000);
+    signOut({ skipWarning: true });
   };
 
   return (
@@ -80,6 +90,11 @@ function AccountDelete() {
             <DialogContentText>
               This removes your sign-in and can't be undone. Type your email and enter your password to confirm.
             </DialogContentText>
+            {unsent > 0 && (
+              <Alert severity="warning">
+                {unsent} {unsent === 1 ? "item" : "items"} saved on this phone and not sent will be lost. They can never be sent once the account is gone.
+              </Alert>
+            )}
             <TextField
               label="Type your email to confirm"
               value={typedEmail}

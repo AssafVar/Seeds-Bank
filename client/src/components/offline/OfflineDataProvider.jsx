@@ -1,0 +1,391 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import useAuth from "../../hooks/useAuth";
+import useConnectivity from "../../hooks/useConnectivity";
+import { createOfflineQueue } from "../../libs/offlineQueue";
+import { deleteOwnOfflineDatabase } from "../../libs/offlineAccountData";
+import { observationSender } from "../../libs/offlineSenders";
+import { probeStorage } from "../../libs/offlineStorage";
+import { openForUser } from "../../libs/offlineStore";
+import { createSyncLoop } from "../../libs/syncLoop";
+import { ALL_SENT_MS, SETTLE_MS, deriveChipState, summarizeItems } from "../../libs/syncState";
+import { EMPTY_COUNTS, OfflineDataContext } from "./offlineDataContext";
+import { useOfflineUi } from "./OfflineUiProvider";
+import SignOutWarningDialog from "./SignOutWarningDialog";
+import SyncSheet from "./SyncSheet";
+
+const RECENT_LIMIT = 50;
+const JUST_SIGNED_IN_MS = 15000;
+
+// One per signed-in user (AppShell keys it by user id). It opens that user's
+// offline store, owns the queue and the sync loop, and tells the screens what is
+// waiting. It reads and sends ONLY the signed-in user's own store: another
+// account on the same phone never opens it, counts it or sends it.
+//
+// What 7b adds on top: ScoreSession and the plant sheet call `enqueue` (phone
+// first) and listen with `onResult`. What 7c adds: photo items use the same
+// queue and counts. What 7d adds: bundles through the same store.
+export default function OfflineDataProvider({ children, openStore = openForUser, settleMs = SETTLE_MS, sentMs = ALL_SENT_MS }) {
+  const { activeUser, expireSession } = useAuth() ?? {};
+  const { status } = useConnectivity();
+  const { announce, notify } = useOfflineUi();
+
+  const userId = activeUser?.userId ?? null;
+  const hasToken = Boolean(activeUser?.token);
+  const expired = activeUser?.expired === true;
+  const offline = status === "offline";
+
+  const [engine, setEngine] = useState(null); // { store, queue, loop } once the phone can keep data
+  const [counts, setCounts] = useState(EMPTY_COUNTS);
+  const [items, setItems] = useState([]);
+  const [running, setRunning] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [signInState, setSignInState] = useState(false); // set by a 401 / 403 from the server
+  const [retryAt, setRetryAt] = useState(null);
+  const [waitingVisible, setWaitingVisible] = useState(false);
+  const [justSent, setJustSent] = useState(false);
+  const [recentResults, setRecentResults] = useState([]);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [signOutAsk, setSignOutAsk] = useState(null);
+
+  // Latest values for the loop's conditions and the sender (they must not go stale).
+  const live = useRef({});
+  live.current = { userId, hasToken, expired, offline, needsSignIn: signInState || expired, announce, notify, expireSession, sentMs, signedInAt: activeUser?.signedInAt };
+  const progressRef = useRef({ done: 0, total: 0 });
+  const chipSeen = useRef(false);
+  const prevPending = useRef(0);
+  const firstRun = useRef(true);
+  const timers = useRef({});
+
+  const summary = useMemo(() => summarizeItems(items), [items]);
+  const needsSignIn = signInState || expired;
+
+  // ---- open the store, build the queue and the loop (once per user) ----
+  useEffect(() => {
+    if (!userId) return undefined;
+    let cancelled = false;
+    let opened = null;
+    let loop = null;
+    let queue = null;
+    let unsubs = [];
+
+    async function refreshFrom(q) {
+      try {
+        const list = await q.list();
+        setItems(list);
+        setCounts(q.getSnapshot());
+      } catch (e) {
+        // closed, or another user: keep what is shown
+      }
+    }
+
+    function handleRunEnd(outcome, q) {
+      const { announce: say, expireSession: expire, sentMs: sentFor } = live.current;
+      setRunning(false);
+      q.nextDueAt()
+        .then((due) => setRetryAt(due))
+        .catch(() => {});
+      if (outcome.needsSignIn) {
+        setSignInState(true);
+        const waiting = q.getSnapshot().pending + q.getSnapshot().sending;
+        say(`Sign in to send your ${waiting} waiting ${waiting === 1 ? "item" : "items"}.`);
+        // The token is no good for this account: keep the id for the offline window, drop the token.
+        expire?.();
+        return;
+      }
+      const snap = q.getSnapshot();
+      if (outcome.attention > 0) say(outcome.attention === 1 ? "1 item needs your attention." : `${outcome.attention} items need your attention.`);
+      if (outcome.sent > 0 && snap.pending + snap.sending === 0 && snap.attention === 0 && chipSeen.current) {
+        say("All sent.");
+        setJustSent(true);
+        clearTimeout(timers.current.sent);
+        timers.current.sent = setTimeout(() => setJustSent(false), sentFor);
+      }
+    }
+
+    (async () => {
+      const result = await probeStorage(openStore, userId);
+      if (!result.available) return;
+      if (cancelled) {
+        result.store.close();
+        return;
+      }
+      const store = result.store;
+      queue = createOfflineQueue({
+        store,
+        getUserId: () => live.current.userId,
+      });
+      loop = createSyncLoop({
+        queue,
+        sender: observationSender(() => ({ userId: live.current.userId, hasToken: live.current.hasToken })),
+        canRun: () => {
+          const l = live.current;
+          return !cancelled && l.userId === store.userId && !l.offline && l.hasToken && !l.needsSignIn;
+        },
+        onRunStart: () => {
+          const waiting = queue.getSnapshot().pending + queue.getSnapshot().sending;
+          progressRef.current = { done: 0, total: waiting };
+          setProgress(progressRef.current);
+          setRunning(true);
+          setRetryAt(null);
+        },
+        onRunEnd: (outcome) => handleRunEnd(outcome, queue),
+        onError: () => setRunning(false),
+      });
+      opened = store;
+      unsubs = [
+        queue.subscribe(() => refreshFrom(queue)),
+        queue.onResult((entry) => {
+          progressRef.current = { ...progressRef.current, done: progressRef.current.done + 1 };
+          setProgress(progressRef.current);
+          setRecentResults((list) => [entry, ...list].slice(0, RECENT_LIMIT));
+        }),
+      ];
+      await queue.refresh();
+      await refreshFrom(queue);
+      if (cancelled) return;
+      setEngine({ store, queue, loop });
+    })();
+
+    return () => {
+      cancelled = true;
+      unsubs.forEach((u) => u());
+      loop?.stop();
+      queue?.close();
+      opened?.close();
+      setEngine(null);
+      setCounts(EMPTY_COUNTS);
+      setItems([]);
+      setRunning(false);
+    };
+  }, [userId, openStore]);
+
+  // ---- derived waiting numbers ----
+  const waitingNow = summary.waiting;
+
+  // Online, a value that is sent within a moment never shows as "waiting".
+  const hasWaiting = waitingNow > 0;
+  useEffect(() => {
+    if (!hasWaiting) {
+      setWaitingVisible(false);
+      return undefined;
+    }
+    if (offline) {
+      setWaitingVisible(true);
+      return undefined;
+    }
+    const timer = setTimeout(() => setWaitingVisible(true), settleMs);
+    return () => clearTimeout(timer);
+  }, [hasWaiting, offline, settleMs]);
+
+  const chip = useMemo(
+    () =>
+      engine
+        ? deriveChipState({
+            offline,
+            waiting: summary.waiting,
+            attention: summary.attention,
+            needsSignIn,
+            running,
+            progress,
+            waitingVisible,
+            justSent,
+          })
+        : null,
+    [engine, offline, summary.waiting, summary.attention, needsSignIn, running, progress, waitingVisible, justSent]
+  );
+
+  // "All sent" only follows a chip the person actually saw.
+  useEffect(() => {
+    if (chip && chip.kind !== "sent") chipSeen.current = true;
+    // Forget it only when idle: a run's last answer empties the list a moment before the run ends.
+    if (!chip && !running && summary.waiting + summary.attention === 0) chipSeen.current = false;
+  }, [chip, running, summary.waiting, summary.attention]);
+
+  // ---- wake the loop ----
+  useEffect(() => {
+    if (!engine) return;
+    const { loop } = engine;
+    loop.trigger();
+  }, [engine]);
+
+  // A value was saved (waiting count went up).
+  useEffect(() => {
+    if (!engine) return;
+    const pending = counts.pending;
+    if (pending > prevPending.current) engine.loop.trigger();
+    prevPending.current = pending;
+  }, [engine, counts.pending]);
+
+  // Signal came back: waiting times are forgotten.
+  const wasOffline = useRef(offline);
+  useEffect(() => {
+    if (wasOffline.current && !offline && engine) engine.loop.sendNow();
+    wasOffline.current = offline;
+  }, [offline, engine]);
+
+  // The tab became visible again, or the browser says it is online.
+  useEffect(() => {
+    if (!engine) return undefined;
+    const wake = () => {
+      if (document.visibilityState === "visible") engine.loop.trigger();
+    };
+    const online = () => engine.loop.trigger();
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("online", online);
+    return () => {
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("online", online);
+    };
+  }, [engine]);
+
+  // A token came back (a new login): the same user resumes, with everything intact.
+  const hadToken = useRef(hasToken);
+  useEffect(() => {
+    if (!hadToken.current && hasToken && engine) {
+      setSignInState(false);
+      const n = engine.queue.getSnapshot().pending + engine.queue.getSnapshot().sending;
+      if (n > 0) {
+        notify(`Signed in. Sending ${n} ${n === 1 ? "item" : "items"}.`, "success", 4000);
+        announce(`Signed in. Sending ${n} ${n === 1 ? "item" : "items"}.`);
+      }
+      engine.loop.sendNow();
+    }
+    hadToken.current = hasToken;
+  }, [hasToken, engine, notify, announce]);
+
+  // First run after a fresh sign-in on this page load: say that sending started.
+  useEffect(() => {
+    if (!engine || !firstRun.current) return;
+    firstRun.current = false;
+    const age = Date.now() - (live.current.signedInAt ?? 0);
+    const n = engine.queue.getSnapshot().pending + engine.queue.getSnapshot().sending;
+    if (live.current.hasToken && age >= 0 && age < JUST_SIGNED_IN_MS && n > 0) {
+      live.current.notify(`Signed in. Sending ${n} ${n === 1 ? "item" : "items"}.`, "success", 4000);
+    }
+  }, [engine]);
+
+  useEffect(
+    () => () => {
+      clearTimeout(timers.current.sent);
+    },
+    []
+  );
+
+  // ---- actions ----
+  const enqueue = useCallback(
+    async (item) => {
+      if (!engine) throw new Error("Offline storage is not available.");
+      return engine.queue.enqueue(item);
+    },
+    [engine]
+  );
+  const cancel = useCallback(async (id) => (engine ? engine.queue.cancel(id) : { cancelled: false, reason: "unavailable" }), [engine]);
+  const onResult = useCallback((fn) => (engine ? engine.queue.onResult(fn) : () => {}), [engine]);
+  const sendNow = useCallback(async () => {
+    if (engine) await engine.loop.sendNow();
+  }, [engine]);
+
+  const retryItem = useCallback(
+    async (id) => {
+      if (!engine) return false;
+      const item = await engine.queue.requeue(id);
+      if (!item) return false;
+      announce(live.current.offline ? "Queued again. It will send when you have signal." : "Queued again. It will send now.");
+      engine.loop.trigger();
+      return true;
+    },
+    [engine, announce]
+  );
+  const discardItem = useCallback(
+    async (id) => {
+      if (!engine) return false;
+      const removed = await engine.queue.discard(id);
+      if (removed) announce("Discarded. Nothing else changed.");
+      return removed;
+    },
+    [engine, announce]
+  );
+
+  // Sign-out asks first when anything is on the phone for this account. It never
+  // blocks: an unreadable store still lets the person leave. Nothing is deleted.
+  const confirmSignOut = useCallback(
+    (proceed, { skipWarning = false } = {}) => {
+      if (skipWarning || !engine) {
+        proceed();
+        return;
+      }
+      engine.queue
+        .counts()
+        .then((c) => {
+          const n = c.pending + c.sending + c.attention + c.needsUpdate + c.corrupt;
+          if (n === 0) proceed();
+          else setSignOutAsk({ proceed, unreadable: false });
+        })
+        .catch(() => setSignOutAsk({ proceed, unreadable: true }));
+    },
+    [engine]
+  );
+
+  // The account was deleted on the server: this user's own offline database can
+  // never be sent, so it goes. The one deliberate delete of a whole database.
+  const removeOwnData = useCallback(async () => {
+    if (engine) {
+      engine.loop.stop();
+      engine.queue.close();
+      engine.store.close();
+      setEngine(null);
+      setCounts(EMPTY_COUNTS);
+      setItems([]);
+    }
+    return deleteOwnOfflineDatabase(userId);
+  }, [engine, userId]);
+  const hasData = useCallback(async () => (engine ? engine.store.hasData() : false), [engine]);
+
+  const value = useMemo(
+    () => ({
+      ready: Boolean(engine),
+      userId,
+      counts,
+      summary,
+      items,
+      chip,
+      needsSignIn,
+      offline,
+      running,
+      progress,
+      retryAt,
+      recentResults,
+      enqueue,
+      cancel,
+      onResult,
+      sendNow,
+      retryItem,
+      discardItem,
+      sheetOpen,
+      openSheet: () => setSheetOpen(true),
+      closeSheet: () => setSheetOpen(false),
+      confirmSignOut,
+      removeOwnData,
+      hasData,
+    }),
+    [engine, userId, counts, summary, items, chip, needsSignIn, offline, running, progress, retryAt, recentResults, enqueue, cancel, onResult, sendNow, retryItem, discardItem, sheetOpen, confirmSignOut, removeOwnData, hasData]
+  );
+
+  return (
+    <OfflineDataContext.Provider value={value}>
+      {children}
+      {engine && <SyncSheet open={sheetOpen} onClose={() => setSheetOpen(false)} />}
+      {signOutAsk && (
+        <SignOutWarningDialog
+          unreadable={signOutAsk.unreadable}
+          onStay={() => setSignOutAsk(null)}
+          onSignOut={() => {
+            const { proceed } = signOutAsk;
+            setSignOutAsk(null);
+            proceed();
+          }}
+        />
+      )}
+    </OfflineDataContext.Provider>
+  );
+}

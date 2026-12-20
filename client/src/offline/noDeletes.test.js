@@ -1,9 +1,13 @@
 import fs from "fs";
 import path from "path";
 
-// PR 6 rule: nothing deletes offline data. Sign-out and a 401 leave every
-// user's database alone; the only deletions are of single items after the
-// server answered. This pins the source so a later change has to be deliberate.
+// Rule: nothing deletes offline data. Sign-out, a 401, an expired login, the
+// 30 day sweep and "Free space" leave every user's database alone; the only
+// deletions are of single items or single bundles, by key, after the server
+// answered or the person chose. ONE deliberate exception (PR 7a, user answer 4):
+// when the server confirms an account is deleted, that user's OWN database goes.
+// It lives in libs/offlineAccountData.js, is called only from the offline data
+// provider, and is pinned here so a later change has to be deliberate.
 const SRC = path.join(__dirname, "..");
 
 function walk(dir) {
@@ -20,9 +24,48 @@ describe("offline data is never wiped by code", () => {
     expect(files.length).toBeGreaterThan(50);
   });
 
-  it("nothing calls deleteDatabase", () => {
-    const offenders = files.filter((f) => /deleteDatabase\s*\(/.test(fs.readFileSync(f, "utf8")));
+  const read = (f) => fs.readFileSync(f, "utf8");
+  const rel = (f) => path.relative(SRC, f).split(path.sep).join("/");
+  const EXCEPTION = "libs/offlineAccountData.js";
+
+  it("only the account-delete helper calls deleteDatabase", () => {
+    const offenders = files.filter((f) => /deleteDatabase\s*\(/.test(read(f))).map(rel);
+    expect(offenders).toEqual([EXCEPTION]);
+  });
+
+  it("the helper deletes one database, named from one user id, and nothing else", () => {
+    const source = read(path.join(SRC, EXCEPTION));
+    expect(source.match(/deleteDatabase\s*\(/g)).toHaveLength(1);
+    expect(source).toMatch(/deleteDatabase\(dbNameFor\(userId\)\)/);
+    expect(source).toMatch(/isValidUserId\(userId\)/);
+    expect(source).not.toMatch(/\.clear\s*\(/);
+  });
+
+  it("only the offline data provider (after a confirmed account delete) imports the helper", () => {
+    const importers = files.filter((f) => /offlineAccountData/.test(read(f)) && rel(f) !== EXCEPTION).map(rel);
+    expect(importers).toEqual(["components/offline/OfflineDataProvider.jsx"]);
+  });
+
+  it("only the account-delete screen asks the provider to remove its own data", () => {
+    const callers = files.filter((f) => /removeOwnData\s*\(/.test(read(f))).map(rel).sort();
+    expect(callers).toEqual(["components/account/AccountDelete.jsx"]);
+  });
+
+  it("sign-out, the loop, the queue and the 401 handler have no way to reach the helper", () => {
+    ["shell/useSignOut.js", "components/AuthProvider.js", "services/serverCalls.js", "libs/syncLoop.js", "libs/offlineQueue.js", "libs/offlineStore.js", "libs/offlineSenders.js"].forEach((f) => {
+      expect(read(path.join(SRC, f))).not.toMatch(/offlineAccountData|deleteOwnOfflineDatabase|removeOwnData|deleteDatabase/);
+    });
+  });
+
+  it("nobody lists databases (no registry of other users on this phone)", () => {
+    const offenders = files.filter((f) => /indexedDB\.databases|\.databases\s*\(/.test(read(f))).map(rel);
     expect(offenders).toEqual([]);
+  });
+
+  it("the IndexedDB adapter deletes only by key (no clear, no argument-less delete)", () => {
+    const adapter = files.filter((f) => /offlineStore\.js$/.test(f));
+    expect(adapter).toHaveLength(1);
+    expect(read(adapter[0])).not.toMatch(/\.delete\(\s*\)/);
   });
 
   it("the IndexedDB adapter never clears a whole store", () => {

@@ -30,7 +30,7 @@ describe("classifyOutcome", () => {
     ["401", httpError(401), "needsSignIn"],
     ["400", httpError(400), "split"],
     ["413", httpError(413), "split"],
-    ["403", httpError(403), "attention"],
+    ["403 (wrong account for the route)", httpError(403), "needsSignIn"],
     ["404", httpError(404), "attention"],
     ["409", httpError(409), "attention"],
   ])("%s -> %s", (_label, error, action) => {
@@ -49,7 +49,7 @@ describe("classifyOutcome", () => {
     expect(classifyOutcome(httpError(429)).retryAfterMs).toBeNull();
   });
 
-  it("explains 403/404 as the project being unavailable", () => {
+  it("explains 404 as the project being unavailable", () => {
     expect(classifyOutcome(httpError(404))).toMatchObject({ code: "project_unavailable" });
   });
 });
@@ -360,7 +360,7 @@ describe("offline queue", () => {
       expect(left[0]).toMatchObject({ id: "o3", status: "attention", lastError: { code: "invalid_input" } });
     });
 
-    it("403/404 on the project route goes to attention, not discarded", async () => {
+    it("404 on the project route goes to attention, not discarded", async () => {
       const q = await makeQueue();
       await enqueueObs(q, "o1");
       await q.processOnce(jest.fn().mockRejectedValue(httpError(404)));

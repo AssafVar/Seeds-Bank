@@ -225,3 +225,82 @@ describe("AuthProvider expired session (offline-only mode, 3 days)", () => {
     expect(screen.getByText(new RegExp(`user:${USER_ID}`))).toBeInTheDocument();
   });
 });
+
+describe("AuthProvider expireSession (a 401 or 403 while sending)", () => {
+  const USER_ID = "AAAAAAAAAAAAAAAAAAAAAA";
+  const goodToken = () => makeToken({ exp: Math.floor(Date.now() / 1000) + 3600 });
+  function Expirer() {
+    const { activeUser, expireSession } = useAuth();
+    return (
+      <div>
+        <div>{activeUser ? `user:${activeUser.userId} expired:${String(activeUser.expired)} admin:${String(activeUser.isAdmin)} token:${String(activeUser.token)}` : "signed-out"}</div>
+        <button onClick={() => expireSession()}>expire</button>
+      </div>
+    );
+  }
+
+  beforeEach(() => localStorage.clear());
+
+  it("keeps the id and display fields, drops the token and the admin flag, never signs out", () => {
+    localStorage.setItem("activeUser", JSON.stringify({ userId: USER_ID, token: goodToken(), isAdmin: true, userName: "Ann", signedInAt: Date.now() }));
+    render(<AuthProvider><Expirer /></AuthProvider>);
+    act(() => screen.getByText("expire").click());
+    expect(screen.getByText(`user:${USER_ID} expired:true admin:false token:undefined`)).toBeInTheDocument();
+    const saved = JSON.parse(localStorage.getItem("activeUser"));
+    expect(saved).toMatchObject({ userId: USER_ID, expired: true, userName: "Ann", isAdmin: false });
+    expect(saved.token).toBeUndefined();
+  });
+
+  it("does nothing when nobody is signed in or the session is already expired", () => {
+    render(<AuthProvider><Expirer /></AuthProvider>);
+    act(() => screen.getByText("expire").click());
+    expect(screen.getByText("signed-out")).toBeInTheDocument();
+    expect(localStorage.getItem("activeUser")).toBeNull();
+  });
+
+  it("an expired session survives the next load inside the window (the offline queue stays reachable)", () => {
+    localStorage.setItem("activeUser", JSON.stringify({ userId: USER_ID, token: goodToken(), signedInAt: Date.now() }));
+    const view = render(<AuthProvider><Expirer /></AuthProvider>);
+    act(() => screen.getByText("expire").click());
+    view.unmount();
+    render(<AuthProvider><Expirer /></AuthProvider>);
+    expect(screen.getByText(new RegExp(`user:${USER_ID} expired:true`))).toBeInTheDocument();
+  });
+
+  it("a stale tab never overwrites a newer sign-in by someone else (it follows storage instead)", () => {
+    const OTHER = "BBBBBBBBBBBBBBBBBBBBBB";
+    localStorage.setItem("activeUser", JSON.stringify({ userId: USER_ID, token: goodToken(), signedInAt: Date.now() }));
+    render(<AuthProvider><Expirer /></AuthProvider>);
+    const fresh = { userId: OTHER, token: goodToken(), signedInAt: Date.now() };
+    localStorage.setItem("activeUser", JSON.stringify(fresh)); // another tab signed in as B; no storage event reached us
+    act(() => screen.getByText("expire").click());
+    expect(JSON.parse(localStorage.getItem("activeUser"))).toEqual(fresh);
+    expect(screen.getByText(new RegExp(`user:${OTHER} expired:undefined`))).toBeInTheDocument();
+  });
+
+  it("a stale tab whose session was signed out elsewhere ends signed out and writes nothing", () => {
+    localStorage.setItem("activeUser", JSON.stringify({ userId: USER_ID, token: goodToken(), signedInAt: Date.now() }));
+    render(<AuthProvider><Expirer /></AuthProvider>);
+    localStorage.removeItem("activeUser");
+    act(() => screen.getByText("expire").click());
+    expect(screen.getByText("signed-out")).toBeInTheDocument();
+    expect(localStorage.getItem("activeUser")).toBeNull();
+  });
+
+  it("a same-user session with a newer token is not expired by a stale tab", () => {
+    localStorage.setItem("activeUser", JSON.stringify({ userId: USER_ID, token: goodToken(), signedInAt: Date.now() }));
+    render(<AuthProvider><Expirer /></AuthProvider>);
+    const newer = { userId: USER_ID, token: goodToken() + "x", signedInAt: Date.now() };
+    localStorage.setItem("activeUser", JSON.stringify(newer));
+    act(() => screen.getByText("expire").click());
+    expect(JSON.parse(localStorage.getItem("activeUser")).token).toBe(newer.token);
+  });
+
+  it("outside the 3 day window the session is signed out instead of kept", () => {
+    localStorage.setItem("activeUser", JSON.stringify({ userId: USER_ID, token: goodToken(), signedInAt: Date.now() - 4 * 24 * 3600 * 1000 }));
+    render(<AuthProvider><Expirer /></AuthProvider>);
+    act(() => screen.getByText("expire").click());
+    expect(screen.getByText("signed-out")).toBeInTheDocument();
+    expect(localStorage.getItem("activeUser")).toBeNull();
+  });
+});

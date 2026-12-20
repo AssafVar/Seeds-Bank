@@ -187,13 +187,15 @@ export async function openForUser(userId) {
       }
     },
 
-    // Deletes the item and its blob. Only this user's readable items.
-    async removeItem(id) {
+    // Deletes the item and its blob. Only this user's readable items. With
+    // `onlyStatus` the delete happens only if the item still has that status when
+    // the transaction reads it (so a cancel cannot hit an item that just started sending).
+    async removeItem(id, { onlyStatus } = {}) {
       const d = live();
       const tx = d.transaction(["queue", "blobs"], "readwrite");
       try {
         const record = await tx.objectStore("queue").get(id);
-        if (classifyItemRecord(record, userId) !== "ok") {
+        if (classifyItemRecord(record, userId) !== "ok" || (onlyStatus && record.status !== onlyStatus)) {
           await tx.done;
           return false;
         }
@@ -289,6 +291,30 @@ export async function openForUser(userId) {
       const record = await store.get([projectId, populationId]);
       if (record && record.userId === userId) await store.delete([projectId, populationId]);
       await tx.done;
+    },
+
+    // Prepared populations of this user, without their data: for lists and the sweep.
+    async listBundles() {
+      const all = await live().getAll("bundles");
+      return all
+        .filter((b) => b?.userId === userId)
+        .map(({ projectId, populationId, savedAt, serverTime, lastUsedAt, approxBytes }) => ({
+          projectId,
+          populationId,
+          savedAt,
+          serverTime,
+          lastUsedAt,
+          approxBytes,
+        }));
+    },
+
+    // True when this user has real records: queue items (any state), blobs or
+    // bundles. The meta keys (probe, schema, seq, lease) and an empty database
+    // do not count, so a freshly probed database is "no data".
+    async hasData() {
+      const d = live();
+      const [queue, blobs, bundles] = await Promise.all([d.getAll("queue"), d.getAll("blobs"), d.getAll("bundles")]);
+      return [...queue, ...blobs, ...bundles].some((r) => r?.userId === userId);
     },
 
     // -> { items, blobBytes, bundleBytes } for this user.

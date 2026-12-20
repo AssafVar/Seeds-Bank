@@ -6,7 +6,9 @@ import { useTheme } from "@mui/material/styles";
 import PageErrorBoundary from "../components/common/PageErrorBoundary";
 import useAuth from "../hooks/useAuth";
 import OfflineGate from "../components/offline/OfflineGate";
+import OfflineDataProvider from "../components/offline/OfflineDataProvider";
 import OfflineUiProvider from "../components/offline/OfflineUiProvider";
+import SignInToSendBanner from "../components/offline/SignInToSendBanner";
 import PhotosProvider from "../components/photos/PhotosProvider.jsx";
 import BottomNav from "./BottomNav";
 import Rail from "./Rail";
@@ -27,6 +29,7 @@ function AppShell() {
 
   return (
     <OfflineUiProvider>
+    <OfflineDataProvider key={activeUser?.userId ?? "signed-out"}>
     <PhotosProvider key={activeUser?.userId ?? "signed-out"}>
     <Box sx={{ display: "flex", minHeight: "100vh", bgcolor: "background.default", color: "text.primary" }}>
       <SkipLink />
@@ -51,6 +54,7 @@ function AppShell() {
         }}
       >
         <UpdateAlert />
+        <SignInToSendBanner />
         <PageErrorBoundary resetKey={pathname}>
           <OfflineGate>
             <Outlet />
@@ -60,6 +64,7 @@ function AppShell() {
       {showBottomNav && <BottomNav />}
     </Box>
     </PhotosProvider>
+    </OfflineDataProvider>
     </OfflineUiProvider>
   );
 }
