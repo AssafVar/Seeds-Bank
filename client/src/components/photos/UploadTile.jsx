@@ -30,7 +30,8 @@ const actionSx = { width: 44, height: 44, flexDirection: "column", gap: 0, fontS
 
 // A picture that is not saved yet, in the same 96 px footprint as a saved one. The
 // local preview shows until the server has the picture. Statuses: preparing, ready
-// (waiting its turn), uploading, processing, waiting (to retry), failed, queued (PR 7).
+// (waiting its turn), uploading, processing, waiting (to retry), failed, queued (kept on the phone, waiting for
+// signal or a sign-in: "Waiting to upload"). A failed tile whose key is phone_full says "Phone is full".
 // `size` below the default is the compact tile of the Score session: the spinner and the failure word only; the
 // Retry and Remove buttons then live in the alert under the row.
 export default function UploadTile({ tile, onRetry, onRemove, size = TILE }) {
@@ -51,7 +52,7 @@ export default function UploadTile({ tile, onRetry, onRemove, size = TILE }) {
     name = "Waiting to retry upload";
     caption = `Retrying in ${left} s`;
   } else if (failed) {
-    name = `Upload failed: ${tile.short}. ${tile.retry ? "Retry. " : ""}Remove.`;
+    name = tile.key === "phone_full" ? `${tile.short}. ${tile.retry ? "Retry. " : ""}Remove.` : `Upload failed: ${tile.short}. ${tile.retry ? "Retry. " : ""}Remove.`;
   } else {
     name = { preparing: "Preparing photo", processing: "Saving photo", ready: "Waiting to upload", queued: "Waiting to upload" }[tile.status];
     caption = STATUS_TEXT[tile.status];
@@ -83,7 +84,7 @@ export default function UploadTile({ tile, onRetry, onRemove, size = TILE }) {
           {tile.status === "uploading" ? (
             <CircularProgress variant="determinate" value={tile.progress} size={compact ? 22 : 28} aria-hidden="true" />
           ) : (
-            tile.status !== "waiting" && tile.status !== "ready" && <CircularProgress size={compact ? 22 : 28} aria-hidden="true" />
+            tile.status !== "waiting" && tile.status !== "ready" && tile.status !== "queued" && <CircularProgress size={compact ? 22 : 28} aria-hidden="true" />
           )}
           {!compact && <Typography aria-hidden="true" sx={{ fontSize: 11, fontWeight: 600, px: 0.5 }}>{caption}</Typography>}
         </Box>

@@ -42,6 +42,7 @@ import { latestFor, plural, sessionCounts } from "../../libs/scoring";
 import { selectPath } from "../../libs/selection";
 import { newPhotoId } from "../../libs/photos";
 import useScorePhotos from "../../hooks/useScorePhotos";
+import useInstall from "../../hooks/useInstall";
 import useOfflineData from "../../hooks/useOfflineData";
 import useNeedsSignalAction from "../../hooks/useNeedsSignalAction";
 import { saveObservation, tapTime } from "../../libs/saveObservation";
@@ -211,6 +212,7 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   const [clash, setClash] = useState({}); // plantId -> { count } the server reported (other values that day)
   const [, setTick] = useState(0);
   const { ready, enqueue, cancel, onResult, offline, counts: queueCounts } = useOfflineData();
+  const { isIos } = useInstall();
   const { blockedTap } = useNeedsSignalAction("Needs signal. Nothing was changed.");
   const createdRef = useRef([]);
   const resultsRef = useRef(new Map());
@@ -244,17 +246,19 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   const photosUnsaved = photos.unsaved > 0;
   const { dismissNotices } = photos;
 
-  // Keep what a refresh or a close would lose in view: leaving mid-session asks first. After the
-  // last plant it still asks while a picture of this session has not reached the server.
+  // Warn on a refresh or a close only for what is not yet safe on the phone: a value being typed or saved, or a
+  // picture that is not yet kept on the phone. Values and pictures already in the offline queue are safe, so a
+  // session that is only waiting to send never warns.
+  const draftOpen = draft.value !== "" || draft.note !== "" || Boolean(draft.busy);
   useEffect(() => {
-    if (phase !== "run" && !(phase === "done" && photosUnsaved)) return undefined;
+    if (!(phase === "run" && draftOpen) && !photosUnsaved) return undefined;
     const warn = (e) => {
       e.preventDefault();
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [phase, photosUnsaved]);
+  }, [phase, draftOpen, photosUnsaved]);
 
   // A photo note belongs to the plant it was for; moving on dismisses the others.
   useEffect(() => {
@@ -547,9 +551,14 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
             {`${plural(queuedCount, "value is", "values are")} waiting on this phone. ${queuedCount === 1 ? "It stays" : "They stay"} safe and ${queuedCount === 1 ? "sends" : "send"} when you have signal.`}
           </DialogContentText>
         )}
-        {photos.sending > 0 && (
+        {photos.sending - photos.kept > 0 && (
           <DialogContentText sx={{ mt: 1 }}>
-            {`${plural(photos.sending, "photo")} ${photos.sending === 1 ? "is" : "are"} still sending. They keep going if you stay in the app, but closing it stops them.`}
+            {`${plural(photos.sending - photos.kept, "photo")} ${photos.sending - photos.kept === 1 ? "is" : "are"} still sending. They keep going if you stay in the app, but closing it stops them.`}
+          </DialogContentText>
+        )}
+        {photos.kept > 0 && (
+          <DialogContentText sx={{ mt: 1 }}>
+            {`${plural(photos.kept, "photo")} ${photos.kept === 1 ? "is" : "are"} saved on this phone and will send.`}
           </DialogContentText>
         )}
       </DialogContent>
@@ -588,8 +597,11 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
               </Typography>
             )}
           </Box>
-          {photos.sending > 0 && (
-            <Alert severity="info">{`${plural(photos.sending, "photo")} ${photos.sending === 1 ? "is" : "are"} still sending. Keep the app open until they finish.`}</Alert>
+          {photos.sending - photos.kept > 0 && (
+            <Alert severity="info">{`${plural(photos.sending - photos.kept, "photo")} ${photos.sending - photos.kept === 1 ? "is" : "are"} still sending. Keep the app open until they finish.`}</Alert>
+          )}
+          {photos.kept > 0 && (
+            <Alert severity="info">{`${plural(photos.kept, "photo")} ${photos.kept === 1 ? "is" : "are"} saved on this phone and will send. You can close the app.${isIos ? " Open Seeds-Bank with signal to finish sending." : ""}`}</Alert>
           )}
           {photos.failed.length > 0 && (
             <Alert

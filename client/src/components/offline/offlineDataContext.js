@@ -31,6 +31,9 @@ export const defaultOfflineData = Object.freeze({
   confirmSignOut: (proceed) => proceed(),
   removeOwnData: async () => true,
   hasData: async () => false,
+  photoStore: null,
+  signalSignIn: () => {},
+  registerPhotoActions: () => () => {},
 });
 
 export const OfflineDataContext = createContext(defaultOfflineData);

@@ -236,6 +236,13 @@ async function decode(file) {
 
 const toBlob = (canvas, quality) => new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
 
+// A JPEG starts with FF D8 FF. Checked on what comes back from the phone's store, besides type and size.
+export function isJpegBytes(bytes) {
+  if (!bytes || bytes.byteLength < 3) return false;
+  const head = new Uint8Array(bytes, 0, 3);
+  return head[0] === 0xff && head[1] === 0xd8 && head[2] === 0xff;
+}
+
 export function readAsDataUrl(blob) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

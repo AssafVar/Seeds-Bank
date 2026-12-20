@@ -20,6 +20,7 @@ import CloudOffOutlinedIcon from "@mui/icons-material/CloudOffOutlined";
 import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
+import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import ScheduleOutlinedIcon from "@mui/icons-material/ScheduleOutlined";
@@ -35,6 +36,38 @@ import { useOfflineUi } from "./OfflineUiProvider";
 const PAGE = 20;
 const TARGET = { minHeight: 44, minWidth: 44 };
 export const SEND_NOW_TOAST = "Needs signal. Your items stay on this phone.";
+
+// The phone's copy of a photo, as a 48 px thumbnail. Plain data: URL from the stored JPEG, never from the server.
+function PhotoThumbnail({ item }) {
+  const { photoStore } = useOfflineData();
+  const { blobId } = item;
+  const [src, setSrc] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    photoStore
+      ?.preview({ blobId })
+      .then((url) => alive && setSrc(url))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [photoStore, blobId]);
+  return (
+    <Box
+      aria-hidden="true"
+      data-testid="sync-photo-thumb"
+      sx={{ width: 48, height: 48, flexShrink: 0, borderRadius: 1, overflow: "hidden", bgcolor: "action.hover", border: 1, borderColor: "divider" }}
+    >
+      {src ? (
+        <Box component="img" src={src} alt="" sx={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+      ) : (
+        <Box sx={{ width: "100%", height: "100%", display: "grid", placeItems: "center", color: "text.secondary" }}>
+          <ImageOutlinedIcon aria-hidden="true" />
+        </Box>
+      )}
+    </Box>
+  );
+}
 
 function ItemRow({ item, actions, status }) {
   const isPhoto = item.kind === "photo";
@@ -52,7 +85,14 @@ function ItemRow({ item, actions, status }) {
         )}
         {status && <Box sx={{ ml: "auto", flexShrink: 0, display: "flex", alignItems: "center", gap: 0.5, color: "text.secondary", fontSize: 13 }}>{status}</Box>}
       </Box>
-      <Typography sx={{ color: "text.primary" }}>{what}</Typography>
+      {isPhoto ? (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+          <PhotoThumbnail item={item} />
+          <Typography sx={{ color: "text.primary" }}>{what}</Typography>
+        </Box>
+      ) : (
+        <Typography sx={{ color: "text.primary" }}>{what}</Typography>
+      )}
       <Typography sx={{ color: "text.secondary", fontSize: 12 }}>Tapped {tappedTime(item.createdAt)}</Typography>
       {item.status === "attention" && (
         <Typography title={reasonFor(item.lastError?.code)} sx={{ color: "text.primary", display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
@@ -230,7 +270,7 @@ export default function SyncSheet({ open, onClose }) {
               <Typography sx={{ color: "text.secondary", fontSize: 13, mt: 0.5 }}>These were not sent. Nothing was lost: the original value is shown.</Typography>
               <Box component="ul" sx={{ p: 0, m: 0 }}>
                 {attention.slice(0, shownAttention).map((item) => {
-                  const label = `${item.traitName ?? "value"} ${item.valueText ?? ""} for ${item.plantTag ?? "plant"}`.replace(/\s+/g, " ").trim();
+                  const label = (item.kind === "photo" ? `photo for ${item.plantTag ?? "plant"}` : `${item.traitName ?? "value"} ${item.valueText ?? ""} for ${item.plantTag ?? "plant"}`).replace(/\s+/g, " ").trim();
                   return (
                     <ItemRow
                       key={item.id}

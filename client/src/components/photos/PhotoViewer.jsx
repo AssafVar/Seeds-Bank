@@ -16,10 +16,12 @@ import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { deletePlantPhoto, getPlantPhotos, updatePlantPhoto } from "../../services/serverCalls";
 import { monthDay, photoAlt, sortPhotos, todayLocal } from "../../libs/photos";
 import { errorDetails } from "../../libs/traits";
+import useConnectivity from "../../hooks/useConnectivity";
 import useProjectTraits from "../../hooks/useProjectTraits";
 import { srOnlySx } from "../../styles/selectionStyle";
 import { InlineSpinner } from "../common/Spinner.jsx";
 import DialogModal from "../dialog/DialogModal.jsx";
+import NeedsSignalAlert from "../offline/NeedsSignalAlert.jsx";
 import PhotoDetails from "./PhotoDetails.jsx";
 import { usePhotos } from "./photosContext";
 
@@ -91,6 +93,7 @@ function Slide({ photo, thumb, alt, link, mount, loaded, broken, reduced, onLoad
 // date, caption and trait link are edited here; a photo is deleted here.
 export default function PhotoViewer({ userId, projectId, plantId, tag, photoId, photos: initial, onClose, onGone }) {
   const shared = usePhotos();
+  const offline = useConnectivity().status === "offline";
   const theme = useTheme();
   const phone = useMediaQuery(theme.breakpoints.down("sm"));
   const reduced = useMediaQuery("(prefers-reduced-motion: reduce)");
@@ -395,7 +398,11 @@ export default function PhotoViewer({ userId, projectId, plantId, tag, photoId, 
   } else if (list.status === "error") {
     body = (
       <Box sx={{ p: 2 }}>
-        <Alert severity="error" action={<Button color="inherit" onClick={load} sx={{ minHeight: 44 }}>Try again</Button>}>Could not load photos.</Alert>
+        {offline ? (
+          <NeedsSignalAlert what="Photos" />
+        ) : (
+          <Alert severity="error" action={<Button color="inherit" onClick={load} sx={{ minHeight: 44 }}>Try again</Button>}>Could not load photos.</Alert>
+        )}
       </Box>
     );
   } else if (!photo) {

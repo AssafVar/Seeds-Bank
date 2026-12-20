@@ -3,6 +3,8 @@ import { getPhotoUrls, uploadPlantPhoto } from "../../services/serverCalls";
 import { createPhotoUrlStore } from "../../libs/photoUrlStore";
 import { createUploadQueue } from "../../libs/photoUploadQueue";
 import useAuth from "../../hooks/useAuth";
+import useConnectivity from "../../hooks/useConnectivity";
+import useOfflineData from "../../hooks/useOfflineData";
 import { PhotosContext } from "./photosContext";
 import PhotoViewer from "./PhotoViewer.jsx";
 import Toast, { useToast } from "../common/Toast.jsx";
@@ -19,14 +21,32 @@ export default function PhotosProvider({ children }) {
   const userId = useAuth()?.activeUser?.userId ?? null;
   const userRef = useRef(userId);
   userRef.current = userId;
+
+  // What the queue asks while it runs, always read fresh: may it send now, where is the phone's store,
+  // and who handles a "sign in again" answer. A picture waits (queued) while there is no signal or no login.
+  const { status } = useConnectivity();
+  const offlineData = useOfflineData();
+  const { photoStore, needsSignIn, signalSignIn, registerPhotoActions } = offlineData;
+  const expired = useAuth()?.activeUser?.expired === true;
+  const signedIn = Boolean(userId) && !expired;
+  const canSend = status !== "offline" && signedIn && !needsSignIn;
+  const live = useRef({});
+  live.current = { canSend, photoStore, signalSignIn };
   const [base, setBase] = useState(null);
   useEffect(() => {
     const urls = createPhotoUrlStore({
       fetchUrls: (ctx, ids, size) => getPhotoUrls(ctx.userId, ctx.projectId, { photoIds: ids, size }),
     });
+    // Every call goes to the store that is open right now; before it opens (or when the phone cannot keep
+    // data) a picture is sent from memory, as in PR 5.
+    const ask = (name) => (...args) => (live.current.photoStore ? live.current.photoStore[name](...args) : Promise.reject(new Error("The phone cannot keep it.")));
     const queue = createUploadQueue({
       getUserId: () => userRef.current,
-      upload: (ctx, data, { onProgress, signal }) => uploadPlantPhoto(ctx.userId, ctx.projectId, ctx.plantId, data, { onUploadProgress: onProgress, signal }),
+      gate: () => live.current.canSend,
+      onAuth: (reason) => live.current.signalSignIn(reason),
+      store: { persist: ask("persist"), markSent: ask("markSent"), markAttention: ask("markAttention"), requeue: ask("requeue"), discard: ask("discard"), update: ask("update") },
+      // skipAuthRedirect: a 401 here must not clear the session; the queue keeps the picture and asks for a sign-in.
+      upload: (ctx, data, { onProgress, signal }) => uploadPlantPhoto(ctx.userId, ctx.projectId, ctx.plantId, data, { onUploadProgress: onProgress, signal, skipAuthRedirect: true }),
     });
     const listeners = new Set();
     const events = {
@@ -44,6 +64,45 @@ export default function PhotosProvider({ children }) {
       setBase(null);
     };
   }, []);
+
+  // Once the phone's store is open: bring back this user's pictures that were never sent.
+  useEffect(() => {
+    if (!base || !photoStore) return undefined;
+    let cancelled = false;
+    photoStore
+      .list()
+      .then((records) => (cancelled ? null : base.queue.restore(records)))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [base, photoStore]);
+
+  // Signal came back or the person signed in: carry on.
+  useEffect(() => {
+    if (base && canSend) base.queue.wake();
+  }, [base, canSend]);
+
+  // The sync sheet's Retry, Discard and Send now reach the photo queue through here.
+  useEffect(() => {
+    if (!base) return undefined;
+    const tileOf = (storeId) => base.queue.getAll().find((t) => t.storeId === storeId);
+    return registerPhotoActions({
+      retry: (storeId) => {
+        const tile = tileOf(storeId);
+        if (!tile) return false;
+        base.queue.retry(tile.id);
+        return true;
+      },
+      discard: (storeId) => {
+        const tile = tileOf(storeId);
+        if (!tile) return false;
+        base.queue.remove(tile.id);
+        return true;
+      },
+      wake: () => base.queue.wake(),
+    });
+  }, [base, registerPhotoActions]);
 
   useEffect(
     () =>

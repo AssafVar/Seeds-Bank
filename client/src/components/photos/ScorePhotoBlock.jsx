@@ -8,10 +8,12 @@ import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LinkOutlinedIcon from "@mui/icons-material/LinkOutlined";
+import useConnectivity from "../../hooks/useConnectivity";
 import usePlantPhotos from "../../hooks/usePlantPhotos";
 import { MAX_PHOTOS_PER_PLANT, dayMonth, photoAlt, scorePhotoDate } from "../../libs/photos";
 import { overlayChipSx, stripSx, thumbButtonSx } from "../../styles/photoStyle";
 import { srOnlySx } from "../../styles/selectionStyle";
+import NeedsSignalAlert from "../offline/NeedsSignalAlert.jsx";
 import PhotoAddButton from "./PhotoAddButton.jsx";
 import PhotoThumb from "./PhotoThumb.jsx";
 import UploadTile from "./UploadTile.jsx";
@@ -33,6 +35,7 @@ export default function ScorePhotoBlock(props) {
 function ScorePhotoBlockInner({ userId, projectId, plant, trait, date, photoCount = 0, session, notice = "", onPicked }) {
   const shared = usePhotos();
   const coarse = useMediaQuery("(pointer: coarse)");
+  const offline = useConnectivity().status === "offline";
   const takenOn = scorePhotoDate(date);
   const p = usePlantPhotos({ userId, projectId, plantId: plant.plantId, tag: plant.tag, traitId: trait.id, takenOn, session, lazy: true, expected: photoCount });
   const button = useRef(null);
@@ -174,7 +177,13 @@ function ScorePhotoBlockInner({ userId, projectId, plant, trait, date, photoCoun
         </Box>
       )}
 
-      {p.status === "error" && (
+      {p.status === "error" && offline && (
+        <>
+          <NeedsSignalAlert what="Photos" />
+          <Typography variant="caption" color="text.secondary">Photos you take now are saved on this phone.</Typography>
+        </>
+      )}
+      {p.status === "error" && !offline && (
         <Alert severity="error" action={<Button color="inherit" onClick={p.reload} sx={{ minHeight: 44 }}>Try again</Button>}>Could not load photos.</Alert>
       )}
       {message && (
