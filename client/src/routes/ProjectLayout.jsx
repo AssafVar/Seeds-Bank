@@ -6,9 +6,11 @@ import Button from "@mui/material/Button";
 import Skeleton from "@mui/material/Skeleton";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
+import NeedsSignalAlert from "../components/offline/NeedsSignalAlert.jsx";
 import ProjectHeader from "../components/projects/ProjectHeader.jsx";
 import ProjectTabsBar from "../components/projects/ProjectTabsBar.jsx";
 import useAuth from "../hooks/useAuth";
+import useConnectivity from "../hooks/useConnectivity";
 import useProjectOverview from "../hooks/useProjectOverview";
 import { getProjectSections } from "../nav/navRegistry";
 
@@ -25,7 +27,13 @@ function LayoutSkeleton() {
 }
 
 function LayoutError({ loadError, onRetry }) {
+  const { status } = useConnectivity();
   const noAccess = loadError?.kind === "no-access";
+  // With no signal and no answer at all the load did not fail, it could not start: a neutral
+  // note, not a red alert. A server answer (500, 403, 404) keeps the red alert below.
+  if (status === "offline" && !noAccess && loadError?.status == null) {
+    return <NeedsSignalAlert what="This project" onRetry={onRetry} sx={{ mt: 1 }} />;
+  }
   return (
     <Alert
       severity="error"

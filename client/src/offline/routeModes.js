@@ -1,12 +1,19 @@
 import { matchPath } from "react-router-dom";
 
-// Which routes work without signal, and which need it. PR 6 ships the
-// offline-capable list empty: nothing works offline until PR 7 adds the Score
-// session route here (and prepares its data).
-export const OFFLINE_CAPABLE = [];
+// Which routes work without signal, and which need it. Each entry is matched
+// exactly as written (`end`), never as a prefix, so listing the app home does
+// not open every /app page:
+//   /app                              Home (shows the prepared populations when there is no signal)
+//   /app/projects/:projectId/score    the Score setup and session, from a prepared copy
+// These two are also the only /app routes an expired login (token gone, id kept
+// for the 3 day offline window) can open; everything else sends it to sign in.
+export const OFFLINE_CAPABLE = [
+  { path: "/app", end: true },
+  { path: "/app/projects/:projectId/score", end: true },
+];
 
 export function isOfflineCapable(pathname) {
-  return OFFLINE_CAPABLE.some((pattern) => matchPath({ path: pattern, end: false }, pathname));
+  return OFFLINE_CAPABLE.some(({ path, end }) => matchPath({ path, end }, pathname));
 }
 
 // Route modes:

@@ -252,6 +252,14 @@ export function describeOfflineStoreContract(name, env) {
       expect(await b.listBundles()).toEqual([]);
     });
 
+    it("listBundles carries the small display summary, not the data", async () => {
+      const a = await open(USER_A);
+      await a.putBundle({ projectId: "p1", populationId: 7, serverTime: "t", data: { plants: [1] }, summary: { populationName: "Spring", plantCount: 1 } });
+      const [entry] = await a.listBundles();
+      expect(entry.summary).toEqual({ populationName: "Spring", plantCount: 1 });
+      expect(entry).not.toHaveProperty("data");
+    });
+
     it("probe succeeds on a working store", async () => {
       const a = await open(USER_A);
       await expect(a.probe()).resolves.toBeUndefined();

@@ -13,6 +13,15 @@ const FILES = [
   "components/traits/ObservationForm.jsx",
   "hooks/useOfflineAvailable.js",
   "components/home/ReferenceTeasers.jsx",
+  // PR 7d: prepare and start offline
+  "components/home/OfflineHome.jsx",
+  "components/traits/ScoreSetup.jsx",
+  "pages/app/AppHomePage.jsx",
+  "pages/projects/ScorePlantsPage.jsx",
+  "routes/ProjectLayout.jsx",
+  "hooks/useOfflineBundles.js",
+  "libs/offlineBundles.js",
+  "libs/bundleScoring.js",
 ];
 
 const listFiles = (target) => {

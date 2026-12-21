@@ -9,7 +9,8 @@ import { focusRing } from "../../styles/offlineStyle";
 // page that needs the network, while the rest of the page keeps working. Not
 // role="alert" (it is not urgent); the live region announces the change.
 // `what` names what will work again, e.g. "News" or "Climate data".
-export default function NeedsSignalAlert({ what, sx }) {
+// `onRetry` also runs after the signal check (to load that part again).
+export default function NeedsSignalAlert({ what, onRetry, sx }) {
   const { recheck } = useConnectivity();
   return (
     <Alert
@@ -18,7 +19,15 @@ export default function NeedsSignalAlert({ what, sx }) {
       role="note"
       icon={<CloudOffOutlinedIcon fontSize="inherit" />}
       action={
-        <Button color="inherit" size="small" onClick={recheck} sx={{ minHeight: 44, whiteSpace: "nowrap", flexShrink: 0, ...focusRing }}>
+        <Button
+          color="inherit"
+          size="small"
+          onClick={async () => {
+            await recheck();
+            onRetry?.();
+          }}
+          sx={{ minHeight: 44, whiteSpace: "nowrap", flexShrink: 0, ...focusRing }}
+        >
           Try again
         </Button>
       }

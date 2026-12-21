@@ -2,7 +2,6 @@ import axios from "axios";
 import { nanoid } from "nanoid";
 import { converToCitiesList } from "../libs/cities";
 import { connectivity } from "../libs/connectivity";
-import { isOfflineCapable } from "../offline/routeModes";
 
 // Same origin: the API is served under /api by the same host as the app
 // (in development the CRA dev server proxies /api, see "proxy" in package.json).
@@ -31,15 +30,10 @@ api.interceptors.request.use((config) => {
   const session = readStoredSession();
   const token = session?.token ?? null;
   // Expired mode (token gone, id kept for the offline window): the signed-in app
-  // area makes no API call except on offline-capable routes and the login itself.
+  // area makes no API call at all, only the login itself. The offline routes (Home,
+  // Score) work from the phone's own data, so they never need one either.
   const isAuthEndpoint = AUTH_ENDPOINTS.some((path) => config.url?.endsWith(path));
-  if (
-    isOwnServerRequest &&
-    session?.expired === true &&
-    !isAuthEndpoint &&
-    window.location.pathname.startsWith("/app") &&
-    !isOfflineCapable(window.location.pathname)
-  ) {
+  if (isOwnServerRequest && session?.expired === true && !isAuthEndpoint && window.location.pathname.startsWith("/app")) {
     return Promise.reject(Object.assign(new Error("Your login has run out."), { code: EXPIRED_SESSION_CODE, config }));
   }
   if (isOwnServerRequest && typeof token === "string" && token) {

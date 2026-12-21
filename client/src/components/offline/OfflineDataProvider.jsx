@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useAuth from "../../hooks/useAuth";
 import useConnectivity from "../../hooks/useConnectivity";
+import { createBundleManager } from "../../libs/offlineBundles";
 import { createOfflineQueue } from "../../libs/offlineQueue";
 import { deleteOwnOfflineDatabase } from "../../libs/offlineAccountData";
 import { observationSender } from "../../libs/offlineSenders";
@@ -8,6 +9,7 @@ import { probeStorage } from "../../libs/offlineStorage";
 import { openForUser } from "../../libs/offlineStore";
 import { MAX_FILE_BYTES, isJpegBytes, readAsDataUrl } from "../../libs/photos";
 import { createSyncLoop } from "../../libs/syncLoop";
+import { getOfflineBundle } from "../../services/serverCalls";
 import { ALL_SENT_MS, SETTLE_MS, deriveChipState, summarizeItems } from "../../libs/syncState";
 import { EMPTY_COUNTS, OfflineDataContext } from "./offlineDataContext";
 import { useOfflineUi } from "./OfflineUiProvider";
@@ -145,7 +147,25 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
       await queue.refresh();
       await refreshFrom(queue);
       if (cancelled) return;
-      setEngine({ store, queue, loop });
+      // Prepared populations: the list, the 30 day sweep (bundles only), and downloads in flight.
+      const bundleManager = createBundleManager({
+        store,
+        getUserId: () => live.current.userId,
+        fetchPage: (projectId, populationId, page) => getOfflineBundle(store.userId, projectId, populationId, { page }),
+        announce: (text) => live.current.announce(text),
+      });
+      unsubs.push(() => bundleManager.close());
+      try {
+        await bundleManager.sweep();
+      } catch (e) {
+        try {
+          await bundleManager.refresh();
+        } catch (e2) {
+          // the list stays empty; scoring from a copy is simply not offered
+        }
+      }
+      if (cancelled) return;
+      setEngine({ store, queue, loop, bundleManager });
     })();
 
     return () => {
@@ -439,6 +459,7 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
       removeOwnData,
       hasData,
       photoStore,
+      bundleManager: engine?.bundleManager ?? null,
       signalSignIn,
       registerPhotoActions,
     }),

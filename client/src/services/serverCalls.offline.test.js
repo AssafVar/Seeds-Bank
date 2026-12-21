@@ -108,7 +108,7 @@ describe("expired mode makes no API call in the signed-in area", () => {
     window.location = originalLocation;
   });
 
-  it.each(["/app", "/app/projects/p1/lines", "/app/admin/users", "/app/news"])("rejects a call from %s before it leaves the phone", async (path) => {
+  it.each(["/app", "/app/projects/p1/score", "/app/projects/p1/lines", "/app/admin/users", "/app/news"])("rejects a call from %s before it leaves the phone", async (path) => {
     at(path);
     const config = { url: "/projects/u/p/plants", headers: {} };
     await expect(onRequest(config)).rejects.toMatchObject({ code: calls.EXPIRED_SESSION_CODE });

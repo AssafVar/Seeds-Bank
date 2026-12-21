@@ -12,7 +12,9 @@ export const toLoadError = (err) => {
 // project layout, so every section of the project shares it.
 // status: "loading" | "ready" | "error". `reload` refreshes quietly (no skeleton);
 // `retry` starts over after a failed load.
-export default function useProjectOverview({ userId, projectId }) {
+// `enabled: false` loads nothing and stays "loading" (a screen that works from a copy
+// saved on the phone, or while the login has run out, must not call the server).
+export default function useProjectOverview({ userId, projectId, enabled = true }) {
   const [headers, setHeaders] = useState(null);
   const [lines, setLines] = useState([]);
   const [status, setStatus] = useState("loading");
@@ -22,6 +24,8 @@ export default function useProjectOverview({ userId, projectId }) {
   live.current = { userId, projectId };
 
   useEffect(() => {
+    // Disabled: keep what is already loaded (a screen in use must not lose its data when signal drops).
+    if (!enabled) return undefined;
     let cancelled = false;
     setStatus("loading");
     setLoadError(null);
@@ -42,7 +46,7 @@ export default function useProjectOverview({ userId, projectId }) {
     return () => {
       cancelled = true;
     };
-  }, [userId, projectId, attempt]);
+  }, [userId, projectId, attempt, enabled]);
 
   const reload = useCallback(async () => {
     const { userId: u, projectId: p } = live.current;
