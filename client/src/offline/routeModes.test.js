@@ -1,10 +1,37 @@
 import { OFFLINE_CAPABLE, getRouteMode, isOfflineCapable } from "./routeModes";
 
 describe("routeModes", () => {
-  it("PR 6 has no offline-capable route yet", () => {
-    expect(OFFLINE_CAPABLE).toEqual([]);
-    expect(isOfflineCapable("/app/projects/p1/score")).toBe(false);
-    expect(isOfflineCapable("/app")).toBe(false);
+  it("lists exactly two offline-capable routes, each matched as written (end), never as a prefix", () => {
+    expect(OFFLINE_CAPABLE).toEqual([
+      { path: "/app", end: true },
+      { path: "/app/projects/:projectId/score", end: true },
+    ]);
+    expect(isOfflineCapable("/app")).toBe(true);
+    expect(isOfflineCapable("/app/projects/p1/score")).toBe(true);
+  });
+
+  it.each([
+    "/app/projects",
+    "/app/projects/p1",
+    "/app/projects/p1/lines",
+    "/app/projects/p1/fields",
+    "/app/projects/p1/fields/f1",
+    "/app/projects/p1/populations/9/select",
+    "/app/projects/p1/score/extra",
+    "/app/projects/p1/scorekeeping",
+    "/app/account",
+    "/app/admin",
+    "/app/admin/users",
+    "/app/fields",
+    "/app/news",
+    "/signin",
+  ])("%s is not offline-capable", (path) => {
+    expect(isOfflineCapable(path)).toBe(false);
+  });
+
+  it("the offline routes get the offline mode, so the gate lets them mount", () => {
+    expect(getRouteMode("/app")).toEqual({ mode: "offline", kind: "generic", explicit: true });
+    expect(getRouteMode("/app/projects/p1/score")).toEqual({ mode: "offline", kind: "generic", explicit: true });
   });
 
   it.each(["/", "/welcome", "/about", "/signin", "/signup"])("%s is static", (path) => {
@@ -13,7 +40,6 @@ describe("routeModes", () => {
 
   it.each([
     ["/app/projects/p1/lines", "project"],
-    ["/app/projects/p1/score", "project"],
     ["/app/projects/p1/fields/f1", "project"],
     ["/app/projects/p1/populations/9/select", "project"],
     ["/app/admin", "admin"],
@@ -27,7 +53,6 @@ describe("routeModes", () => {
   });
 
   it("defaults to network for anything not listed", () => {
-    expect(getRouteMode("/app")).toEqual({ mode: "network", kind: "generic", explicit: false });
     expect(getRouteMode("/app/projects")).toEqual({ mode: "network", kind: "generic", explicit: false });
     expect(getRouteMode("/app/account")).toEqual({ mode: "network", kind: "generic", explicit: false });
     expect(getRouteMode("/nowhere")).toEqual({ mode: "network", kind: "generic", explicit: false });

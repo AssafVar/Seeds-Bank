@@ -101,3 +101,32 @@ export function makeHarness({ openStoreFor } = {}) {
     live: () => screen.getByTestId("connection-live-region"),
   };
 }
+
+// A prepared population in a user's own store (what "Make available offline" saves).
+export const bundleTraits = [
+  { id: 1, name: "Height", type: "number", unit: "cm", min: 0, max: 300, displayOrder: 1, options: [] },
+];
+export async function seedBundle(backend, userId, { projectId = "p1", populationId = 7, name = "Spring F3", lineName = "Roma", projectName = "Heirloom", plants, traits = bundleTraits, populations } = {}) {
+  const store = await openMemoryStoreForUser(backend, userId);
+  const list = plants ?? [
+    { plantId: "a", tag: "T-001", label: "L", version: 1, traits: [], photoCount: 0 },
+    { plantId: "b", tag: "T-002", label: "L", version: 1, traits: [{ traitId: 1, value: 12 }], photoCount: 0 },
+  ];
+  await store.putBundle({
+    projectId,
+    populationId,
+    serverTime: "2026-12-20T10:00:00Z",
+    summary: { populationName: name, populationLabel: "F3", lineName, projectName, plantCount: list.length, traitCount: traits.length, traits, ...(populations ? { populations } : {}) },
+    data: { population: { id: populationId, label: "F3", name }, traits, plants: list, lineName, projectName },
+  });
+  store.close();
+}
+
+// Makes a saved copy look older (the memory twin stamps "now" on every put).
+export function ageBundle(backend, userId, projectId, populationId, { savedDays = 0, usedDays = 0 } = {}) {
+  const bundles = backend.dbs.get(userId).bundles;
+  const key = JSON.stringify([projectId, populationId]);
+  const record = bundles.get(key);
+  const ago = (days) => new Date(Date.now() - days * 24 * 3600 * 1000).toISOString();
+  bundles.set(key, { ...record, savedAt: ago(savedDays), lastUsedAt: ago(usedDays) });
+}

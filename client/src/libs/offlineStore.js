@@ -245,7 +245,7 @@ export async function openForUser(userId) {
     },
 
     // ---- Offline bundles (PR 7 fills these; PR 6 ships store + helpers only) ----
-    async putBundle({ projectId, populationId, serverTime, data }) {
+    async putBundle({ projectId, populationId, serverTime, data, summary = null }) {
       const d = live();
       const now = new Date().toISOString();
       const record = {
@@ -256,6 +256,8 @@ export async function openForUser(userId) {
         serverTime,
         lastUsedAt: now,
         approxBytes: JSON.stringify(data ?? null).length,
+        // Small display copy for lists (names, counts, trait list), so a list never has to load the plants.
+        summary,
         data,
       };
       try {
@@ -298,13 +300,14 @@ export async function openForUser(userId) {
       const all = await live().getAll("bundles");
       return all
         .filter((b) => b?.userId === userId)
-        .map(({ projectId, populationId, savedAt, serverTime, lastUsedAt, approxBytes }) => ({
+        .map(({ projectId, populationId, savedAt, serverTime, lastUsedAt, approxBytes, summary }) => ({
           projectId,
           populationId,
           savedAt,
           serverTime,
           lastUsedAt,
           approxBytes,
+          summary: summary ?? null,
         }));
     },
 

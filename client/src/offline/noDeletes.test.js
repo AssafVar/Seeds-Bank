@@ -79,4 +79,20 @@ describe("offline data is never wiped by code", () => {
       expect(fs.readFileSync(path.join(SRC, rel), "utf8")).not.toMatch(/indexedDB|offlineStore|openForUser/i);
     });
   });
+
+  it("the bundle code (prepare, sweep, remove) only deletes one bundle by key, through the store", () => {
+    ["libs/offlineBundles.js", "libs/bundleScoring.js", "hooks/useOfflineBundles.js", "components/offline/PopulationOfflineCard.jsx", "components/offline/UseOfflineSection.jsx", "components/offline/FreeSpaceDialog.jsx", "components/home/OfflineHome.jsx"].forEach((f) => {
+      const source = fs.readFileSync(path.join(SRC, f), "utf8");
+      expect(source).not.toMatch(/deleteDatabase|indexedDB|removeItem|discard\s*\(/);
+    });
+    const manager = fs.readFileSync(path.join(SRC, "libs/offlineBundles.js"), "utf8");
+    expect(manager.match(/deleteBundle\(/g)).toHaveLength(2); // the sweep and Remove, each one bundle
+  });
+
+  it("no new offline file stores a token or lists other users", () => {
+    ["libs/offlineBundles.js", "libs/bundleScoring.js", "hooks/useOfflineBundles.js"].forEach((f) => {
+      const source = fs.readFileSync(path.join(SRC, f), "utf8");
+      expect(source).not.toMatch(/localStorage|sessionStorage|\.token|Authorization|databases\s*\(/);
+    });
+  });
 });

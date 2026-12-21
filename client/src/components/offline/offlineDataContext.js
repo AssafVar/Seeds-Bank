@@ -32,6 +32,7 @@ export const defaultOfflineData = Object.freeze({
   removeOwnData: async () => true,
   hasData: async () => false,
   photoStore: null,
+  bundleManager: null,
   signalSignIn: () => {},
   registerPhotoActions: () => () => {},
 });

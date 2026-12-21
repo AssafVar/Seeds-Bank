@@ -120,7 +120,7 @@ export async function openMemoryStoreForUser(backend, userId) {
       live();
       if (db.meta.get("lease")?.owner === owner) db.meta.delete("lease");
     },
-    async putBundle({ projectId, populationId, serverTime, data }) {
+    async putBundle({ projectId, populationId, serverTime, data, summary = null }) {
       live();
       maybeFail();
       const now = new Date().toISOString();
@@ -132,6 +132,7 @@ export async function openMemoryStoreForUser(backend, userId) {
         serverTime,
         lastUsedAt: now,
         approxBytes: JSON.stringify(data ?? null).length,
+        summary: clone(summary),
         data: clone(data),
       };
       db.bundles.set(bundleKey(projectId, populationId), record);
@@ -156,13 +157,14 @@ export async function openMemoryStoreForUser(backend, userId) {
       live();
       return [...db.bundles.values()]
         .filter((b) => b.userId === userId)
-        .map(({ projectId, populationId, savedAt, serverTime, lastUsedAt, approxBytes }) => ({
+        .map(({ projectId, populationId, savedAt, serverTime, lastUsedAt, approxBytes, summary }) => ({
           projectId,
           populationId,
           savedAt,
           serverTime,
           lastUsedAt,
           approxBytes,
+          summary: clone(summary) ?? null,
         }));
     },
     async hasData() {

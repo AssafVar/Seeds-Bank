@@ -4,7 +4,8 @@ import { getProjectTraits } from "../services/serverCalls";
 // Loads a project's traits. status: "loading" | "ready" | "error".
 // `setTraits` lets a screen apply a change it just made without a reload;
 // `reload` refetches quietly; `retry` starts over after a failed load.
-export default function useProjectTraits({ userId, projectId, includeArchived = false }) {
+// `enabled: false` loads nothing and keeps what is loaded (a screen that works from a copy on the phone).
+export default function useProjectTraits({ userId, projectId, includeArchived = false, enabled = true }) {
   const [traits, setTraits] = useState([]);
   const [status, setStatus] = useState("loading");
   const [attempt, setAttempt] = useState(0);
@@ -12,6 +13,7 @@ export default function useProjectTraits({ userId, projectId, includeArchived = 
   live.current = { userId, projectId };
 
   useEffect(() => {
+    if (!enabled) return undefined;
     let cancelled = false;
     setStatus("loading");
     (async () => {
@@ -29,7 +31,7 @@ export default function useProjectTraits({ userId, projectId, includeArchived = 
     return () => {
       cancelled = true;
     };
-  }, [userId, projectId, includeArchived, attempt]);
+  }, [userId, projectId, includeArchived, attempt, enabled]);
 
   const reload = useCallback(async () => {
     const { userId: u, projectId: p } = live.current;
