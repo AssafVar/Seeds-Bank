@@ -304,3 +304,49 @@ describe("AuthProvider expireSession (a 401 or 403 while sending)", () => {
     expect(localStorage.getItem("activeUser")).toBeNull();
   });
 });
+
+describe("AuthProvider expired window while the page stays open (7d)", () => {
+  const USER_ID = "AAAAAAAAAAAAAAAAAAAAAA";
+  const DAY = 24 * 60 * 60 * 1000;
+  function Who() {
+    const { activeUser } = useAuth();
+    return <div>{activeUser ? `user:${activeUser.userId} expired:${String(activeUser.expired)}` : "signed-out"}</div>;
+  }
+  const storedExpired = (signedInAt) => localStorage.setItem("activeUser", JSON.stringify({ userId: USER_ID, expired: true, isAdmin: false, signedInAt }));
+
+  beforeEach(() => {
+    localStorage.clear();
+    jest.useFakeTimers();
+  });
+  afterEach(() => jest.useRealTimers());
+
+  it("stays signed in (expired) inside the 3 days, however often it looks", () => {
+    storedExpired(Date.now() - 2 * DAY);
+    render(<AuthProvider><Who /></AuthProvider>);
+    act(() => {
+      jest.advanceTimersByTime(5 * 60000);
+    });
+    expect(screen.getByText(`user:${USER_ID} expired:true`)).toBeInTheDocument();
+  });
+
+  it("ends the session when the 3 days pass while the page is open, and keeps nothing but what the phone holds", () => {
+    storedExpired(Date.now() - 3 * DAY + 90000);
+    render(<AuthProvider><Who /></AuthProvider>);
+    expect(screen.getByText(`user:${USER_ID} expired:true`)).toBeInTheDocument();
+    act(() => {
+      jest.advanceTimersByTime(3 * 60000);
+    });
+    expect(screen.getByText("signed-out")).toBeInTheDocument();
+    expect(localStorage.getItem("activeUser")).toBeNull();
+  });
+
+  it("follows a newer sign-in made in another tab instead of signing it out", () => {
+    storedExpired(Date.now() - 3 * DAY + 90000);
+    render(<AuthProvider><Who /></AuthProvider>);
+    localStorage.setItem("activeUser", JSON.stringify({ userId: USER_ID, token: makeToken({ exp: Math.floor(Date.now() / 1000) + 3600 }), signedInAt: Date.now() }));
+    act(() => {
+      jest.advanceTimersByTime(3 * 60000);
+    });
+    expect(screen.getByText(`user:${USER_ID} expired:undefined`)).toBeInTheDocument();
+  });
+});

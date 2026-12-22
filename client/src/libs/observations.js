@@ -194,6 +194,10 @@ export function observationFailure(err, fallback = "Could not save. Nothing was 
   const status = err?.response?.status;
   if (!err?.response) return { gone: false, retry: true, archived: false, fields: {}, general: NETWORK_MESSAGE };
   if (status === 404) return { gone: true, retry: false, archived: false, fields: {}, general: GONE_MESSAGE };
+  // The server turned the sign-in down (401), or it is another account's than the route's (403): nothing
+  // was saved. The screen asks for a new sign-in (`signIn`), and nothing else is lost.
+  if (status === 401) return { gone: false, retry: false, archived: false, signIn: true, fields: {}, general: "Sign in to save this value. Nothing was changed." };
+  if (status === 403) return { gone: false, retry: false, archived: false, signIn: true, fields: {}, general: "This sign-in is for another account, so this value was not saved. Sign in again. Nothing was changed." };
   const data = err.response.data;
   if (status >= 500) return { gone: false, retry: true, archived: false, fields: {}, general: NETWORK_MESSAGE };
   if (data && typeof data === "object") {

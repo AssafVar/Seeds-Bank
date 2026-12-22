@@ -25,15 +25,21 @@ function readStoredSession() {
 // has run out. No token means a 401 for sure, and a 401 must not happen here.
 export const EXPIRED_SESSION_CODE = "ERR_SESSION_EXPIRED";
 
+// The public pages' own reads: they need no login, so they still work for an expired session.
+const PUBLIC_READS = ["/site-content", "/news"];
+
 api.interceptors.request.use((config) => {
-  const isOwnServerRequest = !/^https?:\/\//i.test(config.url);
+  // Foreign: an absolute URL or a protocol-relative one ("//host"). Those never get our token.
+  const isOwnServerRequest = !/^(https?:)?\/\//i.test(config.url);
   const session = readStoredSession();
   const token = session?.token ?? null;
-  // Expired mode (token gone, id kept for the offline window): the signed-in app
-  // area makes no API call at all, only the login itself. The offline routes (Home,
-  // Score) work from the phone's own data, so they never need one either.
-  const isAuthEndpoint = AUTH_ENDPOINTS.some((path) => config.url?.endsWith(path));
-  if (isOwnServerRequest && session?.expired === true && !isAuthEndpoint && window.location.pathname.startsWith("/app")) {
+  // Expired mode (token gone, id kept for the offline window): no call to our server at all, wherever it
+  // comes from. Decided by the session alone, never by the page the person is on (a path can be anything).
+  // Only the login itself and the public pages' plain reads go through. The offline routes (Home, Score)
+  // work from the phone's own data, so they never need one either.
+  const isAuthEndpoint = AUTH_ENDPOINTS.includes(config.url);
+  const isPublicRead = String(config.method ?? "get").toLowerCase() === "get" && PUBLIC_READS.includes(config.url);
+  if (isOwnServerRequest && session?.expired === true && !isAuthEndpoint && !isPublicRead) {
     return Promise.reject(Object.assign(new Error("Your login has run out."), { code: EXPIRED_SESSION_CODE, config }));
   }
   if (isOwnServerRequest && typeof token === "string" && token) {
@@ -60,7 +66,7 @@ api.interceptors.response.use(
       // No response, or a 5xx (often a gateway with the server down): suspect.
       connectivity.report("network");
     }
-    const isAuthEndpoint = AUTH_ENDPOINTS.some((path) => error.config?.url?.endsWith(path));
+    const isAuthEndpoint = AUTH_ENDPOINTS.includes(error.config?.url);
     const stored = error.response?.status === 401 ? readStoredSession() : null;
     const hadToken = typeof stored?.token === "string" && stored.token !== "" && stored.expired !== true;
     if (error.response?.status === 401 && !isAuthEndpoint && !error.config?.skipAuthRedirect && hadToken) {

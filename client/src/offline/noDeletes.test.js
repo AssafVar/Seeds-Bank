@@ -86,7 +86,23 @@ describe("offline data is never wiped by code", () => {
       expect(source).not.toMatch(/deleteDatabase|indexedDB|removeItem|discard\s*\(/);
     });
     const manager = fs.readFileSync(path.join(SRC, "libs/offlineBundles.js"), "utf8");
-    expect(manager.match(/deleteBundle\(/g)).toHaveLength(2); // the sweep and Remove, each one bundle
+    expect(manager.match(/deleteBundle\(/g)).toHaveLength(3); // the sweep, Remove and Remove all (Account), each by key through the store
+  });
+
+  it("Remove all (Account) touches only prepared copies, and only the Account section (through the hook) asks for it", () => {
+    const manager = fs.readFileSync(path.join(SRC, "libs/offlineBundles.js"), "utf8");
+    const removeAll = manager.slice(manager.indexOf("async removeAll()"), manager.indexOf("// Start-up sweep"));
+    expect(removeAll).toMatch(/store\.listBundles\(\)/);
+    expect(removeAll).toMatch(/store\.deleteBundle\(/);
+    expect(removeAll).not.toMatch(/removeItem|discard|getBlob|deleteDatabase|\.clear\(/);
+    const callers = files.filter((f) => /\.removeAll\s*\(/.test(read(f))).map(rel).sort();
+    expect(callers).toEqual(["components/account/AccountOffline.jsx", "hooks/useOfflineBundles.js"]); // the hook only forwards to the manager
+  });
+
+  it("the removal notices live in the user's own meta store and are written by key only", () => {
+    const adapter = fs.readFileSync(path.join(SRC, "libs/offlineStore.js"), "utf8");
+    expect(adapter).toMatch(/get\("meta", "removalNotices"\)/);
+    expect(adapter).not.toMatch(/\.delete\(\s*"removalNotices"/);
   });
 
   it("no new offline file stores a token or lists other users", () => {

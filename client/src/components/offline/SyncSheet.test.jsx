@@ -23,11 +23,17 @@ const openSheet = async (h) => {
 };
 
 describe("SyncSheet", () => {
+  const realFetch = window.fetch;
   beforeEach(() => {
+    // Send now starts a probe of the server; here it finds the server up.
+    window.fetch = jest.fn(async () => ({ status: 200, text: async () => "Healthy" }));
     syncObservations.mockReset();
     syncObservations.mockImplementation(okAnswer);
   });
-  afterEach(resetConnectivity);
+  afterEach(() => {
+    window.fetch = realFetch;
+    resetConnectivity();
+  });
 
   it("says nothing waits when nothing does", async () => {
     const h = makeHarness();
@@ -38,7 +44,7 @@ describe("SyncSheet", () => {
     expect(within(sheet).queryByRole("button", { name: "Send now" })).not.toBeInTheDocument();
   });
 
-  it("offline: the status explains, lists the waiting value with its tap time, and Send now is aria-disabled with a caption and a toast", async () => {
+  it("offline: the status explains, lists the waiting value with its tap time, and Send now stays usable and tries at once", async () => {
     const h = makeHarness();
     h.show();
     await ready(h);
@@ -56,12 +62,58 @@ describe("SyncSheet", () => {
     expect(row).toHaveTextContent("33 cm");
     expect(row).toHaveTextContent(/Tapped \d\d:\d\d/);
     expect(row).toHaveTextContent("Waiting for signal");
+    // The shown status can be stale (the API may be back while the next probe is a minute away),
+    // so Send now is never blocked: it makes a real attempt at once.
     const send = within(sheet).getByRole("button", { name: "Send now" });
-    expect(send).toHaveAttribute("aria-disabled", "true");
-    expect(within(sheet).getByText("Needs signal")).toBeInTheDocument();
-    userEvent.click(send);
-    expect(await screen.findByText("Needs signal. Your items stay on this phone.")).toBeInTheDocument();
+    expect(send).not.toHaveAttribute("aria-disabled");
+    expect(within(sheet).queryByText("Needs signal")).not.toBeInTheDocument();
     expect(syncObservations).not.toHaveBeenCalled();
+    userEvent.click(send);
+    await waitFor(() => expect(syncObservations).toHaveBeenCalledTimes(1));
+  });
+
+  it("Send now with no signal and nothing sent says Still no signal under the button (no toast), then clears itself", async () => {
+    syncObservations.mockRejectedValue({ message: "Network Error" });
+    window.fetch = jest.fn(async () => {
+      throw new Error("down");
+    });
+    const h = makeHarness();
+    h.show();
+    await ready(h);
+    goOffline();
+    await h.enqueue(obs("c1"));
+    const sheet = await openSheet(h);
+    userEvent.click(within(sheet).getByRole("button", { name: "Send now" }));
+    const note = await within(sheet).findByText("Still no signal. Items stay on this phone.");
+    expect(note).toHaveAttribute("role", "status");
+    expect(screen.queryByText("Needs signal. Your items stay on this phone.")).not.toBeInTheDocument();
+    await waitFor(() => expect(within(sheet).queryByText("Still no signal. Items stay on this phone.")).not.toBeInTheDocument(), { timeout: 8000 });
+  }, 15000);
+
+  it("Send now where the server answers 5xx (a gateway with the backend down) also says Still no signal, even if the status reads online", async () => {
+    syncObservations.mockRejectedValue(httpError(500));
+    const h = makeHarness();
+    h.show();
+    await ready(h);
+    await h.enqueue(obs("c1"));
+    await waitFor(() => expect(syncObservations).toHaveBeenCalledTimes(1));
+    const sheet = await openSheet(h);
+    userEvent.click(within(sheet).getByRole("button", { name: "Send now" }));
+    await waitFor(() => expect(syncObservations).toHaveBeenCalledTimes(2));
+    expect(await within(sheet).findByText("Still no signal. Items stay on this phone.")).toHaveAttribute("role", "status");
+  });
+
+  it("Send now that sends something shows no still-no-signal message", async () => {
+    const h = makeHarness();
+    h.show();
+    await ready(h);
+    goOffline();
+    await h.enqueue(obs("c1"));
+    const sheet = await openSheet(h);
+    userEvent.click(within(sheet).getByRole("button", { name: "Send now" }));
+    await waitFor(() => expect(syncObservations).toHaveBeenCalled());
+    await h.settle(60);
+    expect(screen.queryByText("Still no signal. Items stay on this phone.")).not.toBeInTheDocument();
   });
 
   it("a retry delay says when it will try again, and Send now tries at once", async () => {

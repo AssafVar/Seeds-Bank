@@ -318,7 +318,7 @@ describe("createBundleManager", () => {
     expect(fetchPage).toHaveBeenCalledTimes(1);
   });
 
-  it("the sweep keeps one in-memory notice per removed bundle until it is dismissed", async () => {
+  it("the sweep keeps one notice per removed bundle until it is dismissed", async () => {
     const { store, manager } = await make({ now: () => Date.parse("2030-01-01T00:00:00Z") });
     await store.putBundle({ projectId: "p1", populationId: 7, serverTime: "t", data: { plants: [] }, summary: { populationName: "Spring F3" } });
     const removed = await manager.sweep();
@@ -327,6 +327,45 @@ describe("createBundleManager", () => {
     expect(manager.getSnapshot().list).toEqual([]);
     manager.dismissNotice("p1:7");
     expect(manager.getSnapshot().notices).toEqual([]);
+  });
+
+  it("the removal notice survives a reload (kept in the user's own store) and goes when dismissed or prepared again", async () => {
+    const { backend, store, manager } = await make({ now: () => Date.parse("2030-01-01T00:00:00Z") });
+    await store.putBundle({ projectId: "p1", populationId: 7, serverTime: "t", data: { plants: [] }, summary: { populationName: "Spring F3" } });
+    await manager.sweep();
+    // a new page load: a fresh store connection and manager for the same user
+    const store2 = await openMemoryStoreForUser(backend, store.userId);
+    const manager2 = createBundleManager({ store: store2, getUserId: () => store2.userId, fetchPage: async (p, g, page) => pageOf(page, 3), estimateFn: PLENTY });
+    await manager2.refresh();
+    expect(manager2.getSnapshot().notices).toEqual([{ key: "p1:7", projectId: "p1", name: "Spring F3" }]);
+    // another account on the same phone never sees it
+    const other = await openMemoryStoreForUser(backend, "ZZZZZZZZZZZZZZZZZZZZZZ");
+    const manager3 = createBundleManager({ store: other, getUserId: () => other.userId, fetchPage: async () => null, estimateFn: PLENTY });
+    await manager3.refresh();
+    expect(manager3.getSnapshot().notices).toEqual([]);
+    // preparing it again makes the notice untrue
+    await manager2.prepare({ projectId: "p1", populationId: 7, names });
+    expect(manager2.getSnapshot().notices).toEqual([]);
+    expect(await store2.getRemovalNotices()).toEqual([]);
+  });
+
+  it("removeAll removes every prepared copy of this user and leaves waiting values, photos and other users alone", async () => {
+    const { backend, store, manager, announce } = await make();
+    await manager.prepare({ projectId: "p1", populationId: 7, names });
+    await store.putBundle({ projectId: "p2", populationId: 8, serverTime: "t", data: { plants: [] }, summary: { populationName: "Autumn" } });
+    await manager.refresh();
+    await store.addItem({ id: "o1", kind: "observation", projectId: "p1", plantId: "a", payload: {} });
+    await store.addItem({ id: "ph1", kind: "photo", projectId: "p1", plantId: "a", payload: {} }, { id: "b1", bytes: new Uint8Array([0xff, 0xd8, 0xff]).buffer, type: "image/jpeg" });
+    const other = await openMemoryStoreForUser(backend, "ZZZZZZZZZZZZZZZZZZZZZZ");
+    await other.putBundle({ projectId: "p1", populationId: 7, serverTime: "t", data: {} });
+    expect(await manager.removeAll()).toBe(2);
+    expect(manager.getSnapshot().list).toEqual([]);
+    expect(announce).toHaveBeenLastCalledWith("2 populations were removed from this phone.");
+    const { items } = await store.getItems();
+    expect(items.map((i) => i.id)).toEqual(["o1", "ph1"]);
+    expect(await store.getBlob("b1")).not.toBeNull();
+    expect(await other.listBundles()).toHaveLength(1);
+    expect(await manager.removeAll()).toBe(0);
   });
 
   it("touch moves the last-used time forward and closed managers do nothing", async () => {
@@ -338,5 +377,21 @@ describe("createBundleManager", () => {
     expect(Date.parse((await store.getBundle("p1", 7)).lastUsedAt)).toBeGreaterThan(Date.parse(before));
     manager.close();
     expect(await manager.prepare({ projectId: "p1", populationId: 8, names })).toEqual({ ok: false, kind: "busy" });
+  });
+});
+
+describe("removeAll failure paths", () => {
+  it("one failed delete does not stop the rest, and it throws at the end; a closed manager does nothing", async () => {
+    const { backend, store } = await setup();
+    await store.putBundle({ projectId: "p1", populationId: 1, serverTime: "t", data: {} });
+    await store.putBundle({ projectId: "p1", populationId: 2, serverTime: "t", data: {} });
+    const real = store.deleteBundle.bind(store);
+    const flaky = { ...store, deleteBundle: jest.fn(async (p, g) => { if (g === 1) throw new Error("x"); return real(p, g); }) };
+    const manager = createBundleManager({ store: flaky, getUserId: () => store.userId, fetchPage: async () => null, estimateFn: PLENTY });
+    await expect(manager.removeAll()).rejects.toThrow();
+    expect((await store.listBundles()).map((b) => b.populationId)).toEqual([1]);
+    manager.close();
+    expect(await manager.removeAll()).toBe(0);
+    expect(backend).toBeDefined();
   });
 });

@@ -203,7 +203,9 @@ export function createBundleManager({ store, getUserId, fetchPage, announce = ()
   async function refresh() {
     if (closed) return;
     const list = await store.listBundles();
-    if (!closed) emit({ loaded: true, list });
+    // The "removed after 30 days" notices live in the user's own store, so they survive a reload.
+    const notices = await store.getRemovalNotices().catch(() => []);
+    if (!closed) emit({ loaded: true, list, notices });
   }
 
   return {
@@ -237,6 +239,8 @@ export function createBundleManager({ store, getUserId, fetchPage, announce = ()
           onProgress: (done, total) => setJob(key, { status: "preparing", done, total }),
         });
         setJob(key, null);
+        // Prepared again: the earlier "removed" notice is no longer true.
+        await store.dismissRemovalNotice(key).catch(() => {});
         await refresh();
         announce(`${name} is ready offline.`);
         return { ok: true };
@@ -275,16 +279,37 @@ export function createBundleManager({ store, getUserId, fetchPage, announce = ()
       await refresh();
     },
 
-    // Start-up sweep. The removals are kept for one notice each, in memory only.
+    // Removes every prepared copy of this user (Account: "Remove all from this phone"). Bundles only:
+    // waiting values and photos (queue items and their blobs) are never touched. Resolves the count removed.
+    // One failed delete does not stop the others; it throws at the end if any failed.
+    async removeAll() {
+      if (closed) return 0;
+      const list = await store.listBundles();
+      const results = await Promise.allSettled(list.map((entry) => store.deleteBundle(entry.projectId, entry.populationId)));
+      const removed = results.filter((r) => r.status === "fulfilled").length;
+      await refresh().catch(() => {});
+      if (removed > 0) announce(removed === 1 ? "1 population was removed from this phone." : `${removed} populations were removed from this phone.`);
+      if (removed < list.length) throw new Error("Could not remove every copy.");
+      return removed;
+    },
+
+    // Start-up sweep. Each removal is kept as one notice in the user's own store until Got it.
     async sweep() {
       const removed = await sweepBundles({ store, now: now() });
-      if (removed.length) emit({ notices: [...snapshot.notices, ...removed.map((e) => ({ key: bundleKey(e.projectId, e.populationId), projectId: e.projectId, name: displayName(e) }))] });
+      if (removed.length) {
+        await store.addRemovalNotices(removed.map((e) => ({ key: bundleKey(e.projectId, e.populationId), projectId: e.projectId, name: displayName(e) })));
+      }
       await refresh();
       return removed;
     },
 
-    dismissNotice(key) {
+    async dismissNotice(key) {
       emit({ notices: snapshot.notices.filter((n) => n.key !== key) });
+      try {
+        await store.dismissRemovalNotice(key);
+      } catch (e) {
+        // the notice comes back next visit; nothing else is affected
+      }
     },
 
     close() {

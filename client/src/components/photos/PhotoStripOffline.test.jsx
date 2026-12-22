@@ -27,7 +27,7 @@ describe("PhotoStrip load failure while offline", () => {
     expect(await screen.findByText("Could not load photos.")).toBeInTheDocument();
     goOffline();
     expect(screen.queryByText("Could not load photos.")).not.toBeInTheDocument();
-    expect(screen.getByText("Needs signal. Photos will work again when you are back online.")).toBeInTheDocument();
+    expect(screen.getByText("Photos need signal to load. Photos you take now are saved on this phone.")).toBeInTheDocument();
     goOnline();
     expect(screen.getByText("Could not load photos.")).toBeInTheDocument();
   });

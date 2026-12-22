@@ -11,6 +11,7 @@ import ProjectsList from "../../components/home/ProjectsList";
 import RecentActivity from "../../components/home/RecentActivity";
 import ReferenceTeasers from "../../components/home/ReferenceTeasers";
 import WorkSlot from "../../components/home/WorkSlot";
+import InstallCard from "../../components/install/InstallCard";
 import WaitingCard from "../../components/offline/WaitingCard";
 import ProjectModal from "../../components/modals/ProjectModal";
 import useAuth from "../../hooks/useAuth";
@@ -66,6 +67,7 @@ function AppHomePage() {
   return (
     <Box>
       <WaitingCard />
+      <InstallCard />
       {content}
       {modalOpen && <ProjectModal isOpenModal={modalOpen} handleModal={() => setModalOpen(false)} onCreated={retry} />}
     </Box>

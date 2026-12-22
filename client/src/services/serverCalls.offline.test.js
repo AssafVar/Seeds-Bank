@@ -127,6 +127,30 @@ describe("expired mode makes no API call in the signed-in area", () => {
     expect(onRequest({ url: "/site-content", headers: {} })).toMatchObject({ url: "/site-content" });
   });
 
+  it("refuses by the session alone, whatever page the call comes from (7d: not by pathname)", async () => {
+    at("/about");
+    await expect(onRequest({ url: "/projects/u/p/plants", headers: {} })).rejects.toMatchObject({ code: calls.EXPIRED_SESSION_CODE });
+    at("/");
+    await expect(onRequest({ url: "/users/profile", method: "put", headers: {} })).rejects.toMatchObject({ code: calls.EXPIRED_SESSION_CODE });
+    at("/anything/at/all");
+    await expect(onRequest({ url: "/news", method: "post", headers: {} })).rejects.toMatchObject({ code: calls.EXPIRED_SESSION_CODE });
+  });
+
+  it("only the plain public reads (site content, news) and the login go through, without a token", async () => {
+    at("/about");
+    const read = await onRequest({ url: "/site-content", method: "get", headers: {} });
+    expect(read.headers.Authorization).toBeUndefined();
+    expect(onRequest({ url: "/news", method: "get", headers: {} })).toMatchObject({ url: "/news" });
+    await expect(onRequest({ url: "/site-content", method: "put", headers: {} })).rejects.toMatchObject({ code: calls.EXPIRED_SESSION_CODE });
+    expect(onRequest({ url: "/users/signup", method: "post", headers: {} })).toMatchObject({ url: "/users/signup" });
+  });
+
+  it("an outside address (the map search) is not our server and is not touched", () => {
+    at("/app/projects/p1/lines");
+    const url = "https://nominatim.openstreetmap.org/search?q=x";
+    expect(onRequest({ url, headers: {} })).toMatchObject({ url });
+  });
+
   it("a normal session sends its token as before", async () => {
     at("/app/projects/p1/lines");
     setSession({ userId: USER, token: "tok" });
@@ -138,5 +162,21 @@ describe("expired mode makes no API call in the signed-in area", () => {
     setSession({ userId: USER, token: "tok" });
     const config = await onRequest({ url: "https://api.open-meteo.com/x", headers: {} });
     expect(config.headers.Authorization).toBeUndefined();
+  });
+});
+
+describe("who gets the token and who is an auth endpoint (7e)", () => {
+  beforeEach(() => setSession({ userId: USER, token: "tok" }));
+  it("a protocol-relative address is another server: no Bearer", () => {
+    const out = onRequest({ url: "//evil.example/steal", headers: {} });
+    expect(out.headers.Authorization).toBeUndefined();
+    expect(onRequest({ url: "https://nominatim.openstreetmap.org/x", headers: {} }).headers.Authorization).toBeUndefined();
+    expect(onRequest({ url: "/projects/u/p", headers: {} }).headers.Authorization).toBe("Bearer tok");
+  });
+  it("only the exact login and signup paths are auth endpoints (a lookalike is refused while expired)", async () => {
+    setSession({ userId: USER, expired: true, signedInAt: Date.now() });
+    expect(onRequest({ url: "/users/login", headers: {} })).toMatchObject({ url: "/users/login" });
+    await expect(onRequest({ url: "/projects/x/users/login", headers: {} })).rejects.toMatchObject({ code: calls.EXPIRED_SESSION_CODE });
+    await expect(onRequest({ url: "/x/users/signup", headers: {} })).rejects.toMatchObject({ code: calls.EXPIRED_SESSION_CODE });
   });
 });

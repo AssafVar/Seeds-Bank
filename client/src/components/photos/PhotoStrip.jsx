@@ -14,7 +14,7 @@ import usePlantPhotos from "../../hooks/usePlantPhotos";
 import { MAX_PHOTOS_PER_PLANT, photoAlt } from "../../libs/photos";
 import { overlayChipSx, stripSx, thumbButtonSx, TILE } from "../../styles/photoStyle";
 import { srOnlySx } from "../../styles/selectionStyle";
-import NeedsSignalAlert from "../offline/NeedsSignalAlert.jsx";
+import PhotosNeedSignalNote from "./PhotosNeedSignalNote";
 import PhotoAddButton from "./PhotoAddButton.jsx";
 import PhotoThumb from "./PhotoThumb.jsx";
 import UploadTile from "./UploadTile.jsx";
@@ -171,8 +171,8 @@ function PhotoStripInner({ userId, projectId, plant, traits = [], showToast }) {
               : "A photo is still waiting to send. Add another once it is saved."}
         </Typography>
       )}
-      {p.status === "error" && offline && <NeedsSignalAlert what="Photos" />}
-      {p.status === "error" && !offline && (
+      {p.status === "error" && (offline || p.needsSignal) && <PhotosNeedSignalNote offline={offline} onRetry={p.reload} />}
+      {p.status === "error" && !offline && !p.needsSignal && (
         <Alert severity="error" action={<Button color="inherit" onClick={p.reload} sx={{ minHeight: 44 }}>Try again</Button>}>Could not load photos.</Alert>
       )}
       {message && <Alert severity={messageSeverity}>{message}</Alert>}

@@ -45,6 +45,26 @@ describe("syncLoop", () => {
     expect(queue.processOnce).not.toHaveBeenCalled();
   });
 
+  it("send now forces an attempt while the connection looks down; a plain trigger does not", async () => {
+    const { loop, queue, state } = setup({ canRun: ({ force } = {}) => state.can || force === true });
+    state.can = false;
+    await loop.trigger();
+    expect(queue.processOnce).not.toHaveBeenCalled();
+    await loop.sendNow();
+    expect(queue.resetBackoff).toHaveBeenCalledTimes(1);
+    expect(queue.processOnce).toHaveBeenCalledTimes(1);
+  });
+
+  it("send now during a retry delay sends at once (the delay is forgotten, not waited out)", async () => {
+    const { loop, queue, state, liveTimers } = setup();
+    state.due = state.now + 5 * 60_000;
+    await loop.trigger();
+    expect(liveTimers()).toHaveLength(1);
+    await loop.sendNow();
+    expect(queue.resetBackoff).toHaveBeenCalled();
+    expect(queue.processOnce).toHaveBeenCalledTimes(2);
+  });
+
   it("runs once at a time and does one more pass for a trigger that came during the run", async () => {
     let release;
     const gate = new Promise((r) => {

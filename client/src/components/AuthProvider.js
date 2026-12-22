@@ -101,6 +101,25 @@ function AuthProvider({children}) {
         return () => window.removeEventListener('storage', onStorage);
     }, []);
 
+    // An expired login is only good for the 3 day offline window. A page that stays open past it ends
+    // the session too (checked every minute and when the tab comes back). The phone's offline data is
+    // not touched: it waits for the next sign-in of the same account.
+    useEffect(() => {
+        if (!activeUser?.expired) return undefined;
+        const check = () => {
+            if (isWithinExpiredWindow(activeUser.signedInAt)) return;
+            // Reads the stored value the way a page load does: outside the window it clears it and gives
+            // null; a newer sign-in made in another tab is followed instead.
+            setActiveUser(readStoredUser());
+        };
+        const timer = setInterval(check, 60000);
+        document.addEventListener('visibilitychange', check);
+        return () => {
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange', check);
+        };
+    }, [activeUser]);
+
     async function handleLogin(email, password, register) {
         const response = await confirmUser(email, password, register);
         if (register === "login") {

@@ -34,6 +34,7 @@ import NewPopulationDialog from "./NewPopulationDialog.jsx";
 import PlantColumnsMenu from "./PlantColumnsMenu.jsx";
 import PlantDetailDialog from "./PlantDetailDialog.jsx";
 import { usePhotoEvents } from "../photos/photosContext";
+import useOfflineData from "../../hooks/useOfflineData";
 import { summarizePhotos } from "../../libs/photos";
 import { PHOTO_COLUMN_ID } from "../../libs/plantColumns";
 import PlantsGroupedList from "./PlantsGroupedList.jsx";
@@ -250,6 +251,18 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
     p.replacePlant(next);
     setDialog((d) => (d?.type === "detail" && d.plant.plantId === e.plantId ? { ...d, plant: next } : d));
   });
+  // A value saved on the phone that reaches the server later (signal came back, the sheet is closed or on
+  // another plant): refetch that plant so the table and the sheet header show its new latest value.
+  const { onResult } = useOfflineData();
+  const refreshRef = useRef(refreshPlant);
+  refreshRef.current = refreshPlant;
+  useEffect(
+    () =>
+      onResult((r) => {
+        if (r.action === "sent" && r.plantId && (!r.projectId || r.projectId === projectId)) refreshRef.current(r.plantId);
+      }),
+    [onResult, projectId]
+  );
   const goToPlant = (plant, resume = null) => setDialog({ type: "detail", plant, resume });
 
   const deletePlant = async (plant, confirm) => {

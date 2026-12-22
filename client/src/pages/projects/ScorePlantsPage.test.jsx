@@ -151,14 +151,43 @@ describe("Score plants setup", () => {
     expect(screen.getByRole("link", { name: "Open Traits" })).toHaveAttribute("href", "/app/projects/p1/traits");
   });
 
+  it("with no answer at all (no signal) the plants note is calm, not a red alert, and Retry still works", async () => {
+    api.getPlants.mockRejectedValueOnce(new Error("Network Error")); // no `response`
+    renderPage();
+    await screen.findByRole("radiogroup", { name: "Trait to score" });
+    await click(screen.getByRole("button", { name: /^Start/ }));
+    expect(await screen.findByText("Needs signal. These plants are not on this phone yet. Make this population available offline when you have signal.")).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load the plants/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    await click(screen.getByRole("button", { name: /^Start/ }));
+    await screen.findByText(/Plant 1 of/);
+  });
+
+  // PR 7e: a server answer (500) keeps the red alert; only "no answer" became the neutral note above.
   it("shows an error with retry when the plants cannot be loaded", async () => {
-    api.getPlants.mockRejectedValueOnce(new Error("boom"));
+    api.getPlants.mockRejectedValueOnce({ response: { status: 500 } });
     renderPage();
     await screen.findByRole("radiogroup", { name: "Trait to score" });
     await click(screen.getByRole("button", { name: /^Start/ }));
     expect(await screen.findByText(/Could not load the plants/)).toBeInTheDocument();
     await click(screen.getByRole("button", { name: "Retry" }));
     await screen.findByText(/Plant 1 of/);
+  });
+
+  it("no answer at all while loading the project or its traits is a calm note, a server answer stays red", async () => {
+    api.getProjectOverview.mockRejectedValueOnce(new Error("Network Error"));
+    const first = renderPage();
+    expect(await screen.findByText(/Needs signal\. This project will work again/)).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load this project/)).not.toBeInTheDocument();
+    first.unmount();
+    api.getProjectTraits.mockRejectedValueOnce(new Error("Network Error"));
+    const second = renderPage();
+    expect(await screen.findByText("Needs signal. The traits for this project are not on this phone yet.")).toBeInTheDocument();
+    expect(screen.queryByText(/Could not load the traits/)).not.toBeInTheDocument();
+    second.unmount();
+    api.getProjectTraits.mockRejectedValueOnce({ response: { status: 500 } });
+    renderPage();
+    expect(await screen.findByText(/Could not load the traits/)).toBeInTheDocument();
   });
 
   it("shows no access for a project the user cannot open", async () => {

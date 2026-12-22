@@ -397,7 +397,9 @@ describe("PlantTraitsSection", () => {
     });
 
     it("shows the empty line, and a retry when the history cannot load", async () => {
-      api.getObservations.mockRejectedValueOnce(new Error("down")).mockResolvedValueOnce(page([]));
+      // Deliberate change (PR 7e QA): a no-response failure is now the neutral Needs signal note (covered in
+      // ObservationHistoryUnsent.test.jsx); a real server answer keeps the red alert with Retry.
+      api.getObservations.mockRejectedValueOnce(Object.assign(new Error("bad"), { response: { status: 400 } })).mockResolvedValueOnce(page([]));
       setup();
       await openTrait("Fruit weight");
 

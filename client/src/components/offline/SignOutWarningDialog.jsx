@@ -9,7 +9,7 @@ import DialogTitle from "@mui/material/DialogTitle";
 import useOfflineData from "../../hooks/useOfflineData";
 import { breakdownText } from "../../libs/syncState";
 import { focusRing } from "../../styles/offlineStyle";
-import NeedsSignalButton from "./NeedsSignalButton";
+import useSendNowFeedback, { STILL_NO_SIGNAL } from "../../hooks/useSendNowFeedback";
 
 const TARGET = { minHeight: 44, minWidth: 44 };
 
@@ -19,6 +19,7 @@ const TARGET = { minHeight: 44, minWidth: 44 };
 // phone's store cannot be read, it says so and sign-out still works.
 export default function SignOutWarningDialog({ unreadable = false, onStay, onSignOut }) {
   const { summary, counts, offline, needsSignIn, running, progress, sendNow } = useOfflineData();
+  const feedback = useSendNowFeedback(sendNow);
   const n = summary.waiting + summary.attention;
   const unseen = counts.needsUpdate + counts.corrupt;
   const attentionOnly = n > 0 && summary.waiting === 0;
@@ -45,7 +46,9 @@ export default function SignOutWarningDialog({ unreadable = false, onStay, onSig
         <DialogContentText sx={{ mt: 1 }}>
           If you sign out they stay here, for this account only, and send after you sign in again. Anyone else who signs in on this phone will not see or send them.
         </DialogContentText>
-        {offline && <DialogContentText sx={{ mt: 1 }}>You have no signal, so these cannot be sent now.</DialogContentText>}
+        <DialogContentText role="status" sx={{ mt: feedback.stillOffline || offline ? 1 : 0 }}>
+          {feedback.stillOffline ? STILL_NO_SIGNAL : offline ? "You may have no signal, so these might not send." : ""}
+        </DialogContentText>
         {running && (
           <DialogContentText sx={{ mt: 1 }} role="status">
             Sending {Math.min(progress.done, Math.max(progress.total, progress.done + summary.waiting))} of {Math.max(progress.total, progress.done + summary.waiting)}...
@@ -70,9 +73,9 @@ export default function SignOutWarningDialog({ unreadable = false, onStay, onSig
                 Send now
               </Button>
             ) : (
-              <NeedsSignalButton variant="outlined" onClick={sendNow} needsSignalMessage="Needs signal. Your items stay on this phone." sx={{ ...TARGET, ...focusRing }}>
+              <Button variant="outlined" aria-disabled={feedback.busy ? "true" : undefined} onClick={(e) => (feedback.busy ? e.preventDefault() : feedback.run())} sx={{ ...TARGET, ...focusRing }}>
                 Send now
-              </NeedsSignalButton>
+              </Button>
             )}
           </Box>
         )}

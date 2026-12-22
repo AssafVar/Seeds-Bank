@@ -4,6 +4,7 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import ButtonBase from "@mui/material/ButtonBase";
+import Chip from "@mui/material/Chip";
 import Collapse from "@mui/material/Collapse";
 import LinearProgress from "@mui/material/LinearProgress";
 import Paper from "@mui/material/Paper";
@@ -63,7 +64,7 @@ export default function PlantTraitsSection({
   });
   const [versions, setVersions] = useState({});
   const [clashes, setClashes] = useState({}); // traitId -> { count, time, date } for values saved here today
-  const { ready, enqueue, cancel: cancelQueued, onResult, offline, counts } = useOfflineData();
+  const { ready, enqueue, cancel: cancelQueued, onResult, offline, counts, signalSignIn } = useOfflineData();
   const sentRef = useRef(new Map()); // clientId -> server observation id, for Undo
   const retryRef = useRef(null); // { id, key } of a direct save whose answer did not come
   const rootRef = useRef(null);
@@ -228,6 +229,7 @@ export default function PlantTraitsSection({
         return;
       }
       const failure = observationFailure(err);
+      if (failure.signIn) signalSignIn?.();
       if (failure.retry && err?.clientId) retryRef.current = { id: err.clientId, key: `${plant.plantId}|${trait.id}|${d.value}|${d.date}|${d.note}` };
       if (failure.gone || failure.archived) {
         dropDraft(trait.id);
@@ -313,6 +315,9 @@ export default function PlantTraitsSection({
                 <Typography component="span" variant="caption" color="text.secondary" sx={{ display: "block" }}>
                   {latest ? formatObservedOn(latest.observedOn) : "No observations yet"}
                 </Typography>
+                {clashes[trait.id]?.count >= 2 && clashes[trait.id].date === localToday() && (
+                  <Chip component="span" size="small" variant="outlined" label={`${clashes[trait.id].count} values today`} sx={{ mt: 0.5, height: 22 }} />
+                )}
               </Box>
               {/* Long free text goes on its own line below the name and is cut at two lines; the history shows it in full. */}
               <Typography

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
@@ -7,15 +7,18 @@ import AccountAppearance from "../../components/account/AccountAppearance";
 import AccountBlock from "../../components/account/AccountBlock";
 import AccountDelete from "../../components/account/AccountDelete";
 import AccountDetails from "../../components/account/AccountDetails";
+import AccountOffline from "../../components/account/AccountOffline";
 import AccountPassword from "../../components/account/AccountPassword";
 import AccountSession from "../../components/account/AccountSession";
 import useAuth from "../../hooks/useAuth";
+import useOfflineBundles from "../../hooks/useOfflineBundles";
 
 // The ids are the only hashes the page acts on; anything else in the URL is ignored.
 const SECTIONS = [
   { id: "details", label: "Details", title: "Name and email", description: "How you appear in the app and how you sign in.", Body: AccountDetails },
   { id: "password", label: "Password", title: "Password", description: "Choose a new password. You stay signed in on this device.", Body: AccountPassword },
   { id: "appearance", label: "Appearance", title: "Appearance", description: "Light, dark, or follow your device.", Body: AccountAppearance },
+  { id: "offline", label: "Offline", title: "Offline on this phone", description: "Populations saved on this phone for use without signal.", Body: AccountOffline },
   { id: "session", label: "Session", title: "Session", description: "Sign out of Seeds-Bank on this device.", Body: AccountSession },
   { id: "delete", label: "Delete", title: "Delete account", description: "Remove your account for good.", Body: AccountDelete, danger: true },
 ];
@@ -30,6 +33,10 @@ function AccountPage() {
   const { activeUser } = useAuth();
   const navigate = useNavigate();
   const { hash } = useLocation();
+  // "Offline on this phone" is left out while this browser cannot keep offline data.
+  const { available: offlineAvailable } = useOfflineBundles();
+  const sections = useMemo(() => SECTIONS.filter((s) => s.id !== "offline" || offlineAvailable), [offlineAvailable]);
+  const visibleIds = sections.map((s) => s.id).join(",");
   const [active, setActive] = useState(IDS.includes(hash.slice(1)) ? hash.slice(1) : IDS[0]);
 
   // Landing on /app/account#password scrolls there once.
@@ -55,6 +62,7 @@ function AccountPage() {
   // Highlight the chip of the section nearest the top. Not available in jsdom.
   useEffect(() => {
     if (typeof IntersectionObserver === "undefined") return undefined;
+    const ids = visibleIds.split(",");
     // Always kept current, even while a chip is pinned, so unpinning never reads a stale set.
     const visible = new Set();
     const pick = () => {
@@ -63,7 +71,7 @@ function AccountPage() {
       // At the bottom of a short page the last sections can't reach the top band, so the end
       // of the page means the last section.
       const atBottom = window.scrollY > 0 && window.scrollY + window.innerHeight >= doc.scrollHeight - 2;
-      const next = atBottom ? IDS[IDS.length - 1] : IDS.find((id) => visible.has(id));
+      const next = atBottom ? ids[ids.length - 1] : ids.find((id) => visible.has(id));
       if (!next) return;
       setActive(next);
       if (scrolledByHand.current && hashRef.current !== `#${next}`) {
@@ -77,7 +85,7 @@ function AccountPage() {
       },
       { rootMargin: "-80px 0px -55% 0px" }
     );
-    IDS.forEach((id) => {
+    ids.forEach((id) => {
       const el = document.getElementById(id);
       if (el) observer.observe(el);
     });
@@ -93,7 +101,7 @@ function AccountPage() {
       events.forEach((name) => window.removeEventListener(name, unpin));
       window.removeEventListener("scroll", pick);
     };
-  }, []);
+  }, [visibleIds]);
 
   // Keep the active chip inside the scrolling bar (the last chips are clipped on a phone).
   useEffect(() => {
@@ -130,12 +138,16 @@ function AccountPage() {
         ref={navRef}
         aria-label="Jump to section"
         sx={{
-          position: "sticky",
+          // Phone: the chips wrap onto a second row so every section is reachable without a hidden
+          // sideways swipe, and the bar scrolls away with the page. From 600 px up they fit one
+          // sticky row (and still scroll if a long label ever overflows).
+          position: { xs: "static", sm: "sticky" },
           top: 0,
           zIndex: 2,
           display: "flex",
+          flexWrap: { xs: "wrap", sm: "nowrap" },
           gap: 1,
-          overflowX: "auto",
+          overflowX: { xs: "visible", sm: "auto" },
           mx: { xs: -2, sm: -3 },
           px: { xs: 2, sm: 3 },
           py: 1,
@@ -145,7 +157,7 @@ function AccountPage() {
           scrollbarWidth: "none",
         }}
       >
-        {SECTIONS.map(({ id, label }) => {
+        {sections.map(({ id, label }) => {
           const isActive = active === id;
           return (
             <ButtonBase
@@ -165,6 +177,9 @@ function AccountPage() {
                 bgcolor: isActive ? "action.selected" : "background.paper",
                 color: isActive ? "primary.main" : "text.secondary",
                 fontWeight: isActive ? 700 : 550,
+                // Not colour alone: the current chip is bold and underlined.
+                textDecoration: isActive ? "underline" : "none",
+                textUnderlineOffset: "4px",
                 fontSize: 14,
               }}
             >
@@ -174,7 +189,7 @@ function AccountPage() {
         })}
       </Box>
 
-      {SECTIONS.map(({ id, title, description, Body, danger }) => (
+      {sections.map(({ id, title, description, Body, danger }) => (
         <AccountBlock key={id} id={id} title={title} description={description} danger={danger}>
           <Body />
         </AccountBlock>

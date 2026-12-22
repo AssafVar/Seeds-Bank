@@ -118,7 +118,6 @@ describe("PhotoStrip", () => {
     [400, { code: "account_photo_limit" }, "Account is full", "Your account has reached its limit of 10,000 photos. Delete photos you no longer need.", false],
     [409, { code: "photo_id_conflict" }, "Failed", "Something went wrong saving that photo. Try again.", true],
     [404, null, "Plant gone", "This plant no longer exists.", false],
-    [500, null, "Failed", "Could not save the photo. Your picture is kept here.", true],
   ])("answers %s %j with %s", async (status, data, short, message, retry) => {
     api.uploadPlantPhoto.mockRejectedValue(apiError(status, data ? { ...data, message: "x" } : undefined));
     setup();
@@ -137,6 +136,17 @@ describe("PhotoStrip", () => {
     expect(await screen.findByRole("group", { name: "Waiting to retry upload" })).toBeInTheDocument();
     expect(screen.getByText("The server is busy processing pictures. Trying again in a moment.")).toBeInTheDocument();
     expect(screen.getByText(/Retrying in \d+ s/)).toBeInTheDocument();
+  });
+
+  // Deliberate change (PR 7e QA): a bare 500 (the dev proxy's answer while the API restarts) no longer
+  // ends in "Failed" at once; the tile keeps waiting and retries by itself.
+  it("keeps the tile waiting when the server answers a bare 500 while it restarts", async () => {
+    api.uploadPlantPhoto.mockRejectedValueOnce(apiError(500, undefined));
+    setup();
+    await screen.findByText("No photos yet");
+    userEvent.upload(screen.getByTestId("photo-input"), file());
+    expect(await screen.findByRole("group", { name: "Waiting to retry upload" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: /Upload failed/ })).not.toBeInTheDocument();
   });
 
   it("says there is no signal for a network error", async () => {

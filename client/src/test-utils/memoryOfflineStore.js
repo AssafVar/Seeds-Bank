@@ -1,5 +1,6 @@
 import {
   OfflineStorageFullError,
+  cleanNotices,
   OfflineUnavailableError,
   RECORD_VERSION,
   classifyItemRecord,
@@ -166,6 +167,24 @@ export async function openMemoryStoreForUser(backend, userId) {
           approxBytes,
           summary: clone(summary) ?? null,
         }));
+    },
+    async getRemovalNotices() {
+      live();
+      return cleanNotices(clone(db.meta.get("removalNotices")?.items));
+    },
+    async addRemovalNotices(notices) {
+      live();
+      const current = cleanNotices(db.meta.get("removalNotices")?.items);
+      const keys = new Set(notices.map((n) => n.key));
+      const next = cleanNotices([...current.filter((n) => !keys.has(n.key)), ...clone(notices)]);
+      db.meta.set("removalNotices", { items: next });
+      return next;
+    },
+    async dismissRemovalNotice(key) {
+      live();
+      const next = cleanNotices(db.meta.get("removalNotices")?.items).filter((n) => n.key !== key);
+      db.meta.set("removalNotices", { items: next });
+      return next;
     },
     async hasData() {
       live();

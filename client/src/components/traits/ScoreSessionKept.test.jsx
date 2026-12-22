@@ -19,6 +19,8 @@ jest.setTimeout(30000);
 
 const weight = trait({ id: 1, name: "Fruit weight", unit: "g", min: 5, max: 600 });
 const plants = [plant({ plantId: "a", tag: "A-014", photoCount: 0 }), plant({ plantId: "b", tag: "A-015", photoCount: 0 })];
+// What prepareImage really returns: JPEG bytes (the phone's store now checks them on write too, PR 7e).
+const jpeg = () => new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00])], { type: "image/jpeg" });
 const file = () => new File(["x"], "a.jpg", { type: "image/jpeg" });
 const unloadPrevented = () => {
   const event = new Event("beforeunload", { cancelable: true });
@@ -58,7 +60,7 @@ describe("leaving the Score session (beforeunload) only warns for what is not ye
 
   it("a picture still being shrunk or written warns; once it is kept on the phone it does not, even offline", async () => {
     let release;
-    prepareImage.mockImplementation(() => new Promise((r) => { release = () => r({ blob: new Blob(["x"], { type: "image/jpeg" }), width: 1, height: 1 }); }));
+    prepareImage.mockImplementation(() => new Promise((r) => { release = () => r({ blob: jpeg(), width: 1, height: 1 }); }));
     const h = makeHarness();
     h.show({ userId: A, token: "tok" }, { extra: session });
     await waitFor(() => expect(h.latest.data.ready).toBe(true));
@@ -74,7 +76,7 @@ describe("leaving the Score session (beforeunload) only warns for what is not ye
   });
 
   it("the finish screen and the leave dialog say a kept picture will send and the app can be closed", async () => {
-    prepareImage.mockResolvedValue({ blob: new Blob(["x"], { type: "image/jpeg" }), width: 1, height: 1 });
+    prepareImage.mockResolvedValue({ blob: jpeg(), width: 1, height: 1 });
     const h = makeHarness();
     h.show({ userId: A, token: "tok" }, { extra: <PhotosProvider><ScoreSession userId={A} projectId="p1" trait={weight} plants={[plants[0]]} date="2026-09-12" auto={false} capped={false} onExit={() => {}} populationNames={{}} /></PhotosProvider> });
     await waitFor(() => expect(h.latest.data.ready).toBe(true));
