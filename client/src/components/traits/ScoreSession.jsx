@@ -211,7 +211,7 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
   const [neutral, setNeutral] = useState(""); // a plain note that is not an error ("being sent")
   const [clash, setClash] = useState({}); // plantId -> { count } the server reported (other values that day)
   const [, setTick] = useState(0);
-  const { ready, enqueue, cancel, onResult, offline, counts: queueCounts } = useOfflineData();
+  const { ready, enqueue, cancel, onResult, offline, counts: queueCounts, signalSignIn } = useOfflineData();
   const { isIos } = useInstall();
   const { blockedTap } = useNeedsSignalAction("Needs signal. Nothing was changed.");
   const createdRef = useRef([]);
@@ -390,6 +390,7 @@ export default function ScoreSession({ userId, projectId, trait, plants, date, a
         return;
       }
       const failure = observationFailure(err);
+      if (failure.signIn) signalSignIn?.(); // "Sign in to send": the session goes on, nothing is lost
       if (failure.retry && err?.clientId) retryRef.current = { id: err.clientId, key: retryKey };
       setDraft((d) => ({
         ...d,

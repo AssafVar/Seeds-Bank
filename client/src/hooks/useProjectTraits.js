@@ -9,6 +9,7 @@ export default function useProjectTraits({ userId, projectId, includeArchived = 
   const [traits, setTraits] = useState([]);
   const [status, setStatus] = useState("loading");
   const [attempt, setAttempt] = useState(0);
+  const [noResponse, setNoResponse] = useState(false); // the load failed with no answer at all (no signal)
   const live = useRef({ userId, projectId });
   live.current = { userId, projectId };
 
@@ -16,6 +17,7 @@ export default function useProjectTraits({ userId, projectId, includeArchived = 
     if (!enabled) return undefined;
     let cancelled = false;
     setStatus("loading");
+    setNoResponse(false);
     (async () => {
       try {
         const data = await getProjectTraits(userId, projectId, { includeArchived });
@@ -25,6 +27,7 @@ export default function useProjectTraits({ userId, projectId, includeArchived = 
       } catch (err) {
         if (cancelled) return;
         setTraits([]);
+        setNoResponse(!err?.response);
         setStatus("error");
       }
     })();
@@ -44,5 +47,5 @@ export default function useProjectTraits({ userId, projectId, includeArchived = 
   }, [includeArchived]);
 
   const retry = useCallback(() => setAttempt((n) => n + 1), []);
-  return { traits, setTraits, status, reload, retry };
+  return { traits, setTraits, status, noResponse, reload, retry };
 }

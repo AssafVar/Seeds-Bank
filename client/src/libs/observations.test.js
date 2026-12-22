@@ -125,6 +125,12 @@ describe("observationFailure", () => {
     expect(observationFailure(new Error("x"))).toMatchObject({ retry: true });
     expect(observationFailure(http(503, ""))).toMatchObject({ retry: true });
   });
+  it("a 401 asks for a new sign-in, a 403 says it is another account's; neither is retried and nothing was saved", () => {
+    expect(observationFailure(http(401, ""))).toMatchObject({ signIn: true, retry: false, gone: false, general: "Sign in to save this value. Nothing was changed." });
+    expect(observationFailure(http(403, ""))).toMatchObject({ signIn: true, retry: false, gone: false });
+    expect(observationFailure(http(403, "")).general).toMatch(/another account/);
+    expect(observationFailure(http(400, { message: "m" })).signIn).toBeUndefined();
+  });
   it("treats a body-less 404 as gone", () => {
     expect(observationFailure(http(404, ""))).toMatchObject({ gone: true, retry: false });
   });

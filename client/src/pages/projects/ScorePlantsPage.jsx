@@ -6,6 +6,8 @@ import Breadcrumbs from "@mui/material/Breadcrumbs";
 import Button from "@mui/material/Button";
 import Skeleton from "@mui/material/Skeleton";
 import Typography from "@mui/material/Typography";
+import CloudOffOutlinedIcon from "@mui/icons-material/CloudOffOutlined";
+import NeedsSignalAlert from "../../components/offline/NeedsSignalAlert.jsx";
 import NeedsSignalPage from "../../components/offline/NeedsSignalPage.jsx";
 import ScoreSession from "../../components/traits/ScoreSession.jsx";
 import ScoreSetup from "../../components/traits/ScoreSetup.jsx";
@@ -100,7 +102,9 @@ export default function ScorePlantsPage() {
     body = loadingBody;
   } else if (overview.status === "error") {
     const noAccess = overview.loadError?.kind === "no-access";
-    body = (
+    body = !noAccess && overview.loadError?.status == null && !overview.loadError?.response ? (
+      <NeedsSignalAlert what="This project" onRetry={overview.retry} />
+    ) : (
       <Alert
         severity="error"
         action={
@@ -115,7 +119,11 @@ export default function ScorePlantsPage() {
       </Alert>
     );
   } else if (traits.status === "error") {
-    body = (
+    body = traits.noResponse ? (
+      <Alert severity="info" variant="outlined" role="note" icon={<CloudOffOutlinedIcon fontSize="inherit" />} sx={{ alignItems: "center", color: "text.primary" }} action={<Button color="inherit" onClick={traits.retry} sx={{ minHeight: 44 }}>Try again</Button>}>
+        Needs signal. The traits for this project are not on this phone yet.
+      </Alert>
+    ) : (
       <Alert severity="error" action={<Button color="inherit" onClick={traits.retry} sx={{ minHeight: 44 }}>Retry</Button>}>
         Could not load the traits. Check your connection and try again.
       </Alert>

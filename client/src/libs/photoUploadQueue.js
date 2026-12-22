@@ -15,6 +15,10 @@ import { MAX_AUTO_RETRIES, MAX_FILE_BYTES, UPLOAD_ERRORS, describeUploadError, i
 
 export const MIN_GAP_MS = 3000;
 export const PARKED_RECHECK_MS = 60000;
+// A parked queue (the server said "sign in", or there was no answer at all) looks again by itself a few
+// times, a little later each time, then waits for something real (signal back, a sign-in, Send now).
+export const MAX_PARK_RECHECKS = 6;
+export const PARKED_RECHECK_MAX_MS = 10 * 60000;
 const FULL_TILE_LINGER_MS = 5000;
 const PHONE_FULL = { key: "phone_full", short: "Phone is full", exhausted: "This phone has no room left for the picture. Free some space, then try again.", retry: true };
 
@@ -48,6 +52,7 @@ export function createUploadQueue({
   let preparing = false;
   let snapshot = tiles;
   let parked = false; // the server said "sign in": nothing is sent until wake()
+  let parkChecks = 0; // timed looks since the last real progress, capped by MAX_PARK_RECHECKS
   const quiet = (promise) => Promise.resolve(promise).catch(() => {});
   const gateOpen = () => !parked && (gate ? Boolean(gate()) : true);
 
@@ -133,12 +138,8 @@ export function createUploadQueue({
     // The gate may have opened (signal is back, the person signed in again): carry on.
     wake() {
       if (disposed) return;
-      parked = false;
-      clearTimer("parked");
-      if (!gateOpen()) return;
-      tiles = tiles.map((t) => (t.status === "queued" ? { ...t, status: "ready" } : t));
-      emit();
-      pump();
+      parkChecks = 0; // a real event (signal, sign-in, Send now) gives the allowance back
+      resume();
     },
 
     // Brings back what the phone holds for the signed-in user (call once after the store opens).
@@ -159,6 +160,9 @@ export function createUploadQueue({
         if (tiles.some((t) => t.storeId === record.id || t.id === photoId)) continue;
         if (record.blob?.type !== "image/jpeg" || size <= 0 || size > MAX_FILE_BYTES || !isJpegBytes(bytes)) {
           result.skipped += 1;
+          // No tile can show it, and nothing can send it: park it in "Needs your attention" so it is
+          // listed and can be discarded, never left waiting for ever. (Already parked there: left alone.)
+          if (store && record.status !== "attention") quiet(store.markAttention(record.id, { code: "damaged", message: "This picture on the phone is damaged." }));
           continue;
         }
         const blob = new Blob([bytes], { type: "image/jpeg" });
@@ -205,6 +209,7 @@ export function createUploadQueue({
     dispose() {
       disposed = true;
       parked = false;
+      parkChecks = 0;
       [...timers.keys()].forEach(clearTimer);
       controllers.forEach((c) => c.abort());
       controllers.clear();
@@ -214,6 +219,27 @@ export function createUploadQueue({
       listeners.clear();
     },
   };
+
+  // Park: stop sending and look again later, a little later each time, at most MAX_PARK_RECHECKS in a row.
+  function park(delayMs) {
+    parked = true;
+    clearTimer("parked");
+    if (parkChecks >= MAX_PARK_RECHECKS) return;
+    const wait = Math.min(PARKED_RECHECK_MAX_MS, delayMs * 2 ** parkChecks);
+    parkChecks += 1;
+    later("parked", wait, resume);
+  }
+
+  // What wake() does, without giving the allowance back (the timer calls this one).
+  function resume() {
+    if (disposed) return;
+    parked = false;
+    clearTimer("parked");
+    if (!gateOpen()) return;
+    tiles = tiles.map((t) => (t.status === "queued" ? { ...t, status: "ready" } : t));
+    emit();
+    pump();
+  }
 
   // Leaves memory only; what the phone keeps is not touched.
   function dropTile(id) {
@@ -337,6 +363,7 @@ export function createUploadQueue({
         }
       );
       controllers.delete(id);
+      parkChecks = 0;
       const done = find(id);
       if (!done) return;
       tiles = tiles.filter((x) => x.id !== id);
@@ -351,16 +378,14 @@ export function createUploadQueue({
       if ((http === 401 || http === 403) && onAuth) {
         // The sign-in is no good (401) or is for another account than the route's (403): keep the
         // picture, count nothing, and wait until the person signs in again.
-        parked = true;
-        later("parked", PARKED_RECHECK_MS, () => queue.wake());
+        park(PARKED_RECHECK_MS);
         patch(id, { status: "queued", progress: 0 });
         onAuth(http === 401 ? "unauthorized" : "forbidden");
         return;
       }
       if (!err?.response && current.persisted && err?.code !== "ERR_CANCELED") {
         // No answer at all: the phone has it, so wait for signal instead of using up the retries.
-        parked = true;
-        later("parked", PARKED_RECHECK_MS / 2, () => queue.wake());
+        park(PARKED_RECHECK_MS / 2);
         patch(id, { status: "queued", progress: 0 });
         return;
       }

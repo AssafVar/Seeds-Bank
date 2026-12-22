@@ -11,10 +11,10 @@ const emptySnapshot = () => EMPTY_BUNDLES;
 //   loaded            the list has been read from the phone
 //   list              [{ projectId, populationId, savedAt, lastUsedAt, summary }]
 //   jobs              preparations in flight or failed, by "projectId:populationId"
-//   notices           bundles the 30 day sweep removed (shown once, in memory)
+//   notices           bundles the 30 day sweep removed (kept in the user's own store until Got it)
 //   forProject(id), find(projectId, populationId)
 //   prepare({ projectId, populationId, names }), cancel(), clearJob(), remove()
-//   getBundle(), touch(), dismissNotice(key)
+//   getBundle(), touch(), dismissNotice(key), removeAll()
 export default function useOfflineBundles() {
   const { bundleManager } = useOfflineData();
   const subscribe = bundleManager ? bundleManager.subscribe : noopSubscribe;
@@ -36,6 +36,7 @@ export default function useOfflineBundles() {
       getBundle: async (projectId, populationId) => (bundleManager ? bundleManager.getBundle(projectId, populationId) : null),
       touch: async (projectId, populationId) => bundleManager?.touch(projectId, populationId),
       dismissNotice: (key) => bundleManager?.dismissNotice(key),
+      removeAll: async () => (bundleManager ? bundleManager.removeAll() : 0),
     }),
     [bundleManager, snap]
   );

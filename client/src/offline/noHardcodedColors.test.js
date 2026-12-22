@@ -22,6 +22,12 @@ const FILES = [
   "hooks/useOfflineBundles.js",
   "libs/offlineBundles.js",
   "libs/bundleScoring.js",
+  // PR 7e: install hint, Account section, photo markers, history rows
+  "components/install",
+  "components/account/AccountOffline.jsx",
+  "components/photos/UploadTile.jsx",
+  "components/traits/ObservationHistory.jsx",
+  "hooks/usePersistenceDenied.js",
 ];
 
 const listFiles = (target) => {

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getPlantPhotos } from "../services/serverCalls";
 import { usePhotoEvents, usePhotos, useUploadTiles } from "../components/photos/photosContext";
 import { sortPhotos } from "../libs/photos";
+import useAuth from "./useAuth";
 
 // One plant's photos: the saved list (status: loading | ready | error | gone) and the
 // pictures on their way up, from the shared upload queue. The single capture and upload
@@ -13,6 +14,8 @@ export const LAZY_DELAY_MS = 300;
 
 export default function usePlantPhotos({ userId, projectId, plantId, tag, traitId, takenOn, session, lazy = false, expected = 0 }) {
   const shared = usePhotos();
+  // A login that has run out makes no call at all (it would only be refused): the list is not asked for.
+  const expired = useAuth()?.activeUser?.expired === true;
   const tiles = useUploadTiles(projectId, plantId);
   const key = `${projectId}:${plantId}`;
   const [raw, setRaw] = useState({ key, status: lazy && !expected ? "ready" : "loading", photos: [] });
@@ -26,6 +29,10 @@ export default function usePlantPhotos({ userId, projectId, plantId, tag, traitI
   const live = useRef(true);
 
   const load = useCallback(async () => {
+    if (expired) {
+      if (live.current) setState({ status: "error", photos: [] });
+      return;
+    }
     try {
       const got = sortPhotos(await getPlantPhotos(userId, projectId, plantId));
       if (live.current) setState({ status: "ready", photos: got });
@@ -33,7 +40,7 @@ export default function usePlantPhotos({ userId, projectId, plantId, tag, traitI
       if (!live.current) return;
       setState({ status: [403, 404].includes(err?.response?.status) ? "gone" : "error", photos: [] });
     }
-  }, [userId, projectId, plantId, setState]);
+  }, [userId, projectId, plantId, setState, expired]);
 
   useEffect(() => {
     live.current = true;
@@ -81,6 +88,8 @@ export default function usePlantPhotos({ userId, projectId, plantId, tag, traitI
     previews,
     added,
     tiles,
+    // Not an error: the saved photos cannot be listed without a login (the screens say so calmly).
+    needsSignal: expired,
     reload: load,
     addFiles,
     retry: (id) => shared?.queue.retry(id),

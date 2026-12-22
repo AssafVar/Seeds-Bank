@@ -8,6 +8,7 @@ import {
   classifyItemRecord,
   dbNameFor,
   isQuotaError,
+  cleanNotices,
   isValidUserId,
   requestPersistence,
 } from "./offlineStorage";
@@ -309,6 +310,44 @@ export async function openForUser(userId) {
           approxBytes,
           summary: summary ?? null,
         }));
+    },
+
+    // Notices for copies the 30 day sweep removed ("{name} was removed from this phone..."),
+    // kept in this user's own meta so they survive a reload until the person taps Got it.
+    // Meta only: they never count as offline data and are never read for another user.
+    async getRemovalNotices() {
+      const record = await live().get("meta", "removalNotices");
+      return cleanNotices(record?.items);
+    },
+
+    async addRemovalNotices(notices) {
+      const d = live();
+      const tx = d.transaction("meta", "readwrite");
+      try {
+        const meta = tx.objectStore("meta");
+        const current = cleanNotices((await meta.get("removalNotices"))?.items);
+        const keys = new Set(notices.map((n) => n.key));
+        const next = cleanNotices([...current.filter((n) => !keys.has(n.key)), ...notices]);
+        await meta.put({ items: next }, "removalNotices");
+        await tx.done;
+        return next;
+      } catch (err) {
+        return abortAndThrow(tx, err);
+      }
+    },
+
+    async dismissRemovalNotice(key) {
+      const d = live();
+      const tx = d.transaction("meta", "readwrite");
+      try {
+        const meta = tx.objectStore("meta");
+        const next = cleanNotices((await meta.get("removalNotices"))?.items).filter((n) => n.key !== key);
+        await meta.put({ items: next }, "removalNotices");
+        await tx.done;
+        return next;
+      } catch (err) {
+        return abortAndThrow(tx, err);
+      }
     },
 
     // True when this user has real records: queue items (any state), blobs or

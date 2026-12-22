@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { getPhotoUrls, uploadPlantPhoto } from "../../services/serverCalls";
+import { EXPIRED_SESSION_CODE, getPhotoUrls, uploadPlantPhoto } from "../../services/serverCalls";
 import { createPhotoUrlStore } from "../../libs/photoUrlStore";
 import { createUploadQueue } from "../../libs/photoUploadQueue";
 import useAuth from "../../hooks/useAuth";
@@ -31,11 +31,15 @@ export default function PhotosProvider({ children }) {
   const signedIn = Boolean(userId) && !expired;
   const canSend = status !== "offline" && signedIn && !needsSignIn;
   const live = useRef({});
-  live.current = { canSend, photoStore, signalSignIn };
+  live.current = { canSend, photoStore, signalSignIn, expired };
   const [base, setBase] = useState(null);
   useEffect(() => {
     const urls = createPhotoUrlStore({
-      fetchUrls: (ctx, ids, size) => getPhotoUrls(ctx.userId, ctx.projectId, { photoIds: ids, size }),
+      // A login that has run out asks for no links (nothing is sent to the server at all).
+      fetchUrls: (ctx, ids, size) =>
+        live.current.expired
+          ? Promise.reject(Object.assign(new Error("Your login has run out."), { code: EXPIRED_SESSION_CODE }))
+          : getPhotoUrls(ctx.userId, ctx.projectId, { photoIds: ids, size }),
     });
     // Every call goes to the store that is open right now; before it opens (or when the phone cannot keep
     // data) a picture is sent from memory, as in PR 5.

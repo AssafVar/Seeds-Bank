@@ -49,7 +49,6 @@ describe("describeUploadError", () => {
     ["network", { message: "Network Error" }, "No signal", "No connection. Your picture is kept here. Retry when you have signal.", true],
     ["403", axiosError(403, undefined), "Plant gone", "This plant no longer exists.", false],
     ["404", axiosError(404, undefined), "Plant gone", "This plant no longer exists.", false],
-    ["500", axiosError(500, undefined), "Failed", "Could not save the photo. Your picture is kept here.", true],
   ];
   it.each(cases)("%s: short text, message and Retry", (name, err, short, message, retry) => {
     const info = describeUploadError(err);
@@ -58,7 +57,9 @@ describe("describeUploadError", () => {
     expect(info.retry).toBe(retry);
   });
 
-  it.each([502, 503, 504])("a bare %s from a gateway waits and retries like image_busy", (status) => {
+  // Deliberate change (PR 7e QA): a bare 500 is no longer "Failed" at once. The dev proxy answers 500 while the
+  // API restarts, so it waits and retries like the gateway codes (capped, then it asks the person).
+  it.each([500, 502, 503, 504])("a bare %s from a gateway or restarting server waits and retries like image_busy", (status) => {
     const info = describeUploadError(axiosError(status, "<html>Bad gateway</html>"));
     expect(info).toEqual(expect.objectContaining({ key: "image_busy", auto: true, retry: true }));
   });

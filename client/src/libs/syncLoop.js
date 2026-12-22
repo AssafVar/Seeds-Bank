@@ -76,13 +76,15 @@ export function createSyncLoop({
 
   // Wakes the loop. Safe to call as often as you like; resolves when the run it
   // started (or joined) is over, or at once when conditions say no.
-  function trigger() {
+  // `force` is for an explicit "Send now": the caller asks for an attempt even when the connection
+  // looks down (the status can be stale: the server may be back and the next probe a minute away).
+  function trigger(force = false) {
     if (stopped) return Promise.resolve();
     if (running) {
       again = true;
       return running;
     }
-    if (!canRun()) return Promise.resolve();
+    if (!canRun({ force: force === true })) return Promise.resolve();
     running = runPasses().finally(() => {
       running = null;
     });
@@ -98,7 +100,7 @@ export function createSyncLoop({
       onError(error);
       return;
     }
-    await trigger();
+    await trigger(true);
   }
 
   return {

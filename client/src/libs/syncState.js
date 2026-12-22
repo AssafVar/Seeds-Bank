@@ -109,6 +109,7 @@ const REASONS = {
   file_too_large: "This picture is too large.",
   unsupported_type: "This picture type is not supported.",
   invalid_image: "This picture type is not supported.",
+  damaged: "This picture on this phone is damaged and cannot be sent. Discard it.",
 };
 export const DEFAULT_REASON = "This could not be sent. Try again, or discard it.";
 export const reasonFor = (code) => REASONS[code] ?? DEFAULT_REASON;

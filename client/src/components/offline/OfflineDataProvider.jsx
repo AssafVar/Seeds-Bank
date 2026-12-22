@@ -5,7 +5,7 @@ import { createBundleManager } from "../../libs/offlineBundles";
 import { createOfflineQueue } from "../../libs/offlineQueue";
 import { deleteOwnOfflineDatabase } from "../../libs/offlineAccountData";
 import { observationSender } from "../../libs/offlineSenders";
-import { probeStorage } from "../../libs/offlineStorage";
+import { probeStorage, requestPersistence } from "../../libs/offlineStorage";
 import { openForUser } from "../../libs/offlineStore";
 import { MAX_FILE_BYTES, isJpegBytes, readAsDataUrl } from "../../libs/photos";
 import { createSyncLoop } from "../../libs/syncLoop";
@@ -29,7 +29,7 @@ const JUST_SIGNED_IN_MS = 15000;
 // queue and counts. What 7d adds: bundles through the same store.
 export default function OfflineDataProvider({ children, openStore = openForUser, settleMs = SETTLE_MS, sentMs = ALL_SENT_MS }) {
   const { activeUser, expireSession } = useAuth() ?? {};
-  const { status } = useConnectivity();
+  const { status, recheck } = useConnectivity();
   const { announce, notify } = useOfflineUi();
 
   const userId = activeUser?.userId ?? null;
@@ -52,12 +52,14 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
 
   // Latest values for the loop's conditions and the sender (they must not go stale).
   const live = useRef({});
-  live.current = { userId, hasToken, expired, offline, needsSignIn: signInState || expired, announce, notify, expireSession, sentMs, signedInAt: activeUser?.signedInAt, waiting: counts.pending + counts.sending };
+  live.current = { userId, hasToken, token: activeUser?.token ?? null, expired, offline, needsSignIn: signInState || expired, announce, notify, expireSession, sentMs, signedInAt: activeUser?.signedInAt, waiting: counts.pending + counts.sending };
   const progressRef = useRef({ done: 0, total: 0 });
   const chipSeen = useRef(false);
   const prevPending = useRef(0);
   const firstRun = useRef(true);
   const timers = useRef({});
+  const failedToken = useRef(null); // the token the server turned down (null: none, or it was already gone)
+  const lastOutcome = useRef(null); // the newest run's result, read by sendNow
   const photoActions = useRef(null); // set by PhotosProvider: the photo queue's own retry and discard
 
   const summary = useMemo(() => summarizeItems(items), [items]);
@@ -83,12 +85,14 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
     }
 
     function handleRunEnd(outcome, q) {
+      lastOutcome.current = outcome;
       const { announce: say, expireSession: expire, sentMs: sentFor } = live.current;
       setRunning(false);
       q.nextDueAt()
         .then((due) => setRetryAt(due))
         .catch(() => {});
       if (outcome.needsSignIn) {
+        failedToken.current = live.current.token;
         setSignInState(true);
         const waiting = q.getSnapshot().pending + q.getSnapshot().sending;
         say(`Sign in to send your ${waiting} waiting ${waiting === 1 ? "item" : "items"}.`);
@@ -121,9 +125,9 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
       loop = createSyncLoop({
         queue,
         sender: observationSender(() => ({ userId: live.current.userId, hasToken: live.current.hasToken })),
-        canRun: () => {
+        canRun: ({ force = false } = {}) => {
           const l = live.current;
-          return !cancelled && l.userId === store.userId && !l.offline && l.hasToken && !l.needsSignIn;
+          return !cancelled && l.userId === store.userId && (force || !l.offline) && l.hasToken && !l.needsSignIn;
         },
         onRunStart: () => {
           const waiting = queue.getSnapshot().pending + queue.getSnapshot().sending;
@@ -165,6 +169,11 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
         }
       }
       if (cancelled) return;
+      // A phone that already holds data asks once per visit that it be kept (a refusal is shown, calmly, later).
+      store
+        .hasData()
+        .then((has) => (has && !cancelled ? requestPersistence(userId) : null))
+        .catch(() => {});
       setEngine({ store, queue, loop, bundleManager });
     })();
 
@@ -262,6 +271,22 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
 
   // A token came back (a new login): the same user resumes, with everything intact.
   const hadToken = useRef(hasToken);
+  // "Sign in to send" is not sticky: a different token than the one the server turned down (a new
+  // sign-in, also one made in another tab) clears it. A user switch re-keys this whole provider.
+  const token = activeUser?.token ?? null;
+  useEffect(() => {
+    if (token && token !== failedToken.current) {
+      failedToken.current = null;
+      setSignInState(false);
+    }
+  }, [token]);
+  // The state was cleared while the token stayed (a new token replaced the one that was turned down):
+  // carry on sending. (A token that came back from nothing is handled just below.)
+  const wasNeedingSignIn = useRef(needsSignIn);
+  useEffect(() => {
+    if (wasNeedingSignIn.current && !needsSignIn && engine && hasToken && hadToken.current) engine.loop.sendNow();
+    wasNeedingSignIn.current = needsSignIn;
+  }, [needsSignIn, engine, hasToken]);
   useEffect(() => {
     if (!hadToken.current && hasToken) setSignInState(false);
     if (!hadToken.current && hasToken && engine) {
@@ -303,15 +328,24 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
   );
   const cancel = useCallback(async (id) => (engine ? engine.queue.cancel(id) : { cancelled: false, reason: "unavailable" }), [engine]);
   const onResult = useCallback((fn) => (engine ? engine.queue.onResult(fn) : () => {}), [engine]);
+  // Resolves { sent, status }: whether anything left the phone, and what the signal check found.
   const sendNow = useCallback(async () => {
+    const count = () => (engine ? engine.queue.getSnapshot().pending + engine.queue.getSnapshot().sending : 0);
+    const before = count();
+    lastOutcome.current = null;
     photoActions.current?.wake();
-    if (engine) await engine.loop.sendNow();
-  }, [engine]);
+    // Probe at once (the shown status may be stale) and try the send at once, whatever the backoff says.
+    const [status] = await Promise.all([recheck(), engine ? engine.loop.sendNow() : null]);
+    const out = lastOutcome.current;
+    // `retried`: the attempt reached for the server and it could not be reached (no answer, 5xx, gateway).
+    return { sent: count() < before || Boolean(out && out.sent > 0), status, retried: Boolean(out && out.sent === 0 && out.retried > 0) };
+  }, [engine, recheck]);
 
   // A photo's server answer was 401 / 403 (the photo queue sends on its own): same "Sign in to send" state
   // as the value sender. The items stay as they are; expireSession re-reads the stored session itself.
   const signalSignIn = useCallback(() => {
     const { announce: say, expireSession: expire, waiting } = live.current;
+    failedToken.current = live.current.token;
     setSignInState(true);
     say(`Sign in to send your ${waiting || 1} waiting ${waiting === 1 || !waiting ? "item" : "items"}.`);
     expire?.();
@@ -333,8 +367,11 @@ export default function OfflineDataProvider({ children, openStore = openForUser,
       userId: store.userId,
       persist: async ({ id, userId: owner, projectId, plantId, tag, takenOn, traitId, blob }) => {
         if (owner !== store.userId) throw new Error("This picture belongs to another account.");
+        // The same checks as when a picture is read back: a small JPEG only, by type, size and first bytes.
         if (blob.type !== "image/jpeg") throw new Error("Only a shrunk JPEG is kept.");
+        if (!(blob.size > 0 && blob.size <= MAX_FILE_BYTES)) throw new Error("This picture is too large to keep.");
         const bytes = await blob.arrayBuffer();
+        if (!isJpegBytes(bytes)) throw new Error("Only a shrunk JPEG is kept.");
         return queue.enqueue({ kind: "photo", id, projectId, plantId, plantTag: tag, payload: { photoId: id, takenOn, traitId }, blob: { bytes, type: blob.type } });
       },
       markSent: (id) => queue.markSent(id),

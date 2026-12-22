@@ -12,6 +12,7 @@ import BrokenImageOutlinedIcon from "@mui/icons-material/BrokenImageOutlined";
 import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import CloseIcon from "@mui/icons-material/Close";
+import CloudOffOutlinedIcon from "@mui/icons-material/CloudOffOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { deletePlantPhoto, getPlantPhotos, updatePlantPhoto } from "../../services/serverCalls";
 import { monthDay, photoAlt, sortPhotos, todayLocal } from "../../libs/photos";
@@ -21,7 +22,6 @@ import useProjectTraits from "../../hooks/useProjectTraits";
 import { srOnlySx } from "../../styles/selectionStyle";
 import { InlineSpinner } from "../common/Spinner.jsx";
 import DialogModal from "../dialog/DialogModal.jsx";
-import NeedsSignalAlert from "../offline/NeedsSignalAlert.jsx";
 import PhotoDetails from "./PhotoDetails.jsx";
 import { usePhotos } from "./photosContext";
 
@@ -51,13 +51,19 @@ const arrowSx = (side) => ({
 
 // One picture of the track: a skeleton of the right shape, the thumbnail already on screen
 // scaled up, then the display picture fading in over it. A loaded picture never asks for its link again.
-function Slide({ photo, thumb, alt, link, mount, loaded, broken, reduced, onLoaded, onError, onRetry }) {
+function Slide({ photo, thumb, alt, link, mount, loaded, broken, offline = false, reduced, onLoaded, onError, onRetry }) {
   const ratio = photo.width && photo.height ? photo.width / photo.height : 4 / 3;
   return (
     <Box role="group" aria-roledescription="slide" aria-label={alt} sx={{ flex: "0 0 100%", scrollSnapAlign: "center", display: "grid", placeItems: "center", minWidth: 0, height: "100%", position: "relative" }}>
       {mount && (
         <Box sx={{ position: "relative", maxWidth: "100%", maxHeight: "100%", aspectRatio: String(ratio), height: "100%" }}>
-          {broken ? (
+          {broken && offline ? (
+            // No signal is not a failure: a calm tile; the picture loads by itself when the signal is back.
+            <Box data-testid="photo-needs-signal" sx={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", alignContent: "center", gap: 1, textAlign: "center", color: "text.secondary", p: 2 }}>
+              <CloudOffOutlinedIcon sx={{ fontSize: 48 }} aria-hidden="true" />
+              <Typography>This photo needs signal.</Typography>
+            </Box>
+          ) : broken ? (
             <Box sx={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", alignContent: "center", gap: 1, textAlign: "center", color: "text.secondary", p: 2 }}>
               <BrokenImageOutlinedIcon sx={{ fontSize: 48 }} aria-hidden="true" />
               <Typography>Could not load this photo</Typography>
@@ -149,6 +155,16 @@ export default function PhotoViewer({ userId, projectId, plantId, tag, photoId, 
   useEffect(() => {
     if (!initial) load();
   }, [initial, load]);
+
+  // Signal came back after the list could not be loaded without it: load it again by itself.
+  const wasOffline = useRef(offline);
+  useEffect(() => {
+    if (wasOffline.current && !offline) {
+      if (list.status === "error") load();
+      setBroken((b) => (b.size ? new Set() : b)); // pictures that could not load without signal try again
+    }
+    wasOffline.current = offline;
+  }, [offline, list.status, load]);
 
   // Display links come with the list; they are the starting point.
   useEffect(() => {
@@ -399,7 +415,9 @@ export default function PhotoViewer({ userId, projectId, plantId, tag, photoId, 
     body = (
       <Box sx={{ p: 2 }}>
         {offline ? (
-          <NeedsSignalAlert what="Photos" />
+          <Alert severity="info" variant="outlined" role="note" icon={<CloudOffOutlinedIcon fontSize="inherit" />} sx={{ alignItems: "center", color: "text.primary" }}>
+            Photos need signal to load.
+          </Alert>
         ) : (
           <Alert severity="error" action={<Button color="inherit" onClick={load} sx={{ minHeight: 44 }}>Try again</Button>}>Could not load photos.</Alert>
         )}
@@ -430,6 +448,7 @@ export default function PhotoViewer({ userId, projectId, plantId, tag, photoId, 
                   link={near && usable ? l.url : null}
                   loaded={loaded.has(p.photoId)}
                   broken={broken.has(p.photoId)}
+                  offline={offline}
                   reduced={reduced}
                   onLoaded={() => setLoaded((s) => new Set(s).add(p.photoId))}
                   onError={() => onImageError(p.photoId)}

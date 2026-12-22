@@ -114,8 +114,10 @@ function uploadErrorKey(err) {
   if (code && UPLOAD_ERRORS[code]) return code;
   if (res.status === 413) return "file_too_large";
   if (res.status === 429) return "rate_limited"; // no body code: the 20-a-minute limit
-  // A proxy or gateway in front of a busy server answers without our body: wait and try again, like image_busy.
-  if (res.status === 502 || res.status === 503 || res.status === 504) return "image_busy";
+  // A proxy or gateway in front of a busy or restarting server answers without our body (the dev
+  // proxy answers 500 while the API is down): wait and try again, like image_busy. Retries are capped,
+  // so a server that keeps failing still ends up asking the person.
+  if (res.status >= 500) return "image_busy";
   if (res.status === 403 || res.status === 404) return "plant_gone";
   return "failed";
 }

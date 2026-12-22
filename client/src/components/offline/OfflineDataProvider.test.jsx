@@ -353,13 +353,40 @@ describe("OfflineDataProvider", () => {
       expect(dialog).toHaveTextContent("3 items are saved on this phone and not sent yet: 3 values.");
       expect(dialog).toHaveTextContent("they stay here, for this account only");
       expect(dialog).toHaveTextContent("Anyone else who signs in on this phone will not see or send them.");
-      expect(dialog).toHaveTextContent("You have no signal, so these cannot be sent now.");
+      // Deliberate change (PR 7e fix round 3): the line is softer (the status may be stale) and Send now is a
+      // plain button that really tries, not an aria-disabled "Needs signal" one.
+      expect(dialog).toHaveTextContent("You may have no signal, so these might not send.");
       await waitFor(() => expect(within(dialog).getByRole("button", { name: "Stay signed in" })).toHaveFocus());
-      expect(within(dialog).getByRole("button", { name: "Send now" })).toHaveAttribute("aria-disabled", "true");
+      expect(within(dialog).getByRole("button", { name: "Send now" })).not.toHaveAttribute("aria-disabled");
       expect(within(dialog).queryByRole("button", { name: /discard|delete|throw/i })).not.toBeInTheDocument();
       userEvent.click(within(dialog).getByRole("button", { name: "Sign out anyway" }));
       expect(proceed).toHaveBeenCalledTimes(1);
       expect(await itemsOf(h.backend, A)).toHaveLength(3); // sign-out deletes nothing
+    });
+
+    it("Send now with no signal makes a real attempt, then says Still no signal in the same status slot", async () => {
+      syncObservations.mockRejectedValue({ message: "Network Error" });
+      const realFetch = window.fetch;
+      window.fetch = jest.fn(async () => {
+        throw new Error("down");
+      });
+      try {
+        const h = makeHarness();
+        h.show();
+        await ready(h);
+        goOffline();
+        await h.enqueue(obs("c1"));
+        await withConfirm(h);
+        const dialog = await screen.findByRole("alertdialog", { name: "Sign out with items waiting?" });
+        expect(within(dialog).getByRole("status")).toHaveTextContent("You may have no signal, so these might not send.");
+        userEvent.click(within(dialog).getByRole("button", { name: "Send now" }));
+        await waitFor(() => expect(syncObservations).toHaveBeenCalled());
+        await waitFor(() => expect(within(dialog).getByRole("status")).toHaveTextContent("Still no signal. Items stay on this phone."));
+        expect(within(dialog).queryByText(/You may have no signal/)).not.toBeInTheDocument();
+        expect(within(dialog).getByRole("button", { name: "Sign out anyway" })).toBeInTheDocument();
+      } finally {
+        window.fetch = realFetch;
+      }
     });
 
     it("only attention items: says they need attention, no breakdown, and offers no Send now", async () => {

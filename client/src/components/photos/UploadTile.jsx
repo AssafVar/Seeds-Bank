@@ -6,6 +6,7 @@ import Typography from "@mui/material/Typography";
 import CloseIcon from "@mui/icons-material/Close";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import ReplayOutlinedIcon from "@mui/icons-material/ReplayOutlined";
+import SmartphoneOutlinedIcon from "@mui/icons-material/SmartphoneOutlined";
 import { TILE } from "../../styles/photoStyle";
 
 const STATUS_TEXT = {
@@ -57,6 +58,9 @@ export default function UploadTile({ tile, onRetry, onRemove, size = TILE }) {
     name = { preparing: "Preparing photo", processing: "Saving photo", ready: "Waiting to upload", queued: "Waiting to upload" }[tile.status];
     caption = STATUS_TEXT[tile.status];
   }
+  // A picture taken on this phone and kept here until it is sent (offline, signed out, or waiting its turn):
+  // marked "On this phone", never styled as an error.
+  const onPhone = tile.persisted === true && !failed && (tile.status === "queued" || tile.status === "ready");
 
   return (
     <Box
@@ -87,6 +91,17 @@ export default function UploadTile({ tile, onRetry, onRemove, size = TILE }) {
             tile.status !== "waiting" && tile.status !== "ready" && tile.status !== "queued" && <CircularProgress size={compact ? 22 : 28} aria-hidden="true" />
           )}
           {!compact && <Typography aria-hidden="true" sx={{ fontSize: 11, fontWeight: 600, px: 0.5 }}>{caption}</Typography>}
+        </Box>
+      )}
+      {onPhone && (
+        <Box
+          role="img"
+          aria-label="Photo saved on this phone, not yet sent"
+          data-testid="on-phone-marker"
+          sx={{ position: "absolute", left: 2, bottom: 2, display: "flex", alignItems: "center", gap: 0.25, px: 0.5, minHeight: 16, borderRadius: 1, bgcolor: "background.paper", color: "text.secondary", fontSize: 12, fontWeight: 600, lineHeight: 1.2 }}
+        >
+          <SmartphoneOutlinedIcon aria-hidden="true" sx={{ fontSize: 12 }} />
+          {!compact && <span aria-hidden="true">On this phone</span>}
         </Box>
       )}
       {failed && (

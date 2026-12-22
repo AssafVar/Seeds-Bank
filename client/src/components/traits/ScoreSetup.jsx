@@ -108,6 +108,8 @@ export default function ScoreSetup({ userId, projectId, projectName = "", traits
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState("");
+  // The plants could not be asked for because there was no answer at all (no signal): a calm note, not a red alert.
+  const [needsSignalNote, setNeedsSignalNote] = useState(false);
 
   const trait = activeTraits.find((t) => t.id === traitId) ?? null;
   const quick = trait && ["scale", "category", "boolean"].includes(trait.type);
@@ -190,6 +192,7 @@ export default function ScoreSetup({ userId, projectId, projectName = "", traits
     const scope = { kind, id: kind === "line" ? Number(lineId) : kind === "population" ? Number(populationId) : null };
     setLoading(true);
     setLoadError("");
+    setNeedsSignalNote(false);
     try {
       if (limited) {
         await startFromCopy();
@@ -205,7 +208,8 @@ export default function ScoreSetup({ userId, projectId, projectName = "", traits
       populationsInScope().filter(hasCopy).forEach((id) => bundles.touch(projectId, id).catch(() => {}));
       onStart({ trait, plants, date, auto: quick ? auto : false, capped: count > MAX_SESSION_PLANTS && !onlyMissing });
     } catch (err) {
-      setLoadError("Could not load the plants. Check your connection and try again.");
+      if (!err?.response) setNeedsSignalNote(true);
+      else setLoadError("Could not load the plants. Check your connection and try again.");
     } finally {
       setLoading(false);
     }
@@ -314,6 +318,11 @@ export default function ScoreSetup({ userId, projectId, projectName = "", traits
         />
       )}
 
+      {needsSignalNote && (
+        <Alert severity="info" variant="outlined" role="note" icon={<CloudOffOutlinedIcon fontSize="inherit" />} sx={{ alignItems: "center", color: "text.primary" }}>
+          Needs signal. These plants are not on this phone yet. Make this population available offline when you have signal.
+        </Alert>
+      )}
       {loadError && (
         <Alert severity="error" role="alert" action={<Button color="inherit" onClick={start} sx={{ minHeight: 44 }}>Retry</Button>}>
           {loadError}

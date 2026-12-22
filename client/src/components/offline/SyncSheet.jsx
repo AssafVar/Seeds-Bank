@@ -21,21 +21,20 @@ import CloudUploadOutlinedIcon from "@mui/icons-material/CloudUploadOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import ErrorOutlineIcon from "@mui/icons-material/ErrorOutline";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
-import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LockOutlinedIcon from "@mui/icons-material/LockOutlined";
 import ScheduleOutlinedIcon from "@mui/icons-material/ScheduleOutlined";
-import useInstall from "../../hooks/useInstall";
 import useOfflineData from "../../hooks/useOfflineData";
 import useServiceWorkerUpdate from "../../hooks/useServiceWorkerUpdate";
 import { breakdownText, minutesUntil, reasonFor, tappedTime } from "../../libs/syncState";
 import { focusRing, monoTagSx, sectionHeadingSx, syncRowSx } from "../../styles/offlineStyle";
 import { isScoreSessionPath } from "../../shell/scoreRoute";
+import IosNote from "./IosNote";
 import NeedsSignalButton from "./NeedsSignalButton";
+import useSendNowFeedback, { STILL_NO_SIGNAL } from "../../hooks/useSendNowFeedback";
 import { useOfflineUi } from "./OfflineUiProvider";
 
 const PAGE = 20;
 const TARGET = { minHeight: 44, minWidth: 44 };
-export const SEND_NOW_TOAST = "Needs signal. Your items stay on this phone.";
 
 // The phone's copy of a photo, as a 48 px thumbnail. Plain data: URL from the stored JPEG, never from the server.
 function PhotoThumbnail({ item }) {
@@ -113,9 +112,9 @@ export default function SyncSheet({ open, onClose }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { announce } = useOfflineUi();
-  const { isIos } = useInstall();
   const update = useServiceWorkerUpdate();
   const { items, counts, summary, chip, needsSignIn, offline, running, progress, retryAt, sendNow, retryItem, discardItem } = useOfflineData();
+  const sendFeedback = useSendNowFeedback(sendNow);
 
   const titleRef = useRef(null);
   const keepRef = useRef(null);
@@ -254,12 +253,7 @@ export default function SyncSheet({ open, onClose }) {
               <Typography sx={{ color: "text.secondary" }}>They are kept untouched. Update the app, then open this again.</Typography>
             </Alert>
           )}
-          {isIos && (
-            <Typography sx={{ color: "text.secondary", fontSize: 13, display: "flex", gap: 0.75, alignItems: "flex-start" }}>
-              <InfoOutlinedIcon aria-hidden="true" sx={{ fontSize: 16, mt: 0.25 }} />
-              On iPhone, items waiting to send go out when you open Seeds-Bank with signal, not in the background.
-            </Typography>
-          )}
+          <IosNote />
 
           {attention.length > 0 && (
             <section aria-labelledby="sync-attention-heading">
@@ -277,20 +271,22 @@ export default function SyncSheet({ open, onClose }) {
                       item={item}
                       actions={
                         <Box sx={{ display: "flex", gap: 1, mt: 0.5, flexDirection: "row", justifyContent: "flex-end", "& > button": phone ? { flex: 1 } : {} }}>
-                          <Button
-                            variant="outlined"
-                            ref={(el) => {
-                              retryRefs.current[item.id] = el;
-                            }}
-                            onClick={() => {
-                              leaving(item.id);
-                              retryItem(item.id);
-                            }}
-                            aria-label={`Retry ${label}`}
-                            sx={{ ...TARGET, ...focusRing }}
-                          >
-                            Retry
-                          </Button>
+                          {item.lastError?.code !== "damaged" && (
+                            <Button
+                              variant="outlined"
+                              ref={(el) => {
+                                retryRefs.current[item.id] = el;
+                              }}
+                              onClick={() => {
+                                leaving(item.id);
+                                retryItem(item.id);
+                              }}
+                              aria-label={`Retry ${label}`}
+                              sx={{ ...TARGET, ...focusRing }}
+                            >
+                              Retry
+                            </Button>
+                          )}
                           <Button color="inherit" startIcon={<DeleteOutlineIcon />} onClick={() => setConfirmDiscard(item)} aria-label={`Discard ${label}`} sx={{ ...TARGET, color: "text.primary", ...focusRing }}>
                             Discard
                           </Button>
@@ -362,6 +358,9 @@ export default function SyncSheet({ open, onClose }) {
 
         {(waitingN > 0 || needsSignIn) && !empty && (
           <Box sx={{ px: 2, py: 1.5, borderTop: 1, borderColor: "divider", display: "flex", flexDirection: "column", alignItems: phone ? "stretch" : "flex-end" }}>
+            <Typography role="status" sx={{ color: "text.secondary", fontSize: 12, mb: sendFeedback.stillOffline ? 0.5 : 0 }}>
+              {sendFeedback.stillOffline ? STILL_NO_SIGNAL : ""}
+            </Typography>
             {needsSignIn ? (
               <NeedsSignalButton variant="contained" onClick={signIn} needsSignalMessage="Needs signal. Sign in when you have signal." sx={{ ...TARGET, ...focusRing }}>
                 Sign in
@@ -376,9 +375,9 @@ export default function SyncSheet({ open, onClose }) {
                 </Typography>
               </>
             ) : (
-              <NeedsSignalButton variant="contained" onClick={sendNow} needsSignalMessage={SEND_NOW_TOAST} sx={{ ...TARGET, ...focusRing }}>
+              <Button variant="contained" aria-disabled={sendFeedback.busy ? "true" : undefined} onClick={(e) => (sendFeedback.busy ? e.preventDefault() : sendFeedback.run())} sx={{ ...TARGET, ...focusRing }}>
                 Send now
-              </NeedsSignalButton>
+              </Button>
             )}
           </Box>
         )}

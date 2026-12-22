@@ -68,6 +68,9 @@ describe("connectivity", () => {
     const cases = [
       { status: 200, text: async () => "<html>Log in to Wi-Fi</html>" },
       { status: 503, text: async () => "Healthy" },
+      // The dev proxy answers 500 for a dead backend: that is not "reachable".
+      { status: 500, text: async () => "Healthy" },
+      { status: 500, text: async () => "Proxy error: ECONNREFUSED" },
       { status: 302, text: async () => "" },
     ];
     for (const response of cases) {

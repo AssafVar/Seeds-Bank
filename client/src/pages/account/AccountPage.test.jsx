@@ -53,6 +53,14 @@ describe("AccountPage", () => {
     expect(links[1]).not.toHaveAttribute("aria-current");
   });
 
+  it("the current chip is marked by more than colour (bold and underlined) and every chip is a 44 px target", () => {
+    renderWithProviders(<AccountPage />, { authValue });
+    const links = within(screen.getByRole("navigation", { name: "Jump to section" })).getAllByRole("link");
+    expect(links[0]).toHaveStyle({ textDecoration: "underline", fontWeight: "700" });
+    expect(links[1]).not.toHaveStyle({ textDecoration: "underline" });
+    links.forEach((l) => expect(l).toHaveStyle({ minHeight: "44px" }));
+  });
+
   it("scrolls to a section, sets the hash with replace and marks the chip current", () => {
     renderWithProviders(
       <>

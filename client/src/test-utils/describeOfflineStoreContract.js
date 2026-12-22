@@ -260,6 +260,22 @@ export function describeOfflineStoreContract(name, env) {
       expect(entry).not.toHaveProperty("data");
     });
 
+    it("removal notices: kept per user, replaced by key, dismissed one by one, never counted as data", async () => {
+      const a = await open(USER_A);
+      expect(await a.getRemovalNotices()).toEqual([]);
+      await a.addRemovalNotices([{ key: "p1:7", projectId: "p1", name: "Spring" }]);
+      await a.addRemovalNotices([{ key: "p1:8", projectId: "p1", name: "Autumn" }, { key: "p1:7", projectId: "p1", name: "Spring 2" }]);
+      expect((await a.getRemovalNotices()).map((n) => n.name).sort()).toEqual(["Autumn", "Spring 2"]);
+      expect(await a.hasData()).toBe(false);
+      const b = await open(USER_B);
+      expect(await b.getRemovalNotices()).toEqual([]);
+      await a.dismissRemovalNotice("p1:7");
+      expect((await a.getRemovalNotices()).map((n) => n.key)).toEqual(["p1:8"]);
+      // another connection of the same user still sees it (reload)
+      const again = await open(USER_A);
+      expect((await again.getRemovalNotices()).map((n) => n.key)).toEqual(["p1:8"]);
+    });
+
     it("probe succeeds on a working store", async () => {
       const a = await open(USER_A);
       await expect(a.probe()).resolves.toBeUndefined();

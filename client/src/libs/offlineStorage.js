@@ -48,6 +48,16 @@ export function isQuotaError(err) {
   );
 }
 
+// The removal notices kept in a user's own meta: a small, plain list. Anything else in it is dropped.
+export const MAX_NOTICES = 50;
+export function cleanNotices(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((n) => n && typeof n === "object" && typeof n.key === "string" && typeof n.projectId === "string" && typeof n.name === "string")
+    .slice(-MAX_NOTICES)
+    .map((n) => ({ key: n.key.slice(0, 80), projectId: n.projectId.slice(0, 80), name: n.name.slice(0, 200) }));
+}
+
 // "ok" | "needsUpdate" | "corrupt" | "foreign". Only "ok" records are used.
 export function classifyItemRecord(record, userId) {
   if (!record || typeof record !== "object" || typeof record.id !== "string" || !record.id) return "corrupt";
@@ -60,14 +70,30 @@ export function classifyItemRecord(record, userId) {
   return "ok";
 }
 
-// Best effort and never blocks; a refusal is ignored. Asked once per user.
+// Best effort and never blocks; a refusal is ignored. Asked once per user. What the browser
+// answered is kept in memory (never written anywhere) so the app can say, once, that the phone
+// may clear offline data (iPhone often refuses): "denied" | "granted" per user.
 const persistenceAsked = new Set();
+const persistenceAnswers = new Map();
+const persistenceListeners = new Set();
+const setPersistenceAnswer = (userId, answer) => {
+  persistenceAnswers.set(userId, answer);
+  persistenceListeners.forEach((l) => l());
+};
+export const subscribePersistence = (listener) => {
+  persistenceListeners.add(listener);
+  return () => persistenceListeners.delete(listener);
+};
+// true only when the browser refused to keep the data safe from clean-up for this user.
+export const persistenceDenied = (userId) => persistenceAnswers.get(userId) === "denied";
 export async function requestPersistence(userId) {
   if (persistenceAsked.has(userId)) return false;
   persistenceAsked.add(userId);
   try {
     if (typeof navigator !== "undefined" && navigator.storage?.persist) {
-      return Boolean(await navigator.storage.persist());
+      const granted = Boolean(await navigator.storage.persist());
+      setPersistenceAnswer(userId, granted ? "granted" : "denied");
+      return granted;
     }
   } catch (e) {
     // ignored: persistence is only a hint
@@ -105,4 +131,8 @@ export async function probeStorage(openStore, userId) {
 }
 
 // Test-only: forget which users were already asked about persistence.
-export const resetPersistenceMemory = () => persistenceAsked.clear();
+export const resetPersistenceMemory = () => {
+  persistenceAsked.clear();
+  persistenceAnswers.clear();
+  persistenceListeners.forEach((l) => l());
+};

@@ -1,5 +1,5 @@
 import { act } from "@testing-library/react";
-import { PARKED_RECHECK_MS, createUploadQueue } from "./photoUploadQueue";
+import { MAX_PARK_RECHECKS, PARKED_RECHECK_MAX_MS, PARKED_RECHECK_MS, createUploadQueue } from "./photoUploadQueue";
 
 const ctx = { userId: "u1", projectId: "p1", plantId: "pl-1", tag: "A-014", traitId: 7 };
 const file = () => new File(["x"], "a.jpg", { type: "image/jpeg" });
@@ -345,3 +345,95 @@ describe("restore", () => {
 });
 
 const MIN_GAP = 3000;
+
+describe("the parked loop is capped (7c m1)", () => {
+  it("looks again a few times, a little later each time, then waits for a real event", async () => {
+    const upload = jest.fn().mockRejectedValue({ code: "ERR_NETWORK" }); // no answer at all
+    const store = fakeStore();
+    const queue = make({ store, upload, gate: () => true, now: () => Date.now() });
+    queue.add(ctx, [file()]);
+    await settle();
+    expect(upload).toHaveBeenCalledTimes(1);
+    let delay = PARKED_RECHECK_MS / 2;
+    for (let i = 1; i <= MAX_PARK_RECHECKS; i += 1) {
+      const wait = delay;
+      await act(async () => {
+        jest.advanceTimersByTime(wait - 1);
+      });
+      expect(upload).toHaveBeenCalledTimes(i); // not before the wait is over
+      await act(async () => {
+        jest.advanceTimersByTime(1 + 3000);
+      });
+      await settle();
+      expect(upload).toHaveBeenCalledTimes(i + 1);
+      delay = Math.min(PARKED_RECHECK_MAX_MS, delay * 2);
+    }
+    // the allowance is used up: time alone no longer sends
+    await act(async () => {
+      jest.advanceTimersByTime(PARKED_RECHECK_MAX_MS * 3);
+    });
+    await settle();
+    expect(upload).toHaveBeenCalledTimes(MAX_PARK_RECHECKS + 1);
+    // a real event (signal back, a sign-in, Send now) gives it back
+    upload.mockResolvedValueOnce({ photoId: "id-1" });
+    await act(async () => {
+      queue.wake();
+    });
+    await settle();
+    await act(async () => {
+      jest.advanceTimersByTime(3000);
+    });
+    await settle();
+    expect(upload).toHaveBeenCalledTimes(MAX_PARK_RECHECKS + 2);
+    expect(store.markSent).toHaveBeenCalledWith("id-1");
+  });
+
+  it("a sign-in answer (401) parks the same way and never counts a retry", async () => {
+    const upload = jest.fn().mockRejectedValue(http(401));
+    const onAuth = jest.fn();
+    const queue = make({ store: fakeStore(), upload, onAuth, gate: () => true });
+    queue.add(ctx, [file()]);
+    await settle();
+    expect(onAuth).toHaveBeenCalledWith("unauthorized");
+    expect(queue.getAll()[0]).toMatchObject({ status: "queued", attempt: 0 });
+  });
+});
+
+describe("a damaged stored picture with no tile (7c m7)", () => {
+  it("is moved to attention so the sync sheet lists it and it can be discarded, and is not shown or sent", async () => {
+    const store = fakeStore();
+    const upload = jest.fn();
+    const queue = make({ store, upload, getUserId: () => "u1", gate: () => false });
+    const bad = record({ id: "bad", payload: { photoId: "bad" }, blob: { bytes: new Uint8Array([1, 2, 3, 4]).buffer, type: "image/jpeg" } });
+    const empty = record({ id: "empty", payload: { photoId: "empty" }, blob: null });
+    const result = await queue.restore([bad, empty, record()]);
+    expect(result).toEqual({ restored: 1, skipped: 2 });
+    expect(store.markAttention).toHaveBeenCalledWith("bad", { code: "damaged", message: expect.any(String) });
+    expect(store.markAttention).toHaveBeenCalledWith("empty", { code: "damaged", message: expect.any(String) });
+    expect(queue.getAll().map((t) => t.storeId)).toEqual(["ph1"]);
+    expect(upload).not.toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ photoId: "bad" }), expect.anything());
+  });
+
+  it("does not touch a damaged one that is already in attention, nor another user's record", async () => {
+    const store = fakeStore();
+    const queue = make({ store, getUserId: () => "u1" });
+    await queue.restore([
+      record({ id: "old", status: "attention", blob: null }),
+      record({ id: "theirs", userId: "u2", blob: null }),
+    ]);
+    expect(store.markAttention).not.toHaveBeenCalled();
+    expect(queue.getAll()).toEqual([]);
+  });
+});
+
+describe("restore leaves another user's damaged record alone (7e)", () => {
+  it("a foreign-user record with a bad blob is neither marked attention nor touched", async () => {
+    const store = fakeStore();
+    const queue = make({ store, getUserId: () => "u1", gate: () => false });
+    const result = await queue.restore([record({ id: "theirs", userId: "u2", blob: { bytes: new Uint8Array([1, 2, 3]).buffer, type: "image/jpeg" } })]);
+    expect(result.restored).toBe(0);
+    expect(store.markAttention).not.toHaveBeenCalled();
+    expect(store.discard).not.toHaveBeenCalled();
+    expect(queue.getAll()).toEqual([]);
+  });
+});

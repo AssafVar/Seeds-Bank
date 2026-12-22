@@ -25,7 +25,7 @@ function AccountAppearance() {
         aria-label="Colour mode"
         value={preference}
         onChange={(e) => setMode(e.target.value)}
-        sx={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0,1fr))", gap: 1 }}
+        sx={{ display: "grid", gridTemplateColumns: { xs: "repeat(auto-fit, minmax(140px, 1fr))", sm: "repeat(3, minmax(0, 1fr))" }, gap: 1 }}
       >
         {OPTIONS.map(({ value, label, Icon }) => {
           const checked = preference === value;

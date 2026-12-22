@@ -27,4 +27,23 @@ describe("UploadTile wording for pictures kept on the phone", () => {
     expect(screen.getByRole("group", { name: "Upload failed: Too big. Remove." })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Retry upload" })).not.toBeInTheDocument();
   });
+
+  it("a picture kept on this phone and not yet sent is marked 'On this phone' (not an error), under its own name", () => {
+    show(tile({ persisted: true }));
+    expect(screen.getByRole("group")).toHaveAccessibleName("Waiting to upload");
+    expect(screen.getByRole("img", { name: "Photo saved on this phone, not yet sent" })).toBeInTheDocument();
+    expect(screen.getByText("On this phone")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("no marker for a picture that is only in memory, uploading, or failed", () => {
+    const { unmount } = show(tile({ persisted: false }));
+    expect(screen.queryByTestId("on-phone-marker")).not.toBeInTheDocument();
+    unmount();
+    const up = show(tile({ persisted: true, status: "uploading", progress: 40 }));
+    expect(screen.queryByTestId("on-phone-marker")).not.toBeInTheDocument();
+    up.unmount();
+    show(tile({ persisted: true, status: "failed", key: "file_too_large", short: "Too big" }));
+    expect(screen.queryByTestId("on-phone-marker")).not.toBeInTheDocument();
+  });
 });

@@ -70,3 +70,32 @@ describe("plant sheet saves phone first", () => {
     await waitFor(() => expect(api.syncObservations).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("plant sheet direct save (the phone cannot keep data) when the server turns the sign-in down", () => {
+  const { OfflineDataContext, defaultOfflineData } = require("../offline/offlineDataContext");
+  const { renderWithProviders } = require("../../test-utils/renderWithProviders");
+
+  it.each([
+    [401, "Sign in to save this value. Nothing was changed."],
+    [403, /another account/],
+  ])("a %s shows the sign-in note, keeps the typed value and asks the app for 'Sign in to send'", async (status, text) => {
+    api.createObservations.mockReset();
+    api.createObservations.mockRejectedValue({ response: { status, data: "" } });
+    api.getObservations.mockResolvedValue({ items: [], page: 1, pageSize: 10, totalCount: 0 });
+    const signalSignIn = jest.fn();
+    renderWithProviders(
+      <OfflineDataContext.Provider value={{ ...defaultOfflineData, signalSignIn }}>{section(jest.fn())}</OfflineDataContext.Provider>,
+      { authValue: { activeUser: { userId: A, token: "t" } } }
+    );
+    await act(async () => userEvent.click(screen.getByRole("button", { name: /Fruit weight/ })));
+    await act(async () => userEvent.click(await screen.findByRole("button", { name: "Add observation" })));
+    const form = await screen.findByRole("form", { name: "New Fruit weight observation" });
+    await act(async () => {
+      userEvent.type(within(form).getByLabelText("Value"), "12");
+    });
+    await act(async () => userEvent.click(within(form).getByRole("button", { name: "Save" })));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(signalSignIn).toHaveBeenCalledTimes(1);
+    expect(within(screen.getByRole("form", { name: "New Fruit weight observation" })).getByLabelText("Value")).toHaveValue("12");
+  });
+});
