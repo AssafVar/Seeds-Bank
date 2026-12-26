@@ -47,6 +47,9 @@ public static class PedigreeCodes
     public const string FutureDate = "future_date";
     public const string TooManyTraits = "too_many_traits";
 
+    // AI suggestions (step 9).
+    public const string AiTraitType = "ai_trait_type";
+
     // Selection decisions (step 4).
     public const string PlantNotInPopulation = "plant_not_in_population";
 

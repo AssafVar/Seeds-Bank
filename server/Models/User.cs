@@ -23,6 +23,19 @@ public class User
     [Column("isAdmin")]
     public bool IsAdmin { get; set; }
 
+    // The breeder's agreement to let the AI look at their plant photos (step 9). All three are null until they
+    // agree and again after they withdraw. The notice id ties the consent to what the notice said (version +
+    // where the model runs), so a changed provider or host list asks again.
+    [Column("ai_consent_at")]
+    public DateTime? AiConsentAt { get; set; }
+
+    [Column("ai_consent_version")]
+    public short? AiConsentVersion { get; set; }
+
+    [Column("ai_consent_notice")]
+    [MaxLength(64)]
+    public string? AiConsentNotice { get; set; }
+
     // Random value carried in every JWT. Rotating it (password change) makes all earlier tokens invalid.
     [Column("securityStamp")]
     [MaxLength(64)]

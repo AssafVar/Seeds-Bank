@@ -17,8 +17,12 @@ namespace SeedsBank.Server.Tests.Ai;
 
 public class AiStatusTests
 {
-    private static AiStatusService Service(AiOptions o, IAiVisionClient client, TimeProvider? time = null) =>
-        new(Options.Create(o), client, time ?? new TestClock());
+    private static AiStatusService Service(AiOptions o, IAiVisionClient client, TimeProvider? time = null)
+    {
+        var clock = time ?? new TestClock();
+        var consent = new AiConsentService(TestDbContextFactory.Create(), Options.Create(o), clock);
+        return new(Options.Create(o), client, clock, consent);
+    }
 
     [Fact]
     public async Task With_AI_off_the_status_says_disabled_and_never_asks_the_provider()

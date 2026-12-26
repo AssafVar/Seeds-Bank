@@ -77,7 +77,7 @@ public class OfflineBundleService : IOfflineBundleService
                 Max = t.MaxValue is { } hi ? TraitValueRules.Normalize(hi) : null,
                 DisplayOrder = t.DisplayOrder,
                 Options = t.Options.OrderBy(o => o.Position).ThenBy(o => o.Id)
-                    .Select(o => new TraitOptionDto { Id = o.Id, Label = o.Label, Position = o.Position }).ToList(),
+                    .Select(o => new OfflineTraitOptionDto { Id = o.Id, Label = o.Label, Position = o.Position }).ToList(),
             }).ToList(),
             Plants = new PagedResultDto<OfflinePlantDto>
             {

@@ -21,4 +21,9 @@ public class TraitOption
 
     [Column("position")]
     public int Position { get; set; }
+
+    // A short plain-text hint for the AI on what this option looks like (at most 300 characters).
+    [Column("ai_note")]
+    [MaxLength(300)]
+    public string? AiNote { get; set; }
 }
