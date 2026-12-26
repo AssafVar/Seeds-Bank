@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.RateLimiting;
 using SeedsBank.Server.DTOs;
 using SeedsBank.Server.Hosting;
 using SeedsBank.Server.Services;
+using SeedsBank.Server.Services.Ai;
 
 namespace SeedsBank.Server.Controllers;
 
@@ -123,6 +124,36 @@ public class UsersController : ControllerBase
                 return Conflict(new { message = "You are the only admin. Make another admin first.", code = "last-admin" });
             case DeleteAccountOutcome.Throttled:
                 return TooManyAttempts(result.RetryAfter);
+            default:
+                return NotFound();
+        }
+    }
+
+    // Grant or withdraw the caller's own consent to let the AI look at their plant photos (step 9). The claim is the
+    // only account (no id in route or body). 200 with the new AI status, 400 bad body, 401, 404 (account gone),
+    // 409 consent_version (the notice changed: read the status and ask again), 429, 503 ai_unavailable (AI is off,
+    // so there is nothing to agree to).
+    [HttpPut("ai-consent")]
+    [Authorize]
+    [ServiceFilter(typeof(AiRateLimitFilter))]
+    [RequestSizeLimit(1024)]
+    public async Task<IActionResult> SetAiConsent(
+        AiConsentRequest request, [FromServices] IAiConsentService consent, [FromServices] IAiStatusService status, CancellationToken ct)
+    {
+        var userId = User.FindFirstValue("userId");
+        if (userId is null)
+        {
+            return Unauthorized();
+        }
+
+        switch (await consent.SetAsync(userId, request.Agreed ?? false, request.Version, ct))
+        {
+            case AiConsentOutcome.Done:
+                return Ok(await status.GetStatusAsync(userId, ct));
+            case AiConsentOutcome.VersionMismatch:
+                return Conflict(new { message = "The privacy notice has changed. Read it again before you agree.", code = "consent_version" });
+            case AiConsentOutcome.Disabled:
+                return StatusCode(StatusCodes.Status503ServiceUnavailable, new { message = "AI suggestions are not available.", code = "ai_unavailable" });
             default:
                 return NotFound();
         }

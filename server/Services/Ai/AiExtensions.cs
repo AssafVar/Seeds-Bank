@@ -27,6 +27,7 @@ public static class AiExtensions
                 OllamaVisionClient.CreateHttpClient(o, handler), o,
                 sp.GetRequiredService<TimeProvider>(), sp.GetRequiredService<ILogger<OllamaVisionClient>>());
         });
+        services.AddScoped<IAiConsentService, AiConsentService>();
         services.AddScoped<IAiStatusService, AiStatusService>();
         return services;
     }

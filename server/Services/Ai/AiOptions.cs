@@ -29,6 +29,10 @@ public class AiOptions
     // Extra host names that count as our own private network (docker service names, VPN names).
     public string[] PrivateHosts { get; set; } = [];
 
+    // Optional operator-set text that is part of the consent id: change it when the privacy notice changes in a way
+    // the version and host cannot show, and every user is asked again. Letters, digits and . _ : -, up to 64.
+    public string? ConsentNoticeId { get; set; }
+
     [Range(1, 600)] public int PerPlantTimeoutSeconds { get; set; } = 300;
     [Range(1, 600)] public int ProposeTimeoutSeconds { get; set; } = 300;
     [Range(1, 60)] public int ConnectTimeoutSeconds { get; set; } = 5;
@@ -93,6 +97,12 @@ public sealed class AiOptionsValidator : IValidateOptions<AiOptions>
         else if (model.Contains("thinking", StringComparison.OrdinalIgnoreCase))
         {
             errors.Add("Ai:Model must not be a thinking variant: it returns empty answers with a constrained format.");
+        }
+
+        if (!string.IsNullOrEmpty(o.ConsentNoticeId)
+            && (o.ConsentNoticeId.Length > 64 || !o.ConsentNoticeId.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '_' or ':' or '-')))
+        {
+            errors.Add("Ai:ConsentNoticeId must be at most 64 characters of letters, digits and . _ : -.");
         }
 
         if (o.PrivateHosts is null || o.PrivateHosts.Any(h => string.IsNullOrWhiteSpace(h) || h.Length > 253))
@@ -204,5 +214,21 @@ public static class AiHost
         if (!string.Equals(o.Provider, AiOptions.ProviderOllama, StringComparison.OrdinalIgnoreCase)) return LocalConsentVersion;
         if (!AiHost.TryParseBaseUrl(o.BaseUrl?.Trim() ?? "", out var uri, out _)) return LocalConsentVersion;
         return IsLocalForConsent(uri, o.PrivateHosts ?? []) ? LocalConsentVersion : OutsideConsentVersion;
+    }
+
+    // The id a stored consent must match, on top of the version: a hash of what the notice depends on (the version,
+    // the provider, the configured scheme/host/port, the Ai:PrivateHosts list, Ai:ConsentNoticeId). Switching to
+    // another outside provider (same version 2, other host) or editing Ai:PrivateHosts changes it, so everyone is
+    // asked again. Never sent to a client and never contains the host in clear (R-S1-8).
+    public static string RequiredConsentId(AiOptions o)
+    {
+        var baseUrl = o.BaseUrl?.Trim() ?? "";
+        var target = AiHost.TryParseBaseUrl(baseUrl, out var uri, out _)
+            ? $"{uri.Scheme}://{uri.Host.ToLowerInvariant()}:{uri.Port}"
+            : "";
+        var privateHosts = string.Join(",", (o.PrivateHosts ?? []).Select(h => h.Trim().ToLowerInvariant()).Distinct().Order(StringComparer.Ordinal));
+        var material = string.Join("|", "ai-consent", RequiredConsentVersion(o), (o.Provider ?? "").Trim().ToLowerInvariant(),
+            target, privateHosts, o.ConsentNoticeId ?? "");
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(material)))[..32].ToLowerInvariant();
     }
 }
