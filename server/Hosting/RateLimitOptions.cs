@@ -70,6 +70,13 @@ public class RateLimitOptions
 
     [Range(1, 86_400)]
     public int OfflineWindowSeconds { get; set; } = 60;
+
+    // AI routes (status now, more later), per signed-in user.
+    [Range(1, 100_000)]
+    public int AiPermitLimit { get; set; } = 30;
+
+    [Range(1, 86_400)]
+    public int AiWindowSeconds { get; set; } = 60;
 }
 
 // Per-account backoff for failed logins, on top of the per-IP limit. Section "LoginThrottle".

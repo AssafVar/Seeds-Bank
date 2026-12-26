@@ -5,6 +5,7 @@ using SeedsBank.Server.Data;
 using SeedsBank.Server.Email;
 using SeedsBank.Server.Hosting;
 using SeedsBank.Server.Services;
+using SeedsBank.Server.Services.Ai;
 using SeedsBank.Server.Services.Pedigree;
 using SeedsBank.Server.Services.Photos;
 using SeedsBank.Server.Storage;
@@ -27,6 +28,9 @@ builder.Services.AddPhotoOptions(builder.Configuration);
 builder.Services.AddSingleton<IPlantImageProcessor, SkiaPlantImageProcessor>();
 builder.Services.AddSingleton<UserDecodeGate>();
 builder.Services.AddScoped<IPlantPhotoService, PlantPhotoService>();
+
+// AI photo analysis (section "Ai"): off by default; with AI off only a Disabled client is registered.
+builder.Services.AddAi(builder.Configuration, builder.Environment.IsDevelopment());
 
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProjectsService, ProjectsService>();
