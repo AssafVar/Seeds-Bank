@@ -64,6 +64,41 @@ cd server && dotnet test Server.slnx
 
 Each test creates and drops its own database on that server.
 
+## AI (optional)
+
+AI photo analysis is off by default; the app works the same without it. It runs a self-hosted vision model
+(Ollama, `qwen3-vl:4b-instruct`, never a "thinking" variant) behind `IAiVisionClient`. Settings are the `Ai` section
+(`server/Services/Ai/AiOptions.cs`); a bad value stops the app at startup.
+
+```sh
+docker compose --profile ai up -d ollama                  # Ollama on 127.0.0.1:11435
+docker compose --profile ai --profile ai-pull run --rm ollama-pull   # one time, about 3 GB
+cd server
+dotnet user-secrets set "Ai:Enabled" "true"
+dotnet user-secrets set "Ai:BaseUrl" "http://localhost:11435"
+```
+
+A native Ollama on the host works the same way with `Ai:BaseUrl=http://localhost:11434`. Keep its default bind
+(127.0.0.1): never start it with `OLLAMA_HOST=0.0.0.0`. For UI work without a model use `Ai:Enabled=true` and
+`Ai:Provider=fake` (Development only; enabling it in any other environment refuses to start). The model
+needs about 8 GB of free RAM; on a CPU one plant takes 1-2 minutes. `GET /api/ai/status` tells a signed-in user
+whether AI is available.
+
+Security rules:
+
+- **Ollama has no login.** Never publish port 11434 (or 11435) to the network. Compose binds it to `127.0.0.1`, and a
+  test fails if that changes.
+- For Ollama on a separate machine use a private network or VPN, or a reverse proxy with authentication and TLS, and
+  a firewall rule so only the API host can reach it. Never expose `/api/pull` or `/api/delete`.
+- Plain `http` is accepted only for loopback (`localhost`, `127.0.0.1`, `::1`) and the compose service name
+  `ollama`. Every other host needs `https`; there is no switch to allow insecure http.
+- `Ai:PrivateHosts` is only a statement that a host is your own server: it lets the privacy notice say "our own AI on
+  our own server" (consent version 1). It never allows http. Any other host (including a private IP or a short name)
+  raises the required consent version to 2, so every user is asked again.
+- Set a proxy token with the `Ai__ApiKey` environment variable or user secrets, never in a file in the repo. It is
+  only sent over https or to loopback.
+- The server only ever calls `/api/chat` and `/api/tags` on that one host and follows no redirects.
+
 ## Deploy (free tier)
 
 One `Dockerfile` builds the React app and the API into a single image: .NET serves the API under `/api` and the app

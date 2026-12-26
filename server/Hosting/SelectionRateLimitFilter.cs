@@ -169,6 +169,28 @@ public sealed class OfflineRateLimiter : IDisposable
     public void Dispose() => _limiter.Dispose();
 }
 
+// AI routes, per signed-in user. Its own budget, like the others.
+public sealed class AiRateLimiter : IDisposable
+{
+    private readonly PartitionedRateLimiter<string> _limiter;
+
+    public AiRateLimiter(IOptions<RateLimitOptions> options)
+    {
+        var o = options.Value;
+        _limiter = PartitionedRateLimiter.Create<string, string>(userId =>
+            RateLimitPartition.GetFixedWindowLimiter(userId, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = o.AiPermitLimit,
+                Window = TimeSpan.FromSeconds(o.AiWindowSeconds),
+                QueueLimit = 0,
+            }));
+    }
+
+    public RateLimitLease Acquire(string userId) => _limiter.AttemptAcquire(userId);
+
+    public void Dispose() => _limiter.Dispose();
+}
+
 public abstract class UserRateLimitFilterBase : IActionFilter
 {
     private readonly Func<string, RateLimitLease> _acquire;
@@ -194,6 +216,11 @@ public abstract class UserRateLimitFilterBase : IActionFilter
     }
 
     public void OnActionExecuted(ActionExecutedContext context) { }
+}
+
+public class AiRateLimitFilter : UserRateLimitFilterBase
+{
+    public AiRateLimitFilter(AiRateLimiter limiter) : base(limiter.Acquire) { }
 }
 
 public class SelectionRateLimitFilter : UserRateLimitFilterBase

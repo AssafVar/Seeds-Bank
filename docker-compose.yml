@@ -37,6 +37,34 @@ services:
       - "127.0.0.1:1026:1025"
       - "127.0.0.1:8026:8025"
 
+  # Optional AI model server (step 9). Not started by a plain `docker compose up -d`:
+  #   docker compose --profile ai up -d ollama
+  #   docker compose --profile ai --profile ai-pull run --rm ollama-pull      (one time, about 3 GB)
+  # Ollama has NO login. The host port MUST stay bound to 127.0.0.1 (a test checks this); never publish 11434 to
+  # the network and never expose /api/pull or /api/delete. Needs about 8 GB of free RAM.
+  ollama:
+    profiles: ["ai"]
+    image: ollama/ollama:0.40.25
+    ports:
+      - "127.0.0.1:11435:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+    mem_limit: 8g
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 10s
+      retries: 10
+
+  ollama-pull:
+    profiles: ["ai-pull"]
+    image: ollama/ollama:0.40.25
+    entrypoint: ["ollama", "pull", "qwen3-vl:4b-instruct"]
+    environment:
+      OLLAMA_HOST: ollama:11434
+    depends_on:
+      ollama:
+        condition: service_healthy
+
 # The API runs outside compose locally (dotnet run). To run the image here or in production, give it a
 # memory limit: a 24 MP photo decodes to about 100 MB of native memory, two decodes run at once, and the
 # .NET runtime needs a few hundred MB more. 1 GB leaves headroom; do not go below 768 MB.
@@ -51,3 +79,4 @@ services:
 volumes:
   postgres-data:
   storage-data:
+  ollama-data:
