@@ -42,7 +42,7 @@ public class TraitMigrationTests
     private static async Task<string> SeedAsync(AppDbContext db)
     {
         var s = new TestServices(db);
-        await PreSowingsSchema.AddColumnAsync(db);   // the model writes a column this old schema lacks
+        await LaterMigrationColumns.AddColumnAsync(db);   // the model writes a column this old schema lacks
 
         var a = await PopulationOfAsync(db, s, "A");
         var rowsA = new[]
@@ -74,7 +74,7 @@ public class TraitMigrationTests
         await InsertAsync(db, "E", e, new Seed("e1", "Blue", null, null, null, Day1));
         await InsertAsync(db, "E", e, new Seed("e2", "red", null, null, null, Day1.AddDays(1)));
 
-        await PreSowingsSchema.RemoveColumnAsync(db);
+        await LaterMigrationColumns.RemoveColumnAsync(db);
         return await LegacySnapshotAsync(db);
     }
 
@@ -105,7 +105,22 @@ public class TraitMigrationTests
         await AssertMigratedAsync(db, legacyBefore);
     }
 
+    // The reads below go through the current model, which also selects the AI columns of a later migration; they are
+    // added by hand for the reads and removed again so the schema is exactly this migration's.
     private static async Task AssertMigratedAsync(AppDbContext db, string legacyBefore)
+    {
+        await LaterMigrationColumns.AddColumnAsync(db);
+        try
+        {
+            await AssertMigratedCoreAsync(db, legacyBefore);
+        }
+        finally
+        {
+            await LaterMigrationColumns.RemoveColumnAsync(db);
+        }
+    }
+
+    private static async Task AssertMigratedCoreAsync(AppDbContext db, string legacyBefore)
     {
         Assert.Equal(legacyBefore, await LegacySnapshotAsync(db));
 

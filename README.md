@@ -95,6 +95,10 @@ Security rules:
 - `Ai:PrivateHosts` is only a statement that a host is your own server: it lets the privacy notice say "our own AI on
   our own server" (consent version 1). It never allows http. Any other host (including a private IP or a short name)
   raises the required consent version to 2, so every user is asked again.
+- Consent is tied to where the model runs. Changing the AI host, port or provider, editing `Ai:PrivateHosts`, or
+  changing the optional `Ai:ConsentNoticeId` asks every breeder to agree again (their old agreement stops counting).
+  Set `Ai:ConsentNoticeId` to any short text (letters, digits, `. _ : -`) when the privacy notice changes in a way the
+  host cannot show. With `Ai:Enabled=false` no stored agreement counts.
 - Set a proxy token with the `Ai__ApiKey` environment variable or user secrets, never in a file in the repo. It is
   only sent over https or to loopback.
 - The server only ever calls `/api/chat` and `/api/tags` on that one host and follows no redirects.

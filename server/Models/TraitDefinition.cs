@@ -107,5 +107,22 @@ public class TraitDefinition
     [Column("targets_updated_at")]
     public DateTime? TargetsUpdatedAt { get; set; }
 
+    // ---- AI suggestions (step 9) ----
+
+    // The breeder lets the AI suggest this trait's value from photos. Only scale, category and boolean traits
+    // (a photo cannot give a number or free text); a CHECK enforces it.
+    [Column("ai_suggest")]
+    public bool AiSuggest { get; set; }
+
+    // Server-set only (never from a client request): the trait comes from leaf or whole-plant photos, which
+    // the AI judges less well.
+    [Column("ai_less_reliable")]
+    public bool AiLessReliable { get; set; }
+
+    // "How to judge this from a photo", plain text, at most 300 characters. Untrusted text for the model.
+    [Column("ai_how_to_judge")]
+    [MaxLength(300)]
+    public string? AiHowToJudge { get; set; }
+
     public List<TraitOption> Options { get; set; } = new();
 }

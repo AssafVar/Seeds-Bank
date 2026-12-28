@@ -74,6 +74,34 @@ public static class TraitValueRules
         return direction;
     }
 
+    // ---- AI suggestions (step 9) ----
+
+    public const int MaxAiNoteLength = 300;
+
+    // A photo can give a choice or a yes/no, never a measured number or free text.
+    public static bool AiAllowed(string type) => type is TraitTypes.Scale or TraitTypes.Category or TraitTypes.Boolean;
+
+    public static void ValidateAiSuggest(string type, bool aiSuggest)
+    {
+        if (aiSuggest && !AiAllowed(type))
+        {
+            throw new PedigreeException("aiSuggest", PedigreeCodes.AiTraitType,
+                "The AI can only suggest scale, category or yes/no traits. A photo cannot give a number or text.");
+        }
+    }
+
+    // A hint for the model (trait "how to judge" or an option note): trimmed, empty is none, plain text, 300 characters.
+    public static string? ValidateAiText(string? text, string field)
+    {
+        var trimmed = text?.Trim();
+        if (string.IsNullOrEmpty(trimmed)) return null;
+        if (trimmed.Length > MaxAiNoteLength || InputRules.HasInvisibleOrControl(trimmed))
+        {
+            throw Invalid(field, "That note is up to 300 characters of plain text.");
+        }
+        return trimmed;
+    }
+
     // Trimmed labels, 1..100 characters, no duplicates (case-insensitive: the
     // column is citext), within the per-type minimum and the cap.
     public static List<string> ValidateOptionLabels(string type, IReadOnlyList<string?> labels)

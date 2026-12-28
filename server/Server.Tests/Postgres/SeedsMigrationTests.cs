@@ -49,13 +49,13 @@ public class SeedsMigrationTests
         await migrator.MigrateAsync(Before);
 
         var s = new TestServices(db);
-        await PreSowingsSchema.AddColumnAsync(db);   // the model writes a column this old schema lacks
+        await LaterMigrationColumns.AddColumnAsync(db);   // the model writes a column this old schema lacks
         await s.ProjectAsync("u1", "p1");
         var a = await s.FounderAsync("p1");
         var b = await s.FounderAsync("p1");
         var f1 = await s.CrossAsync("p1", a, b, "Roma", count: 3);
         await s.Selection.SetDecisionAsync("p1", f1.Plants[0].PopulationId, f1.Plants[0].PlantId, new SetDecisionRequest { Decision = "keep" });
-        await PreSowingsSchema.RemoveColumnAsync(db);
+        await LaterMigrationColumns.RemoveColumnAsync(db);
 
         var constraints = await ConstraintsAsync(db);
         var data = await DataAsync(db);

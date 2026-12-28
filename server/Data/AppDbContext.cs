@@ -68,6 +68,10 @@ public class AppDbContext : DbContext
         modelBuilder.HasPostgresExtension("citext");
         modelBuilder.Entity<User>().Property(u => u.Email).HasColumnType("citext");
         modelBuilder.Entity<User>().HasIndex(u => u.Email).IsUnique();
+        // The consent is all or nothing: a half-filled one never counts.
+        modelBuilder.Entity<User>().ToTable(t => t.HasCheckConstraint("CK_users_ai_consent_all_or_none",
+            "(ai_consent_at IS NULL AND ai_consent_version IS NULL AND ai_consent_notice IS NULL) " +
+            "OR (ai_consent_at IS NOT NULL AND ai_consent_version IS NOT NULL AND ai_consent_notice IS NOT NULL)"));
 
         // EF's default for self-referencing FKs is Restrict (it won't guess
         // a cascade path). We want deleting a large field to take its
@@ -216,6 +220,8 @@ public class AppDbContext : DbContext
             e.Property(t => t.IsArchived).HasDefaultValue(false);
             e.Property(t => t.CreatedAt).HasDefaultValueSql("now() at time zone 'utc'");
             e.Property(t => t.Weight).HasDefaultValue((short)0);
+            e.Property(t => t.AiSuggest).HasDefaultValue(false);
+            e.Property(t => t.AiLessReliable).HasDefaultValue(false);
             e.Property(t => t.CutMin).HasPrecision(18, 6);
             e.Property(t => t.CutMax).HasPrecision(18, 6);
             // desired_option_id and cut_option_id must be this trait's own
@@ -244,6 +250,8 @@ public class AppDbContext : DbContext
                 t.HasCheckConstraint("CK_trait_definitions_number_only",
                     "type = 'number' OR (unit IS NULL AND min_value IS NULL AND max_value IS NULL)");
                 t.HasCheckConstraint("CK_trait_definitions_min_max", "min_value IS NULL OR max_value IS NULL OR min_value <= max_value");
+                t.HasCheckConstraint("CK_trait_definitions_ai_suggest_type", "ai_suggest = false OR type IN ('scale', 'category', 'boolean')");
+                t.HasCheckConstraint("CK_trait_definitions_ai_how_to_judge_length", "ai_how_to_judge IS NULL OR char_length(ai_how_to_judge) <= 300");
                 t.HasCheckConstraint("CK_trait_definitions_direction_type",
                     "direction IS NULL OR type IN ('number', 'scale', 'boolean')");
             });
@@ -256,7 +264,11 @@ public class AppDbContext : DbContext
             e.HasIndex(o => new { o.TraitId, o.Label }).IsUnique();
             e.HasIndex(o => new { o.TraitId, o.Position });
             e.Property(o => o.Label).HasColumnType("citext");
-            e.ToTable(t => t.HasCheckConstraint("CK_trait_options_label_length", "char_length(label) <= 100"));
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_trait_options_label_length", "char_length(label) <= 100");
+                t.HasCheckConstraint("CK_trait_options_ai_note_length", "ai_note IS NULL OR char_length(ai_note) <= 300");
+            });
         });
 
         modelBuilder.Entity<PlantObservation>(e =>

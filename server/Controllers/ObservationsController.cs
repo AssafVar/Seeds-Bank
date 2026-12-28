@@ -52,6 +52,20 @@ public class ObservationsController : OwnedResourceControllerBase
         });
     }
 
+    // 200 the confirmed observation; 404 when it is not this plant's or not an AI suggestion; 400/409 like an edit.
+    [HttpPost("{observationId:long}/confirm")]
+    [RequestSizeLimit(65536)]
+    public async Task<IActionResult> ConfirmObservation(
+        string userId, string projectId, string plantId, long observationId, [FromBody] ConfirmObservationRequest? request = null)
+    {
+        if (await RejectUnlessOwnedProjectAsync(userId, projectId) is { } rejected) return rejected;
+        return await GuardedAsync(async () =>
+        {
+            var confirmed = await _observations.ConfirmAsync(projectId, plantId, observationId, request);
+            return confirmed is null ? NotFound() : Ok(confirmed);
+        });
+    }
+
     [HttpDelete("{observationId:long}")]
     public async Task<IActionResult> DeleteObservation(string userId, string projectId, string plantId, long observationId)
     {

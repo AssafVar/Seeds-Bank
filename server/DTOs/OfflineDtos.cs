@@ -84,7 +84,15 @@ public class OfflineTraitDto
     public decimal? Min { get; set; }
     public decimal? Max { get; set; }
     public int DisplayOrder { get; set; }
-    public List<TraitOptionDto> Options { get; set; } = new();
+    public List<OfflineTraitOptionDto> Options { get; set; } = new();
+}
+
+// Its own type so a field added to the full trait option (the AI note) can never reach the offline bundle.
+public class OfflineTraitOptionDto
+{
+    public int Id { get; set; }
+    public string Label { get; set; } = null!;
+    public int Position { get; set; }
 }
 
 public class OfflinePlantDto

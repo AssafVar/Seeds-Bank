@@ -1,7 +1,7 @@
 namespace SeedsBank.Server.DTOs;
 
-// GET api/ai/status. Booleans and numbers only: no host, version or model list. The consent fields stay false /
-// null until the consent step lands.
+// GET api/ai/status. Booleans and numbers only: no host, version or model list. Consent is true only when the stored
+// agreement matches the version and consent id the server needs now.
 public class AiStatusDto
 {
     public bool Enabled { get; set; }

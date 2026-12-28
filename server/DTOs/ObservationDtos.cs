@@ -66,6 +66,14 @@ public class ObservationInput
     public Guid? ClientId { get; set; }
 }
 
+// Confirm an AI suggestion. Leave both empty to accept it as it is; send the value (or optionId for a scale or
+// category trait) to replace it with the breeder's own. Nothing else is bindable.
+public class ConfirmObservationRequest
+{
+    public JsonElement? Value { get; set; }
+    public int? OptionId { get; set; }
+}
+
 public class CreateObservationsRequest
 {
     [Required]

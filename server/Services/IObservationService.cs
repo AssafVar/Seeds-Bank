@@ -24,6 +24,11 @@ public interface IObservationService
     Task<SyncObservationsResponse> SyncAsync(string projectId, SyncObservationsRequest request);
 
     Task<ObservationDto?> UpdateAsync(string projectId, string plantId, long observationId, UpdateObservationRequest request);
+    // Accepts an AI suggestion (no value: confirmed as it is) or replaces it with the breeder's own value (typed,
+    // confirmed; validated like a typed one). Null when the observation is not this plant's or is not an AI
+    // suggestion. Without a value it can be repeated safely.
+    Task<ObservationDto?> ConfirmAsync(string projectId, string plantId, long observationId, ConfirmObservationRequest? request);
+
     Task<bool> DeleteAsync(string projectId, string plantId, long observationId);
 }
 

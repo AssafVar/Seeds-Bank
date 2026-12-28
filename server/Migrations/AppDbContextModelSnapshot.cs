@@ -1153,6 +1153,23 @@ namespace SeedsBank.Server.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AiHowToJudge")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("ai_how_to_judge");
+
+                    b.Property<bool>("AiLessReliable")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("ai_less_reliable");
+
+                    b.Property<bool>("AiSuggest")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("ai_suggest");
+
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp without time zone")
@@ -1246,6 +1263,10 @@ namespace SeedsBank.Server.Migrations
 
                     b.ToTable("trait_definitions", t =>
                         {
+                            t.HasCheckConstraint("CK_trait_definitions_ai_how_to_judge_length", "ai_how_to_judge IS NULL OR char_length(ai_how_to_judge) <= 300");
+
+                            t.HasCheckConstraint("CK_trait_definitions_ai_suggest_type", "ai_suggest = false OR type IN ('scale', 'category', 'boolean')");
+
                             t.HasCheckConstraint("CK_trait_definitions_cut_bool", "cut_bool IS NULL OR type = 'boolean'");
 
                             t.HasCheckConstraint("CK_trait_definitions_cut_min_max", "cut_min IS NULL OR cut_max IS NULL OR cut_min <= cut_max");
@@ -1283,6 +1304,11 @@ namespace SeedsBank.Server.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<int>("Id"));
 
+                    b.Property<string>("AiNote")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("ai_note");
+
                     b.Property<string>("Label")
                         .IsRequired()
                         .HasMaxLength(100)
@@ -1306,6 +1332,8 @@ namespace SeedsBank.Server.Migrations
 
                     b.ToTable("trait_options", t =>
                         {
+                            t.HasCheckConstraint("CK_trait_options_ai_note_length", "ai_note IS NULL OR char_length(ai_note) <= 300");
+
                             t.HasCheckConstraint("CK_trait_options_label_length", "char_length(label) <= 100");
                         });
                 });
@@ -1315,6 +1343,19 @@ namespace SeedsBank.Server.Migrations
                     b.Property<string>("UserId")
                         .HasColumnType("text")
                         .HasColumnName("userId");
+
+                    b.Property<DateTime?>("AiConsentAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("ai_consent_at");
+
+                    b.Property<string>("AiConsentNotice")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ai_consent_notice");
+
+                    b.Property<short?>("AiConsentVersion")
+                        .HasColumnType("smallint")
+                        .HasColumnName("ai_consent_version");
 
                     b.Property<string>("Email")
                         .IsRequired()
@@ -1345,7 +1386,10 @@ namespace SeedsBank.Server.Migrations
                     b.HasIndex("Email")
                         .IsUnique();
 
-                    b.ToTable("users");
+                    b.ToTable("users", t =>
+                        {
+                            t.HasCheckConstraint("CK_users_ai_consent_all_or_none", "(ai_consent_at IS NULL AND ai_consent_version IS NULL AND ai_consent_notice IS NULL) OR (ai_consent_at IS NOT NULL AND ai_consent_version IS NOT NULL AND ai_consent_notice IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("SeedsBank.Server.Models.VegetableVariety", b =>

@@ -89,12 +89,12 @@ public class PlantPhotosPostgresTests
         await migrator.MigrateAsync(Before);
 
         var s = new TestServices(db);
-        await PreSowingsSchema.AddColumnAsync(db);
+        await LaterMigrationColumns.AddColumnAsync(db);
         await s.ProjectAsync("u1", "p1");
         var plant = await s.FounderAsync("p1");
         await s.AddTraitAsync("p1", "Height", "number");
         db.ChangeTracker.Clear();
-        await PreSowingsSchema.RemoveColumnAsync(db);
+        await LaterMigrationColumns.RemoveColumnAsync(db);
         var data = string.Join("|", await Query<string>(db,
             "SELECT i.plant_id || ',' || i.tag || ',' || (SELECT count(*) FROM trait_definitions) AS \"Value\" FROM project_items i"));
         Assert.Equal(0L, (await Query<long>(db, "SELECT count(*) AS \"Value\" FROM information_schema.tables WHERE table_name = 'plant_photos'")).Single());

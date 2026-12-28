@@ -47,7 +47,7 @@ public class SowingsMigrationTests
         await migrator.MigrateAsync(Before);
 
         var s = new TestServices(db);
-        await PreSowingsSchema.AddColumnAsync(db);   // the model writes a column this old schema lacks
+        await LaterMigrationColumns.AddColumnAsync(db);   // the model writes a column this old schema lacks
         await s.ProjectAsync("u1", "p1");
         var a = await s.FounderAsync("p1");
         var b = await s.FounderAsync("p1");
@@ -56,7 +56,7 @@ public class SowingsMigrationTests
         var pollination = (await s.SelfAsync("p1", f1.Plants[0].PopulationId, new[] { f1.Plants[0] })).Pollinations[0];
         await s.Pollinations.AddLotAsync("p1", pollination.Id, new SeedLotRequest { SeedCount = 12 });
         db.ChangeTracker.Clear();
-        await PreSowingsSchema.RemoveColumnAsync(db);
+        await LaterMigrationColumns.RemoveColumnAsync(db);
 
         var constraints = await ConstraintsAsync(db);
         var data = await DataAsync(db);
@@ -98,8 +98,8 @@ public class SowingsMigrationTests
         Assert.Equal(constraints, await ConstraintsAsync(db));
         Assert.Equal(data, await DataAsync(db));
 
-        // And up again, with the model in step with the snapshot.
-        await migrator.MigrateAsync();
+        // And up again (to this migration: later ones add their own constraints), with the model in step with the snapshot.
+        await migrator.MigrateAsync(Migration);
         Assert.Equal(3L, await TablesAsync(db));
         Assert.Equal(after, await ConstraintsAsync(db));
         Assert.False(db.Database.HasPendingModelChanges());

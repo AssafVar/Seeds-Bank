@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using SeedsBank.Server.Data;
 using SeedsBank.Server.DTOs;
 using SeedsBank.Server.Models;
+using SeedsBank.Server.Services.Ai;
 using SeedsBank.Server.Services.Pedigree;
 using SeedsBank.Server.Services.Seeds;
 
@@ -123,18 +124,22 @@ public class ObservationService : IObservationService
         if (clientIds.Count == 0) return new Dictionary<Guid, PlantObservation>();
         var ids = clientIds.Cast<Guid?>().ToList();
         return (await _db.PlantObservations.AsNoTracking()
-                .Where(o => o.ProjectId == projectId && ids.Contains(o.ClientId))
+                // An AI row is never an answer to a client's replay (R-S2-4); its ids are in a reserved namespace anyway.
+                .Where(o => o.ProjectId == projectId && ids.Contains(o.ClientId) && o.Source != ObservationSources.AiSuggested)
                 .ToListAsync())
             .ToDictionary(o => o.ClientId!.Value);
     }
 
-    private static void CheckClientIds(IReadOnlyList<Guid?> clientIds, string field)
+    // rejectReserved: the typed create refuses a reserved id for the whole request; the offline sync answers it
+    // for that item alone (see SyncAsync).
+    private static void CheckClientIds(IReadOnlyList<Guid?> clientIds, string field, bool rejectReserved = true)
     {
         var seen = new HashSet<Guid>();
         for (var i = 0; i < clientIds.Count; i++)
         {
             if (clientIds[i] is not { } id) continue;
             if (id == Guid.Empty) throw new PedigreeException($"items[{i}].{field}", PedigreeCodes.InvalidInput, "Send a real id for every item.");
+            if (rejectReserved && AiClientIds.IsReserved(id)) throw new PedigreeException($"items[{i}].{field}", PedigreeCodes.InvalidInput, "That id cannot be used.");
             if (!seen.Add(id)) throw new PedigreeException($"items[{i}].{field}", PedigreeCodes.InvalidInput, "The same id is sent twice in one request.");
         }
     }
@@ -235,7 +240,7 @@ public class ObservationService : IObservationService
         {
             throw new PedigreeException("items", PedigreeCodes.InvalidInput, "Every item needs an id, a plant, a trait and a value.");
         }
-        CheckClientIds(items.Select(i => (Guid?)i.ClientId).ToList(), "clientId");
+        CheckClientIds(items.Select(i => (Guid?)i.ClientId).ToList(), "clientId", rejectReserved: false);
 
         // Wrong-typed fields are read per item (a bad one is that item's rejection); what cannot be read yields no id here.
         var plantIds = items.Select(i => i.PlantId).Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p!).Distinct().ToList();
@@ -272,6 +277,10 @@ public class ObservationService : IObservationService
                 var prefix = $"items[{i}]";
                 try
                 {
+                    if (AiClientIds.IsReserved(item.ClientId))
+                    {
+                        throw new PedigreeException(prefix + ".clientId", PedigreeCodes.InvalidInput, "That id cannot be used.");
+                    }
                     var traitId = ReadInt(item.TraitId) ?? throw new PedigreeException(prefix + ".traitId", PedigreeCodes.InvalidInput, "The trait must be a whole number.");
                     var fields = new Fields(traitId, item.Value, ReadOptionId(item.OptionId, prefix), ReadDay(item.ObservedOn, prefix),
                         ReadText(item.Note, prefix + ".note"), ReadText(item.Source, prefix + ".source"));
@@ -410,7 +419,9 @@ public class ObservationService : IObservationService
         var traitIds = saved.Select(r => r.TraitId).Distinct().ToList();
         var days = saved.Select(r => r.ObservedOn).Distinct().ToList();
         var counts = (await _db.PlantObservations.AsNoTracking()
-                .Where(o => o.ProjectId == projectId && plantIds.Contains(o.PlantId) && traitIds.Contains(o.TraitId) && days.Contains(o.ObservedOn))
+                .Where(o => o.ProjectId == projectId && plantIds.Contains(o.PlantId) && traitIds.Contains(o.TraitId) && days.Contains(o.ObservedOn)
+                    // An AI suggestion nobody confirmed is not a value, so it is no "other value" for the warning.
+                    && (o.Source != ObservationSources.AiSuggested || o.Confirmed))
                 .GroupBy(o => new { o.PlantId, o.TraitId, o.ObservedOn })
                 .Select(g => new { g.Key.PlantId, g.Key.TraitId, g.Key.ObservedOn, Count = g.Count() })
                 .ToListAsync())
@@ -437,7 +448,12 @@ public class ObservationService : IObservationService
             throw PedigreeException.Conflict("traitId", PedigreeCodes.TraitArchived, "This trait is archived. Restore it to change its values.");
         }
 
-        var source = request.Source is null ? observation.Source : TraitValueRules.ValidateSource(request.Source, "source");
+        // A typed edit of an AI suggestion makes it the breeder's own value: typed (or measured), confirmed. It is
+        // never left as a human value still labelled "AI, not confirmed" (R-S2-3).
+        var wasAi = observation.Source == ObservationSources.AiSuggested;
+        var source = request.Source is null
+            ? (wasAi ? ObservationSources.Typed : observation.Source)
+            : TraitValueRules.ValidateSource(request.Source, "source");
         var date = request.ObservedOn is null ? observation.ObservedOn : TraitValueRules.ValidateDate(request.ObservedOn, "observedOn", UtcToday);
         var note = TraitValueRules.ValidateNote(request.Note, "note");
         var value = TraitValueRules.ReadValue(trait, request.Value, request.OptionId, string.Empty);
@@ -450,6 +466,7 @@ public class ObservationService : IObservationService
             observation.OptionId = value.OptionId;
             observation.ObservedOn = date;
             observation.Source = source;
+            if (wasAi) observation.Confirmed = true;
             observation.Note = note;
             await ServiceWrites.TouchProjectAsync(_db, projectId, _time.GetUtcNow().UtcDateTime);
             await _db.SaveChangesAsync();
@@ -458,6 +475,54 @@ public class ObservationService : IObservationService
 
         var labels = trait.Options.ToDictionary(o => o.Id, o => o.Label);
         return ToDto(observation, labels);
+    }
+
+    // ---- confirm an AI suggestion ----
+
+    public async Task<ObservationDto?> ConfirmAsync(string projectId, string plantId, long observationId, ConfirmObservationRequest? request)
+    {
+        var observation = await FindAsync(projectId, plantId, observationId, track: true);
+        if (observation is null) return null;
+
+        // A retry of a confirm-with-value that already happened: the row is now the breeder's own (typed, confirmed)
+        // but still carries the AI id, which no client can have sent. Answer with the row as it is.
+        var alreadyConfirmed = observation.Source != ObservationSources.AiSuggested
+            && observation.Confirmed && observation.ClientId is { } aiId && AiClientIds.IsReserved(aiId);
+        if (observation.Source != ObservationSources.AiSuggested && !alreadyConfirmed) return null;
+
+        var trait = await _db.TraitDefinitions.AsNoTracking().Include(t => t.Options)
+            .FirstAsync(t => t.ProjectId == projectId && t.Id == observation.TraitId);
+        if (alreadyConfirmed) return ToDto(observation, trait.Options.ToDictionary(o => o.Id, o => o.Label));
+        if (trait.IsArchived)
+        {
+            throw PedigreeException.Conflict("traitId", PedigreeCodes.TraitArchived, "This trait is archived. Restore it to change its values.");
+        }
+
+        // No value: accept the suggestion as it is. A value: the breeder's own, checked like a typed one.
+        var changed = request is not null
+            && (request.OptionId is not null || request.Value is { ValueKind: not System.Text.Json.JsonValueKind.Null and not System.Text.Json.JsonValueKind.Undefined });
+        var value = changed ? TraitValueRules.ReadValue(trait, request!.Value, request.OptionId, string.Empty) : (ObservationValue?)null;
+
+        if (changed || !observation.Confirmed)
+        {
+            await ServiceWrites.RunAsync(_db, 1, ServiceWrites.WriteConflict, async () =>
+            {
+                if (value is { } v)
+                {
+                    observation.NumericValue = v.Number;
+                    observation.TextValue = v.Text;
+                    observation.BoolValue = v.Bool;
+                    observation.OptionId = v.OptionId;
+                    observation.Source = ObservationSources.Typed;
+                }
+                observation.Confirmed = true;
+                await ServiceWrites.TouchProjectAsync(_db, projectId, _time.GetUtcNow().UtcDateTime);
+                await _db.SaveChangesAsync();
+                return true;
+            });
+        }
+
+        return ToDto(observation, trait.Options.ToDictionary(o => o.Id, o => o.Label));
     }
 
     // ---- delete ----
@@ -513,7 +578,11 @@ public class ObservationService : IObservationService
 }
 
 // The newest observation of every non-archived trait, for a page of plants:
-// one query whatever the page size.
+// one query whatever the page size. An AI suggestion the breeder has not
+// confirmed is not a value: it is ignored here, both as the row returned and as
+// a "newer row" (so a newer-dated suggestion never hides an older confirmed
+// value). Every reader of "the latest value" (plant list, offline bundle,
+// stability) goes through these two methods.
 internal static class LatestValues
 {
     public static async Task<Dictionary<string, List<LatestValueDto>>> LoadAsync(
@@ -527,7 +596,9 @@ internal static class LatestValues
         var rows = await (
             from o in db.PlantObservations.AsNoTracking()
             where o.ProjectId == projectId && plantIds.Contains(o.PlantId)
+                && (o.Source != ObservationSources.AiSuggested || o.Confirmed)
                 && !db.PlantObservations.Any(n => n.ProjectId == o.ProjectId && n.PlantId == o.PlantId && n.TraitId == o.TraitId
+                    && (n.Source != ObservationSources.AiSuggested || n.Confirmed)
                     && (n.ObservedOn > o.ObservedOn
                         || (n.ObservedOn == o.ObservedOn && (n.CreatedAt > o.CreatedAt
                             || (n.CreatedAt == o.CreatedAt && n.Id > o.Id)))))
@@ -569,7 +640,9 @@ internal static class LatestValues
         var rows = await (
             from o in db.PlantObservations.AsNoTracking()
             where o.ProjectId == projectId
+                && (o.Source != ObservationSources.AiSuggested || o.Confirmed)
                 && !db.PlantObservations.Any(n => n.ProjectId == o.ProjectId && n.PlantId == o.PlantId && n.TraitId == o.TraitId
+                    && (n.Source != ObservationSources.AiSuggested || n.Confirmed)
                     && (n.ObservedOn > o.ObservedOn
                         || (n.ObservedOn == o.ObservedOn && (n.CreatedAt > o.CreatedAt
                             || (n.CreatedAt == o.CreatedAt && n.Id > o.Id)))))

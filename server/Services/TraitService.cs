@@ -49,6 +49,13 @@ public class TraitService : ITraitService
         var (min, max) = TraitValueRules.ValidateRange(type, request.Min, request.Max);
         var direction = TraitValueRules.ValidateDirection(type, request.Direction);
         var labels = TraitValueRules.ValidateOptionLabels(type, (IReadOnlyList<string?>?)request.Options ?? Array.Empty<string?>());
+        TraitValueRules.ValidateAiSuggest(type, request.AiSuggest);
+        var howToJudge = TraitValueRules.ValidateAiText(request.AiHowToJudge, "aiHowToJudge");
+        if (request.AiOptionNotes is { } sentNotes && sentNotes.Count != labels.Count)
+        {
+            throw new PedigreeException("aiOptionNotes", PedigreeCodes.InvalidInput, "Send one note for each option, in the same order.");
+        }
+        var notes = labels.Select((_, i) => TraitValueRules.ValidateAiText(request.AiOptionNotes?[i], $"aiOptionNotes[{i}]")).ToList();
 
         var created = await ServiceWrites.RunAsync(_db, 1, NameTaken, async () =>
         {
@@ -73,7 +80,10 @@ public class TraitService : ITraitService
                 Direction = direction,
                 DisplayOrder = request.DisplayOrder ?? (existing.Count == 0 ? 10 : existing.Max(t => t.DisplayOrder) + 10),
                 CreatedAt = DateTime.UtcNow,
-                Options = labels.Select((label, i) => new TraitOption { Label = label, Position = i + 1 }).ToList(),
+                AiSuggest = request.AiSuggest,
+                AiLessReliable = request.AiLessReliable,
+                AiHowToJudge = howToJudge,
+                Options = labels.Select((label, i) => new TraitOption { Label = label, Position = i + 1, AiNote = notes[i] }).ToList(),
             };
             _db.TraitDefinitions.Add(trait);
             await ServiceWrites.TouchProjectAsync(_db, projectId, DateTime.UtcNow);
@@ -103,6 +113,8 @@ public class TraitService : ITraitService
         var (min, max) = TraitValueRules.ValidateRange(trait.Type, request.Min, request.Max);
         var direction = TraitValueRules.ValidateDirection(trait.Type, request.Direction);
         var plan = PlanOptions(trait, request.Options);
+        if (request.AiSuggest is { } suggest) TraitValueRules.ValidateAiSuggest(trait.Type, suggest);
+        var howToJudge = request.AiHowToJudge is null ? trait.AiHowToJudge : TraitValueRules.ValidateAiText(request.AiHowToJudge, "aiHowToJudge");
 
         await ServiceWrites.RunAsync(_db, 1, ServiceWrites.WriteConflict, async () =>
         {
@@ -144,6 +156,9 @@ public class TraitService : ITraitService
             trait.MinValue = min;
             trait.MaxValue = max;
             trait.Direction = direction;
+            if (request.AiSuggest is { } aiSuggest) trait.AiSuggest = aiSuggest;
+            if (request.AiLessReliable is { } lessReliable) trait.AiLessReliable = lessReliable;
+            trait.AiHowToJudge = howToJudge;
             if (request.DisplayOrder is { } order) trait.DisplayOrder = order;
             if (request.Archived is { } archived) trait.IsArchived = archived;
             if (rankingInputChanged) trait.TargetsUpdatedAt = now;
@@ -172,7 +187,8 @@ public class TraitService : ITraitService
                 foreach (var change in plan.Changes) change.Option.Label = change.Label;
             }
             foreach (var change in plan.Changes) change.Option.Position = change.Position;
-            foreach (var add in plan.Added) trait.Options.Add(new TraitOption { Label = add.Label, Position = add.Position });
+            foreach (var (option, note) in plan.NoteChanges) option.AiNote = note;
+            foreach (var add in plan.Added) trait.Options.Add(new TraitOption { Label = add.Label, Position = add.Position, AiNote = add.Note });
             await _db.SaveChangesAsync();
             if (transaction is not null) await transaction.CommitAsync();
             return true;
@@ -211,12 +227,13 @@ public class TraitService : ITraitService
     }
 
     private sealed record OptionChange(TraitOption Option, string Label, int Position);
-    private sealed record OptionAdd(string Label, int Position);
+    private sealed record OptionAdd(string Label, int Position, string? Note);
 
     private sealed class OptionPlan
     {
         public List<OptionChange> Changes { get; } = new();
         public List<OptionAdd> Added { get; } = new();
+        public List<(TraitOption Option, string? Note)> NoteChanges { get; } = new();
         public List<TraitOption> Removed { get; } = new();
         public bool NeedsTwoSteps { get; set; }
     }
@@ -251,10 +268,16 @@ public class TraitService : ITraitService
             {
                 var option = current[id];
                 if (option.Label != labels[i] || option.Position != i + 1) plan.Changes.Add(new OptionChange(option, labels[i], i + 1));
+                // A note left out keeps the current one; an empty one clears it.
+                if (requested[i].AiNote is { } sent)
+                {
+                    var note = TraitValueRules.ValidateAiText(sent, $"options[{i}].aiNote");
+                    if (note != option.AiNote) plan.NoteChanges.Add((option, note));
+                }
             }
             else
             {
-                plan.Added.Add(new OptionAdd(labels[i], i + 1));
+                plan.Added.Add(new OptionAdd(labels[i], i + 1, TraitValueRules.ValidateAiText(requested[i].AiNote, $"options[{i}].aiNote")));
             }
         }
 
@@ -321,8 +344,11 @@ public class TraitService : ITraitService
         DisplayOrder = t.DisplayOrder,
         Archived = t.IsArchived,
         Options = t.Options.OrderBy(o => o.Position).ThenBy(o => o.Id)
-            .Select(o => new TraitOptionDto { Id = o.Id, Label = o.Label, Position = o.Position }).ToList(),
+            .Select(o => new TraitOptionDto { Id = o.Id, Label = o.Label, Position = o.Position, AiNote = o.AiNote }).ToList(),
         ObservationCount = observationCount,
+        AiSuggest = t.AiSuggest,
+        AiLessReliable = t.AiLessReliable,
+        AiHowToJudge = t.AiHowToJudge,
         Target = new TraitTargetDto
         {
             Weight = t.Weight,
