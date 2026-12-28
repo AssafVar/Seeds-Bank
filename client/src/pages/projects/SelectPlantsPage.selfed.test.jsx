@@ -329,8 +329,19 @@ describe("Mark selfed success and Undo", () => {
     expect(screen.getByText(/2 plants marked selfed\. Add the seed count in Inventory after harvest\./)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open Inventory" })).toHaveAttribute("href", "/app/projects/p1/inventory?status=notHarvested");
     await waitFor(() => expect(api.getKeptPlants).toHaveBeenCalledTimes(2));
-    // Focus moves once the refetch has resolved, not when it starts.
+    // Focus moves to the heading once the sheet has finished closing (its opener is gone).
     await waitFor(() => expect(screen.getByRole("heading", { level: 1, name: "Mark selfed" })).toHaveFocus());
+  });
+
+  it("returns focus to the opener when the sheet is cancelled without saving", async () => {
+    renderPage();
+    await tick("P-001");
+    const opener = screen.getByRole("button", { name: "Mark selfed" });
+    await click(opener);
+    await click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(opener).toHaveFocus());
+    expect(screen.getByRole("heading", { level: 1, name: "Mark selfed" })).not.toHaveFocus();
   });
 
   it("undoes through the toast and re-ticks the plants", async () => {

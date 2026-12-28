@@ -13,8 +13,9 @@ export const stackedAction = { flexWrap: "wrap", "& .MuiAlert-message": { flex: 
 
 // The shell of the Mark selfed and Inventory forms: a bottom sheet on a phone, a
 // centred dialog (`width`, 520px by default) on desktop. Focus is trapped, Esc and the backdrop close
-// it unless `busy`. `actions` sit in a footer that stays in view.
-export default function SeedSheet({ open, title, subtitle, titleId, busy, onClose, children, actions, onSubmit, width = 520 }) {
+// it unless `busy`. `onExited` runs once the close animation has finished and focus has been
+// handed back (use it to move focus when the opener is gone). `actions` sit in a footer that stays in view.
+export default function SeedSheet({ open, title, subtitle, titleId, busy, onClose, children, actions, onSubmit, onExited, width = 520 }) {
   const theme = useTheme();
   const isPhone = useMediaQuery(theme.breakpoints.down("sm"));
   const close = () => {
@@ -41,6 +42,7 @@ export default function SeedSheet({ open, title, subtitle, titleId, busy, onClos
         open={open}
         anchor="bottom"
         onClose={close}
+        SlideProps={{ onExited }}
         PaperProps={{ role: "dialog", "aria-modal": "true", "aria-labelledby": titleId, sx: { maxHeight: "92%", display: "flex", flexDirection: "column", borderTopLeftRadius: 16, borderTopRightRadius: 16 } }}
       >
         {content}
@@ -48,7 +50,7 @@ export default function SeedSheet({ open, title, subtitle, titleId, busy, onClos
     );
   }
   return (
-    <Dialog open={open} onClose={close} fullWidth maxWidth={false} aria-labelledby={titleId} PaperProps={{ sx: { width, maxWidth: "calc(100% - 32px)", maxHeight: "calc(100% - 64px)", display: "flex", flexDirection: "column" } }}>
+    <Dialog open={open} onClose={close} TransitionProps={{ onExited }} fullWidth maxWidth={false} aria-labelledby={titleId} PaperProps={{ sx: { width, maxWidth: "calc(100% - 32px)", maxHeight: "calc(100% - 64px)", display: "flex", flexDirection: "column" } }}>
       {content}
     </Dialog>
   );

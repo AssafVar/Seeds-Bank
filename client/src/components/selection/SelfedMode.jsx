@@ -31,6 +31,13 @@ export default function SelfedMode({ userId, projectId, populationId, label, isM
   const [success, setSuccess] = useState(null);
   const navigate = useNavigate();
   const headingRef = useRef(null);
+  // After a save the sheet's opener is gone, so focus goes to the heading once the sheet has exited.
+  const focusAfterExit = useRef(false);
+  const onSheetExited = () => {
+    if (!focusAfterExit.current) return;
+    focusAfterExit.current = false;
+    headingRef.current?.focus();
+  };
   const mounted = useRef(true);
   const prevItems = useRef([]);
   const reloading = useRef(false);
@@ -148,7 +155,7 @@ export default function SelfedMode({ userId, projectId, populationId, label, isM
     reload();
     setPolite(`Marked ${plantsLabel(n)} selfed.`);
     showToast(`Marked ${plantsLabel(n)} selfed on ${shortDate(date)}.`, "success", { label: "Undo", onClick: () => undo(result.batchId, done) });
-    setTimeout(() => headingRef.current?.focus(), 0);
+    focusAfterExit.current = true;
   };
 
   const leaveOut = (ids) => {
@@ -267,6 +274,7 @@ export default function SelfedMode({ userId, projectId, populationId, label, isM
         projectId={projectId}
         populationId={populationId}
         onClose={() => setSheetOpen(false)}
+        onExited={onSheetExited}
         onDone={onDone}
         onLeaveOut={leaveOut}
         onRefresh={leaveOut}
