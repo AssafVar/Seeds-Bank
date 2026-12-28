@@ -18,7 +18,7 @@ const newId = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto
 // The confirm sheet of Mark selfed. `plants`: [{ plantId, tag, selfedCount }] in
 // tag order. The request keeps one clientBatchId for the same plants, date and
 // repeat flag, so a retry after a lost answer is a replay on the server.
-export default function MarkSelfedSheet({ open, plants, userId, projectId, populationId, onClose, onDone, onLeaveOut, onRefresh }) {
+export default function MarkSelfedSheet({ open, plants, userId, projectId, populationId, onClose, onExited, onDone, onLeaveOut, onRefresh }) {
   const today = localToday();
   const [date, setDate] = useState(today);
   const [dateError, setDateError] = useState("");
@@ -101,6 +101,7 @@ export default function MarkSelfedSheet({ open, plants, userId, projectId, popul
       title={title}
       busy={busy}
       onClose={onClose}
+      onExited={onExited}
       onSubmit={(e) => {
         e.preventDefault();
         submit();
