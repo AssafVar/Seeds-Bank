@@ -49,6 +49,13 @@ export default function CrossedMode({ userId, projectId, populationId, label, is
   const [solo, setSolo] = useState("ok");
   const navigate = useNavigate();
   const headingRef = useRef(null);
+  // After a save the sheet's opener is gone, so focus goes to the heading once the sheet has exited.
+  const focusAfterExit = useRef(false);
+  const onSheetExited = () => {
+    if (!focusAfterExit.current) return;
+    focusAfterExit.current = false;
+    headingRef.current?.focus();
+  };
   const fatherButtonRef = useRef(null);
   const mounted = useRef(true);
   const prevItems = useRef([]);
@@ -207,7 +214,7 @@ export default function CrossedMode({ userId, projectId, populationId, label, is
     reload();
     setPolite(`Recorded ${crossesLabel(n)}.`);
     showToast(`Recorded ${crossesLabel(n)} on ${shortDate(date)}.`, "success", { label: "Undo", onClick: () => undo(result.batchId, { mothers: done, count: n, fatherId: usedFather.plantId }) });
-    setTimeout(() => headingRef.current?.focus(), 0);
+    focusAfterExit.current = true;
   };
 
   const leaveOut = (ids) => {
@@ -344,6 +351,7 @@ export default function CrossedMode({ userId, projectId, populationId, label, is
         projectId={projectId}
         populationId={populationId}
         onClose={() => setSheetOpen(false)}
+        onExited={onSheetExited}
         onDone={onDone}
         onLeaveOut={leaveOut}
         onRefresh={leaveOut}

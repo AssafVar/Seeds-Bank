@@ -68,7 +68,7 @@ function BecomesBlock({ preview, onRetry }) {
 // `father`: { plantId, tag, populationName, ... }. One clientBatchId serves the
 // same father, mothers, date and reverse switch, so a retry after a lost answer is
 // a replay on the server, and "Record again" reuses it with allowRepeat.
-export default function MarkCrossedSheet({ open, father, mothers, userId, projectId, populationId, onClose, onDone, onLeaveOut, onRefresh, onUntick, onFatherGone, onRepeat }) {
+export default function MarkCrossedSheet({ open, father, mothers, userId, projectId, populationId, onClose, onExited, onDone, onLeaveOut, onRefresh, onUntick, onFatherGone, onRepeat }) {
   const today = localToday();
   const [date, setDate] = useState(today);
   const [dateError, setDateError] = useState("");
@@ -192,6 +192,7 @@ export default function MarkCrossedSheet({ open, father, mothers, userId, projec
       title={title}
       busy={busy}
       onClose={onClose}
+      onExited={onExited}
       onSubmit={(e) => {
         e.preventDefault();
         if (problem?.type === "already") recordAgain(problem.pairs);
