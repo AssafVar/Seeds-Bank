@@ -572,6 +572,23 @@ export const getCoords = async(location) => {
     }
   }
 }
+// ---- AI help (step 9) ----
+// Online only: nothing here is cached, queued or kept in the offline store.
+// 200 { enabled, reachable, consent, consentVersion, requiredVersion, dailyLimit, usedToday, resetsAt }.
+// `enabled` false means the server has AI switched off.
+export const getAiStatus = async () => {
+  const response = await api.get("/ai/status");
+  return response.data;
+};
+
+// Agree (true) or withdraw (false). `version` must be the status' requiredVersion; 409 code
+// consent_version means the notice changed (read the status again), 503 ai_unavailable means AI is off.
+// Returns the new status. Withdrawing also cancels the caller's waiting AI runs on the server.
+export const setAiConsent = async (agreed, version) => {
+  const response = await api.put("/users/ai-consent", { agreed, version });
+  return response.data;
+};
+
 // ---- Breeding: traits ----
 // Rethrow so callers can read response.data.{message,field,code}.
 export const getProjectTraits = async (userId, projectId, { includeArchived = false } = {}) => {

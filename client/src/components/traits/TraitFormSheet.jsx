@@ -18,6 +18,8 @@ import AddIcon from "@mui/icons-material/Add";
 import CloseIcon from "@mui/icons-material/Close";
 import { DIRECTIONS, TRAIT_TYPES, errorDetails, typeName } from "../../libs/traits";
 import TraitPreview from "./TraitPreview.jsx";
+import TraitAiFields, { AI_TEXT_MAX, AI_TYPES } from "./TraitAiFields.jsx";
+import useAiStatus from "../../hooks/useAiStatus";
 import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 
 export const NAME_MAX = 100;
@@ -28,7 +30,7 @@ const DEFAULT_LEVELS = ["Weak", "Poor", "Average", "Good", "Very strong"];
 const RANKED = ["number", "scale", "boolean"];
 
 let rowKey = 0;
-const row = (label = "", id = null) => ({ key: (rowKey += 1), id, label });
+const row = (label = "", id = null, note = "") => ({ key: (rowKey += 1), id, label, note });
 
 // Options a target or limit points at cannot be removed (the server answers 409
 // option_in_use). Returns the message for the row, or "".
@@ -46,7 +48,7 @@ const sortedOptions = (t) => [...(t.options ?? [])].sort((a, b) => a.position - 
 // `source` is an existing trait (edit), a starter preset (new) or null.
 export function initialForm(source, mode) {
   const s = source ?? {};
-  const opts = sortedOptions(s).map((o) => row(o.label, o.id));
+  const opts = sortedOptions(s).map((o) => row(o.label, o.id, o.aiNote ?? ""));
   const labelRows = (s.optionLabels ?? []).map((l) => row(l));
   const type = s.type ?? null;
   return {
@@ -59,13 +61,17 @@ export function initialForm(source, mode) {
     levels: type === "scale" ? (opts.length ? opts : labelRows.length ? labelRows : DEFAULT_LEVELS.map((l) => row(l))) : [],
     options: type === "category" ? (opts.length ? opts : labelRows) : [],
     newOpt: "",
+    aiSuggest: Boolean(s.aiSuggest) && AI_TYPES.includes(type),
+    aiLessReliable: Boolean(s.aiLessReliable),
+    aiHowToJudge: s.aiHowToJudge ?? "",
   };
 }
 
 const parseNumber = (text) => (text.trim() === "" ? null : Number(text));
 
 // Returns { errors, body } — body only when there are no errors.
-export function validateForm(form, mode, trait) {
+// `ai` is true when the AI part of the form is shown (the server has AI on); only then are AI fields sent.
+export function validateForm(form, mode, trait, ai = false) {
   const errors = {};
   const name = form.name.trim();
   if (!name) errors.name = "Give the trait a name.";
@@ -93,6 +99,11 @@ export function validateForm(form, mode, trait) {
     if (form.newOpt.trim()) optionRows.push({ key: -1, id: null, label: form.newOpt.trim() });
     if (optionRows.length < 1) errors.options = "Add at least 1 option.";
   }
+  const aiOn = ai && AI_TYPES.includes(form.type) && form.aiSuggest;
+  if (aiOn) {
+    if (form.aiHowToJudge.trim().length > AI_TEXT_MAX) errors.aiHowToJudge = `Use at most ${AI_TEXT_MAX} characters.`;
+    if (optionRows.some((o) => (o.note ?? "").trim().length > AI_TEXT_MAX)) errors.form = `Each note can have up to ${AI_TEXT_MAX} characters.`;
+  }
   if (Object.keys(errors).length) return { errors };
 
   const body = { name };
@@ -107,6 +118,21 @@ export function validateForm(form, mode, trait) {
     body.options = mode === "new" ? optionRows.map((o) => o.label) : optionRows.map((o) => (o.id ? { id: o.id, label: o.label } : { label: o.label }));
   }
   if (mode === "edit") body.displayOrder = trait.displayOrder;
+  if (ai && AI_TYPES.includes(form.type)) {
+    body.aiSuggest = form.aiSuggest;
+    if (form.aiSuggest) {
+      body.aiLessReliable = form.aiLessReliable;
+      const how = form.aiHowToJudge.trim();
+      // Create: no text is null. Update: an empty string clears the old text.
+      body.aiHowToJudge = mode === "new" ? how || null : how;
+      const note = (o) => (o.note ?? "").trim();
+      if (mode === "new") {
+        if (optionRows.length) body.aiOptionNotes = optionRows.map((o) => note(o) || null);
+      } else if (optionRows.length) {
+        body.options = optionRows.map((o) => (o.id ? { id: o.id, label: o.label, aiNote: note(o) } : { label: o.label, aiNote: note(o) }));
+      }
+    }
+  }
   return { errors, body };
 }
 
@@ -114,7 +140,7 @@ export function validateForm(form, mode, trait) {
 // field the form has, otherwise a message for the whole form.
 export function serverErrors(err, form) {
   const info = errorDetails(err, "Could not save the trait. Nothing was changed.");
-  const fieldMap = { name: "name", unit: "unit", min: "min", max: "max", options: "options", direction: "form", type: "form" };
+  const fieldMap = { name: "name", unit: "unit", min: "min", max: "max", options: "options", aiHowToJudge: "aiHowToJudge", direction: "form", type: "form" };
   const target = info.field ? fieldMap[info.field] : null;
   if (target && target !== "form") return { [target]: info.message };
   return { form: info.message };
@@ -150,6 +176,7 @@ export default function TraitFormSheet({ mode, trait, preset, onClose, onSubmit 
   const [form, setForm] = useState(() => initialForm(mode === "edit" ? trait : preset, mode));
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const ai = useAiStatus();
   const bodyRef = useRef(null);
   const editing = mode === "edit";
   const titleId = "trait-form-title";
@@ -167,7 +194,7 @@ export default function TraitFormSheet({ mode, trait, preset, onClose, onSubmit 
   const submit = async (e) => {
     e.preventDefault();
     if (saving || !form.type) return;
-    const result = validateForm(form, mode, trait);
+    const result = validateForm(form, mode, trait, ai.enabled);
     setErrors(result.errors);
     if (!result.body) return;
     setSaving(true);
@@ -184,6 +211,12 @@ export default function TraitFormSheet({ mode, trait, preset, onClose, onSubmit 
     if (!label) return;
     set({ options: [...form.options, row(label)], newOpt: "" });
   };
+
+  const setNote = (key, note) => {
+    const apply = (list) => list.map((x) => (x.key === key ? { ...x, note } : x));
+    set(form.type === "scale" ? { levels: apply(form.levels) } : { options: apply(form.options) });
+  };
+  const noteRows = form.type === "scale" ? form.levels : form.type === "category" ? form.options : [];
 
   const labelsOf = useMemo(() => (form.type === "scale" ? form.levels : form.options).map((o) => o.label), [form]);
   const err = (k) => Boolean(errors[k]);
@@ -373,6 +406,8 @@ export default function TraitFormSheet({ mode, trait, preset, onClose, onSubmit 
                   <FormHelperText>Used later when you rank and select.</FormHelperText>
                 </FormControl>
               )}
+
+              {ai.enabled && <TraitAiFields type={form.type} form={form} options={noteRows} errors={errors} onChange={set} onNote={setNote} />}
 
               <TraitPreview type={form.type} name={form.name} unit={form.unit} levels={form.type === "scale" ? labelsOf : []} options={form.type === "category" ? labelsOf : []} />
             </>

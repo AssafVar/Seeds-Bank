@@ -47,8 +47,8 @@ describe("AccountPage", () => {
 
     const nav = screen.getByRole("navigation", { name: "Jump to section" });
     const links = within(nav).getAllByRole("link");
-    expect(links.map((l) => l.textContent)).toEqual(["Details", "Password", "Appearance", "Session", "Delete"]);
-    expect(links.map((l) => l.getAttribute("href"))).toEqual(["#details", "#password", "#appearance", "#session", "#delete"]);
+    expect(links.map((l) => l.textContent)).toEqual(["Details", "Password", "Appearance", "AI help", "Session", "Delete"]);
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["#details", "#password", "#appearance", "#ai", "#session", "#delete"]);
     expect(links[0]).toHaveAttribute("aria-current", "true");
     expect(links[1]).not.toHaveAttribute("aria-current");
   });
