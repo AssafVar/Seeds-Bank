@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
+import AccountAi from "../../components/account/AccountAi";
 import AccountAppearance from "../../components/account/AccountAppearance";
 import AccountBlock from "../../components/account/AccountBlock";
 import AccountDelete from "../../components/account/AccountDelete";
@@ -18,6 +19,7 @@ const SECTIONS = [
   { id: "details", label: "Details", title: "Name and email", description: "How you appear in the app and how you sign in.", Body: AccountDetails },
   { id: "password", label: "Password", title: "Password", description: "Choose a new password. You stay signed in on this device.", Body: AccountPassword },
   { id: "appearance", label: "Appearance", title: "Appearance", description: "Light, dark, or follow your device.", Body: AccountAppearance },
+  { id: "ai", label: "AI help", title: "AI help", description: "Let our AI look at your plant photos. Off until you agree.", Body: AccountAi },
   { id: "offline", label: "Offline", title: "Offline on this phone", description: "Populations saved on this phone for use without signal.", Body: AccountOffline },
   { id: "session", label: "Session", title: "Session", description: "Sign out of Seeds-Bank on this device.", Body: AccountSession },
   { id: "delete", label: "Delete", title: "Delete account", description: "Remove your account for good.", Body: AccountDelete, danger: true },
