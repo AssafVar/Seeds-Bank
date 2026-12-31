@@ -130,6 +130,20 @@ stands for `:`):
 
 The health check is `GET /api/health`. Without `Email__Host` the app runs but sends no email (nothing sends email yet).
 
+If you turn AI on (`Ai__Enabled=true`), three things to know:
+
+- The AI start rate limit (10 starts a minute per user) is kept in memory, **per instance**. With more than one API
+  instance each has its own count. The daily plant cap and the queue size are in the database and are shared.
+- The single AI worker holds a Postgres **session** advisory lock so that only one instance processes the queue. A
+  transaction-mode pooler (PgBouncer in transaction mode, Neon's pooled `-pooler` host) hands out a different
+  connection per transaction and breaks that lock: two instances could then work at once. Point the API at a direct
+  (non-pooled) connection, or run a single API instance.
+- Backlog: `ai_usage_events` (one small row per model call, no content) is append-only so the daily cap cannot be
+  reset. Nothing purges it yet; when a maintenance job exists, delete rows older than 30 to 90 days (the cap only
+  reads today's rows).
+- `appsettings.json` keeps the `System.Net.Http.HttpClient` log category at `Warning`, so the model calls are not
+  logged one by one. Keep it that way in any production override.
+
 After the first deploy, sign in from two different networks to check that the per-IP rate limits see the real client IP
 (`ForwardedHeaders__Enabled`), not the proxy's.
 

@@ -33,14 +33,14 @@ public class AiOptions
     // the version and host cannot show, and every user is asked again. Letters, digits and . _ : -, up to 64.
     public string? ConsentNoticeId { get; set; }
 
-    [Range(1, 600)] public int PerPlantTimeoutSeconds { get; set; } = 300;
+    [Range(1, 600)] public int PerPlantTimeoutSeconds { get; set; } = 600;
     [Range(1, 600)] public int ProposeTimeoutSeconds { get; set; } = 300;
     [Range(1, 60)] public int ConnectTimeoutSeconds { get; set; } = 5;
 
     public const int MaxNumCtx = 32768;
     public const int MaxNumPredict = 2048;
 
-    [Range(512, MaxNumCtx)] public int NumCtx { get; set; } = 6144;
+    [Range(512, MaxNumCtx)] public int NumCtx { get; set; } = 8192;
     [Range(16, MaxNumPredict)] public int NumPredict { get; set; } = 800;
     [Range(0, 64)] public int NumThread { get; set; }
     public string KeepAlive { get; set; } = "30m";
@@ -54,6 +54,9 @@ public class AiOptions
     [Range(1, 100_000)] public int DailyScorePlantsPerUser { get; set; } = 50;
     [Range(1, 1_000)] public int DailyProposeRunsPerUser { get; set; } = 5;
     [Range(1, 100_000)] public int MaxQueuedPlants { get; set; } = 500;
+    // One breeder cannot fill the queue: plants waiting for the AI per user, and single-plant runs waiting per user.
+    [Range(1, 100_000)] public int MaxQueuedPlantsPerUser { get; set; } = 150;
+    [Range(1, 1_000)] public int MaxQueuedPlantRunsPerUser { get; set; } = 20;
     [Range(1, 600)] public int PollSeconds { get; set; } = 5;
     [Range(1, 1_440)] public int ProviderRetryMaxMinutes { get; set; } = 15;
 

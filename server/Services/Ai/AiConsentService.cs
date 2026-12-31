@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SeedsBank.Server.Data;
+using SeedsBank.Server.Models;
 
 namespace SeedsBank.Server.Services.Ai;
 
@@ -66,6 +67,13 @@ public class AiConsentService : IAiConsentService
             if (version != AiHost.RequiredConsentVersion(_options)) return AiConsentOutcome.VersionMismatch;
         }
 
+        // Lock order is always users first, then ai_runs and ai_run_items (the worker's write takes the user row
+        // FOR SHARE first too), so a withdrawal and a write can never deadlock. One transaction, one commit.
+        await using var tx = _db.Database.IsNpgsql() ? await _db.Database.BeginTransactionAsync(ct) : null;
+        if (tx is not null)
+        {
+            await _db.Database.ExecuteSqlAsync($"SELECT 1 FROM users WHERE \"userId\" = {userId} FOR UPDATE", ct);
+        }
         var user = await _db.Users.FirstOrDefaultAsync(u => u.UserId == userId, ct);
         if (user is null) return AiConsentOutcome.NotFound;
 
@@ -80,9 +88,13 @@ public class AiConsentService : IAiConsentService
             user.AiConsentAt = null;
             user.AiConsentVersion = null;
             user.AiConsentNotice = null;
-            // S3 (runs): cancel this user's queued, paused and waiting runs in this same SaveChanges (R-S2-5).
+            // Withdrawing also cancels everything this user has queued, paused, waiting or running, in this same
+            // SaveChanges. A plant being scored right now has its answer discarded by the worker at write time.
+            // Suggestions already written stay (AC-24).
+            await AiRunQueue.CancelActiveRunsAsync(_db, userId, AiErrorCodes.ConsentWithdrawn, _time.GetUtcNow().UtcDateTime, ct);
         }
         await _db.SaveChangesAsync(ct);
+        if (tx is not null) await tx.CommitAsync(ct);
         return AiConsentOutcome.Done;
     }
 }

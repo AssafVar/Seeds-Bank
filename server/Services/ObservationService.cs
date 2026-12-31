@@ -466,7 +466,7 @@ public class ObservationService : IObservationService
             observation.OptionId = value.OptionId;
             observation.ObservedOn = date;
             observation.Source = source;
-            if (wasAi) observation.Confirmed = true;
+            if (wasAi) ConfirmedByBreeder(observation, _time.GetUtcNow().UtcDateTime);
             observation.Note = note;
             await ServiceWrites.TouchProjectAsync(_db, projectId, _time.GetUtcNow().UtcDateTime);
             await _db.SaveChangesAsync();
@@ -515,7 +515,7 @@ public class ObservationService : IObservationService
                     observation.OptionId = v.OptionId;
                     observation.Source = ObservationSources.Typed;
                 }
-                observation.Confirmed = true;
+                ConfirmedByBreeder(observation, _time.GetUtcNow().UtcDateTime);
                 await ServiceWrites.TouchProjectAsync(_db, projectId, _time.GetUtcNow().UtcDateTime);
                 await _db.SaveChangesAsync();
                 return true;
@@ -523,6 +523,18 @@ public class ObservationService : IObservationService
         }
 
         return ToDto(observation, trait.Options.ToDictionary(o => o.Id, o => o.Label));
+    }
+
+    // The breeder accepted or replaced an AI suggestion: it is confirmed now, the model's confidence, reason and run
+    // are cleared (they described a guess nobody stands behind any more), and the moment is kept for the ranking's
+    // "targets moved" marker. The reserved client id stays: it is what makes a retry of this confirm idempotent.
+    private static void ConfirmedByBreeder(PlantObservation observation, DateTime now)
+    {
+        observation.Confirmed = true;
+        observation.AiConfidence = null;
+        observation.AiReason = null;
+        observation.AiRunId = null;
+        observation.ConfirmedAt = now;
     }
 
     // ---- delete ----
@@ -574,6 +586,8 @@ public class ObservationService : IObservationService
         Note = o.Note,
         CreatedAt = o.CreatedAt,
         ClientId = o.ClientId,
+        AiConfidence = o.AiConfidence,
+        AiReason = o.AiReason,
     };
 }
 

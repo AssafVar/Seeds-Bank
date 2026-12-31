@@ -125,6 +125,8 @@ public class AiConsentMigrationTests
             {
                 ProjectId = p, PlantId = pl.PlantId, TraitId = colour.Id, OptionId = colour.Options[1].Id, ObservedOn = on,
                 Source = ObservationSources.AiSuggested, Confirmed = confirmed, CreatedAt = DateTime.UtcNow,
+                // M2 (AddAiRuns): an unconfirmed suggestion always carries the model's confidence.
+                AiConfidence = confirmed ? null : "low",
             });
         }
         await db.SaveChangesAsync();
