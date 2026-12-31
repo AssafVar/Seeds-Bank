@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Options;
+using SeedsBank.Server.Data;
 using SeedsBank.Server.DTOs;
 
 namespace SeedsBank.Server.Services.Ai;
@@ -14,9 +15,11 @@ public class AiStatusService : IAiStatusService
     private readonly IAiVisionClient _client;
     private readonly TimeProvider _time;
     private readonly IAiConsentService _consent;
+    private readonly AppDbContext _db;
 
-    public AiStatusService(IOptions<AiOptions> options, IAiVisionClient client, TimeProvider time, IAiConsentService consent)
+    public AiStatusService(IOptions<AiOptions> options, IAiVisionClient client, TimeProvider time, IAiConsentService consent, AppDbContext db)
     {
+        _db = db;
         _options = options.Value;
         _client = client;
         _time = time;
@@ -38,7 +41,8 @@ public class AiStatusService : IAiStatusService
             ConsentVersion = consent.StoredVersion,
             RequiredVersion = AiHost.RequiredConsentVersion(_options),
             DailyLimit = _options.DailyScorePlantsPerUser,
-            UsedToday = 0,
+            // The caller's own plants the AI finished today (UTC day), the number the daily limit counts.
+            UsedToday = (await AiRunQueue.UsageTodayAsync(_db, userId, now, ct)).Done,
             ResetsAt = DateTime.SpecifyKind(now.Date.AddDays(1), DateTimeKind.Utc),
         };
     }

@@ -210,7 +210,7 @@ public class AiConsentTests
         var o = Opts();
         var client = new Mock<IAiVisionClient>();
         client.Setup(c => c.IsReachableAsync(It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        AiStatusService Status(AiOptions options) => new(Options.Create(options), client.Object, new TestClock(), Service(db, options));
+        AiStatusService Status(AiOptions options) => new(Options.Create(options), client.Object, new TestClock(), Service(db, options), db);
 
         var none = await Status(o).GetStatusAsync("u1", default);
         Assert.Equal((false, (int?)null, 1), (none.Consent, none.ConsentVersion, none.RequiredVersion));

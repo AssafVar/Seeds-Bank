@@ -20,8 +20,9 @@ public class AiStatusTests
     private static AiStatusService Service(AiOptions o, IAiVisionClient client, TimeProvider? time = null)
     {
         var clock = time ?? new TestClock();
-        var consent = new AiConsentService(TestDbContextFactory.Create(), Options.Create(o), clock);
-        return new(Options.Create(o), client, clock, consent);
+        var db = TestDbContextFactory.Create();
+        var consent = new AiConsentService(db, Options.Create(o), clock);
+        return new(Options.Create(o), client, clock, consent, db);
     }
 
     [Fact]

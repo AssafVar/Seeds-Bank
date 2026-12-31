@@ -74,6 +74,21 @@ public class FakeFileStorage : IFileStorage
         }
     }
 
+    // Keys opened for reading, and a switch to play an outage.
+    public List<string> OpenedKeys { get; } = new();
+    public bool FailOpen { get; set; }
+
+    public Task<Stream> OpenReadAsync(string key, CancellationToken ct = default)
+    {
+        if (FailOpen) throw new IOException("storage is down");
+        lock (Objects)
+        {
+            OpenedKeys.Add(key);
+            if (!Objects.TryGetValue(key, out var stored)) throw new FileNotFoundException("The object is not in the storage.");
+            return Task.FromResult<Stream>(new MemoryStream(stored.Bytes, writable: false));
+        }
+    }
+
     public async IAsyncEnumerable<StoredObjectInfo> ListAsync(
         string prefix, [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct = default)
     {

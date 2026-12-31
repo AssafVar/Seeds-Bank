@@ -23,6 +23,11 @@ public class ObservationDto
 
     // The id the client sent with the value, or null.
     public Guid? ClientId { get; set; }
+
+    // Only on an AI suggestion nobody has confirmed: the model's own guess ("low", "medium", "high"; not checked by
+    // anyone) and its one-sentence reason. Null for every other value.
+    public string? AiConfidence { get; set; }
+    public string? AiReason { get; set; }
 }
 
 // The newest observation of one trait on a plant (newest = latest observed

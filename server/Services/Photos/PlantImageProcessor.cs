@@ -64,6 +64,15 @@ public interface IPlantImageProcessor
     /// Throws PedigreeException (invalid_image, image_too_large, file_too_large, image_busy).
     /// </summary>
     Task<ProcessedImage> ProcessAsync(Stream upload, CancellationToken ct = default);
+
+    /// <summary>
+    /// For the AI worker: shrinks a STORED picture to at most longEdge pixels on its long edge and re-encodes it as a
+    /// JPEG, in memory. Same gates as an upload (size cap, magic bytes, header limits, decode slot and deadline), so
+    /// nothing of the original container survives and the AI cannot starve uploads. Throws PedigreeException
+    /// (invalid_image, image_too_large, file_too_large, image_busy).
+    /// </summary>
+    Task<byte[]> ResizeForAiAsync(Stream stored, int longEdge, int quality, CancellationToken ct = default) =>
+        throw new NotSupportedException();
 }
 
 // The Skia implementation. The order is the security control: size, then magic
@@ -84,7 +93,16 @@ public sealed class SkiaPlantImageProcessor : IPlantImageProcessor, IDisposable
 
     internal SemaphoreSlim Slots => _slots;
 
-    public async Task<ProcessedImage> ProcessAsync(Stream upload, CancellationToken ct = default)
+    // A stored picture is a 1600 px re-encode of a few hundred KB; one larger than this is skipped, not sent.
+    internal const int MaxStoredBytesForAi = 5 * 1024 * 1024;
+
+    public Task<ProcessedImage> ProcessAsync(Stream upload, CancellationToken ct = default) =>
+        RunAsync(upload, _options.MaxFileBytes, bytes => TestHook is null ? Encode(bytes) : TestHook(bytes), ct);
+
+    public Task<byte[]> ResizeForAiAsync(Stream stored, int longEdge, int quality, CancellationToken ct = default) =>
+        RunAsync(stored, Math.Min(_options.MaxFileBytes, MaxStoredBytesForAi), bytes => ResizeForAi(bytes, longEdge, quality), ct);
+
+    private async Task<T> RunAsync<T>(Stream upload, int maxBytes, Func<byte[], T> work, CancellationToken ct)
     {
         // 1. The bytes, never more than the cap (a lying length cannot make us buffer more).
         var buffer = new MemoryStream();
@@ -92,7 +110,7 @@ public sealed class SkiaPlantImageProcessor : IPlantImageProcessor, IDisposable
         int read;
         while ((read = await upload.ReadAsync(chunk, ct)) > 0)
         {
-            if (buffer.Length + read > _options.MaxFileBytes) throw FileTooLarge();
+            if (buffer.Length + read > maxBytes) throw FileTooLarge();
             buffer.Write(chunk, 0, read);
         }
         var bytes = buffer.ToArray();
@@ -106,12 +124,12 @@ public sealed class SkiaPlantImageProcessor : IPlantImageProcessor, IDisposable
         var timeout = TimeSpan.FromSeconds(Math.Max(1, _options.TimeoutSeconds));
         if (!await _slots.WaitAsync(timeout, ct)) throw Busy();
 
-        Task<ProcessedImage> job;
+        Task<T> job;
         try
         {
             job = Task.Run(() =>
             {
-                try { return TestHook is null ? Encode(bytes) : TestHook(bytes); }
+                try { return work(bytes); }
                 finally { _slots.Release(); }
             }, CancellationToken.None);
         }
@@ -131,30 +149,59 @@ public sealed class SkiaPlantImageProcessor : IPlantImageProcessor, IDisposable
         return await job;
     }
 
+    private byte[] ResizeForAi(byte[] bytes, int longEdge, int quality)
+    {
+        try
+        {
+            using var source = Decode(bytes, out var origin);
+            var swap = origin >= SKEncodedOrigin.LeftTop;
+            using var small = Render(source, origin, swap ? source.Height : source.Width, swap ? source.Width : source.Height, longEdge);
+            return JpegBytes(small, quality);
+        }
+        catch (PedigreeException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            throw Invalid();
+        }
+    }
+
+    // The header first (size and frame count, before a single pixel is decoded), then the whole picture. A picture
+    // that does not decode completely (a cut-off upload, a corrupt file) is refused, not shown half grey.
+    private SKBitmap Decode(byte[] bytes, out SKEncodedOrigin origin)
+    {
+        using var data = SKData.CreateCopy(bytes);
+        using var codec = SKCodec.Create(data);
+        if (codec is null) throw Invalid();
+
+        var info = codec.Info;
+        if (info.Width <= 0 || info.Height <= 0) throw Invalid();
+        if (info.Width > _options.MaxSide || info.Height > _options.MaxSide
+            || (long)info.Width * info.Height > _options.MaxPixels)
+        {
+            throw new PedigreeException(null, PedigreeCodes.ImageTooLarge,
+                $"That picture is too big. Use one of up to {_options.MaxPixels / 1_000_000} megapixels.");
+        }
+        if (codec.FrameCount > 1) throw Invalid();
+
+        origin = codec.EncodedOrigin;
+        var pixelInfo = new SKImageInfo(info.Width, info.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+        var source = new SKBitmap(pixelInfo);
+        if (codec.GetPixels(pixelInfo, source.GetPixels()) != SKCodecResult.Success)
+        {
+            source.Dispose();
+            throw Invalid();
+        }
+        return source;
+    }
+
     private ProcessedImage Encode(byte[] bytes)
     {
         try
         {
-            using var data = SKData.CreateCopy(bytes);
-            // The header only: size and frame count, before a single pixel is decoded.
-            using var codec = SKCodec.Create(data);
-            if (codec is null) throw Invalid();
-
-            var info = codec.Info;
-            if (info.Width <= 0 || info.Height <= 0) throw Invalid();
-            if (info.Width > _options.MaxSide || info.Height > _options.MaxSide
-                || (long)info.Width * info.Height > _options.MaxPixels)
-            {
-                throw new PedigreeException(null, PedigreeCodes.ImageTooLarge,
-                    $"That picture is too big. Use one of up to {_options.MaxPixels / 1_000_000} megapixels.");
-            }
-            if (codec.FrameCount > 1) throw Invalid();
-
-            var origin = codec.EncodedOrigin;
-            // A picture that does not decode completely (a cut-off upload, a corrupt file) is refused, not shown half grey.
-            var pixelInfo = new SKImageInfo(info.Width, info.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
-            using var source = new SKBitmap(pixelInfo);
-            if (codec.GetPixels(pixelInfo, source.GetPixels()) != SKCodecResult.Success) throw Invalid();
+            using var source = Decode(bytes, out var origin);
 
             var swap = origin >= SKEncodedOrigin.LeftTop;
             var orientedWidth = swap ? source.Height : source.Width;

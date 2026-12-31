@@ -23,6 +23,254 @@ namespace SeedsBank.Server.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "citext");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("SeedsBank.Server.Models.AiRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("CancelRequested")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("cancel_requested");
+
+                    b.Property<int>("DoneItems")
+                        .HasColumnType("integer")
+                        .HasColumnName("done_items");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("error_code");
+
+                    b.Property<int>("FailedItems")
+                        .HasColumnType("integer")
+                        .HasColumnName("failed_items");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("model");
+
+                    b.Property<bool>("NotifyEmail")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("notify_email");
+
+                    b.Property<DateTime?>("PausedUntil")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("paused_until");
+
+                    b.Property<string>("PlantId")
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("plant_id");
+
+                    b.Property<int?>("PopulationId")
+                        .HasColumnType("integer")
+                        .HasColumnName("population_id");
+
+                    b.Property<string>("ProjectId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("project_id");
+
+                    b.Property<short>("PromptVersion")
+                        .HasColumnType("smallint")
+                        .HasColumnName("prompt_version");
+
+                    b.Property<string>("ProposalJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("proposal");
+
+                    b.Property<DateTime>("QueuedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("queued_at");
+
+                    b.Property<int>("SkippedItems")
+                        .HasColumnType("integer")
+                        .HasColumnName("skipped_items");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TotalItems")
+                        .HasColumnType("integer")
+                        .HasColumnName("total_items");
+
+                    b.Property<string>("TraitIdsJson")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("trait_ids");
+
+                    b.Property<DateTime?>("UnavailableSince")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("unavailable_since");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProjectId", "PlantId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ai_runs_one_active_plant_run")
+                        .HasFilter("kind = 'plant' AND status IN ('queued', 'running', 'waiting_for_ai', 'paused_cap')");
+
+                    b.HasIndex("ProjectId", "PopulationId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_ai_runs_one_active_population_run")
+                        .HasFilter("kind IN ('propose', 'score') AND status IN ('queued', 'running', 'waiting_for_ai', 'paused_cap')");
+
+                    b.HasIndex("Status", "QueuedAt");
+
+                    b.HasIndex("UserId", "Status");
+
+                    b.HasIndex("ProjectId", "PopulationId", "QueuedAt")
+                        .IsDescending(false, false, true);
+
+                    b.ToTable("ai_runs", t =>
+                        {
+                            t.HasCheckConstraint("CK_ai_runs_counts", "total_items >= 0 AND done_items >= 0 AND failed_items >= 0 AND skipped_items >= 0");
+
+                            t.HasCheckConstraint("CK_ai_runs_kind", "kind IN ('propose', 'score', 'plant')");
+
+                            t.HasCheckConstraint("CK_ai_runs_status", "status IN ('queued', 'running', 'waiting_for_ai', 'paused_cap', 'awaiting_approval', 'done', 'done_with_errors', 'cancelled', 'failed', 'approved')");
+                        });
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.AiRunItem", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<short>("Attempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)0)
+                        .HasColumnName("attempts");
+
+                    b.Property<int?>("DurationMs")
+                        .HasColumnType("integer")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<string>("ErrorCode")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("error_code");
+
+                    b.Property<DateTime?>("FinishedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("finished_at");
+
+                    b.Property<DateTime?>("LeaseUntil")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("lease_until");
+
+                    b.Property<string>("PlantId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("plant_id");
+
+                    b.Property<string>("ProjectId")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)")
+                        .HasColumnName("project_id");
+
+                    b.Property<Guid>("RunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("run_id");
+
+                    b.Property<DateTime?>("StartedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FinishedAt")
+                        .HasDatabaseName("IX_ai_run_items_finished_at_counted")
+                        .HasFilter("status IN ('done', 'failed')");
+
+                    b.HasIndex("ProjectId", "PlantId");
+
+                    b.HasIndex("RunId", "PlantId")
+                        .IsUnique();
+
+                    b.HasIndex("RunId", "ProjectId");
+
+                    b.HasIndex("Status", "RunId");
+
+                    b.ToTable("ai_run_items", t =>
+                        {
+                            t.HasCheckConstraint("CK_ai_run_items_status", "status IN ('pending', 'running', 'done', 'no_photos', 'failed', 'skipped_confirmed', 'cancelled')");
+                        });
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.AiUsageEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateTime>("At")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("at");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("outcome");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("UserId", "At");
+
+                    b.ToTable("ai_usage_events");
+                });
+
             modelBuilder.Entity("SeedsBank.Server.Models.Field", b =>
                 {
                     b.Property<int>("Id")
@@ -372,6 +620,20 @@ namespace SeedsBank.Server.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<string>("AiConfidence")
+                        .HasMaxLength(6)
+                        .HasColumnType("character varying(6)")
+                        .HasColumnName("ai_confidence");
+
+                    b.Property<string>("AiReason")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("ai_reason");
+
+                    b.Property<Guid?>("AiRunId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("ai_run_id");
+
                     b.Property<bool?>("BoolValue")
                         .HasColumnType("boolean")
                         .HasColumnName("bool_value");
@@ -385,6 +647,10 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true)
                         .HasColumnName("confirmed");
+
+                    b.Property<DateTime?>("ConfirmedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("confirmed_at");
 
                     b.Property<DateTime>("CreatedAt")
                         .ValueGeneratedOnAdd()
@@ -437,6 +703,8 @@ namespace SeedsBank.Server.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("AiRunId");
+
                     b.HasIndex("ProjectId", "ClientId")
                         .IsUnique()
                         .HasFilter("client_id IS NOT NULL");
@@ -452,6 +720,12 @@ namespace SeedsBank.Server.Migrations
 
                     b.ToTable("plant_observations", t =>
                         {
+                            t.HasCheckConstraint("CK_plant_observations_ai_confidence", "ai_confidence IS NULL OR ai_confidence IN ('low', 'medium', 'high')");
+
+                            t.HasCheckConstraint("CK_plant_observations_ai_reason_length", "ai_reason IS NULL OR char_length(ai_reason) <= 300");
+
+                            t.HasCheckConstraint("CK_plant_observations_ai_unconfirmed_confidence", "source <> 'ai_suggested' OR confirmed OR ai_confidence IS NOT NULL");
+
                             t.HasCheckConstraint("CK_plant_observations_one_value", "num_nonnulls(numeric_value, text_value, bool_value, option_id) = 1");
 
                             t.HasCheckConstraint("CK_plant_observations_source", "source IN ('typed', 'measured', 'ai_suggested')");
@@ -1471,6 +1745,53 @@ namespace SeedsBank.Server.Migrations
                     b.ToTable("workers");
                 });
 
+            modelBuilder.Entity("SeedsBank.Server.Models.AiRun", b =>
+                {
+                    b.HasOne("SeedsBank.Server.Models.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SeedsBank.Server.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SeedsBank.Server.Models.Population", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "PopulationId")
+                        .HasPrincipalKey("ProjectId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.AiRunItem", b =>
+                {
+                    b.HasOne("SeedsBank.Server.Models.ProjectItem", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId", "PlantId")
+                        .HasPrincipalKey("ProjectId", "PlantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SeedsBank.Server.Models.AiRun", null)
+                        .WithMany()
+                        .HasForeignKey("RunId", "ProjectId")
+                        .HasPrincipalKey("Id", "ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("SeedsBank.Server.Models.AiUsageEvent", b =>
+                {
+                    b.HasOne("SeedsBank.Server.Models.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("SeedsBank.Server.Models.Field", b =>
                 {
                     b.HasOne("SeedsBank.Server.Models.Field", "Parent")
@@ -1536,6 +1857,11 @@ namespace SeedsBank.Server.Migrations
 
             modelBuilder.Entity("SeedsBank.Server.Models.PlantObservation", b =>
                 {
+                    b.HasOne("SeedsBank.Server.Models.AiRun", null)
+                        .WithMany()
+                        .HasForeignKey("AiRunId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("SeedsBank.Server.Models.ProjectItem", null)
                         .WithMany()
                         .HasForeignKey("ProjectId", "PlantId")

@@ -3,7 +3,9 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
 using SeedsBank.Server.Services.Ai;
+using SeedsBank.Server.Tests.Photos;
 
 namespace SeedsBank.Server.Tests.Ai;
 
@@ -470,5 +472,58 @@ public class OllamaVisionClientTests
         var (client, stub, _, _) = Make();
         stub.Respond = (_, _) => throw new HttpRequestException("down");
         Assert.False(await client.IsReachableAsync(CancellationToken.None));
+    }
+
+    // ---- what the real request body contains (the consent notice's promise) ----
+
+    [Fact]
+    public async Task A_plant_run_sends_exactly_the_documented_body_and_no_user_project_field_plant_or_location_text()
+    {
+        var w = await AiWorld.NewAsync(photos: 0);
+        var user = await w.Db.Users.SingleAsync(u => u.UserId == AiWorld.User);
+        user.UserName = "Zelda Quartermain";
+        user.Email = "zelda.quartermain@example.org";
+        (await w.Db.Projects.SingleAsync(p => p.ProjectId == AiWorld.Project)).ProjectName = "Hilltop-Orchard-Trial-77";
+        await w.Db.SaveChangesAsync();
+        await w.S.Fields.CreateAsync(AiWorld.Project, new SeedsBank.Server.DTOs.FieldRequest
+        {
+            Name = "Back-Meadow-Plot-9", ShapeType = "rectangle", LandWidth = 10, LandLength = 10, PlantSpacing = 1, RowSpacing = 1,
+        });
+        await w.AddPhotoAsync(w.Plant, bytes: PhotoFixtures.JpegWithMetadata(1400, 900));
+
+        var (client, stub, _, _) = Make(new AiOptions
+        {
+            Enabled = true, BaseUrl = "http://localhost:11435", Model = "qwen3-vl:4b-instruct", NumThread = 4, KeepAlive = "30m",
+        });
+        var processor = w.ProcessorOn(w.Db, client);
+        await w.StartAsync();
+
+        await processor.RunNextAsync(default);
+
+        var request = Assert.Single(stub.Requests, r => r.Uri.AbsolutePath == "/api/chat");
+        Assert.Equal(HttpMethod.Post, request.Method);
+        Assert.Null(request.Auth);
+        var body = JsonNode.Parse(request.Body!)!.AsObject();
+        Assert.Equal(["format", "keep_alive", "messages", "model", "options", "stream", "think"], body.Select(p => p.Key).Order().ToArray());
+        Assert.Equal(["num_ctx", "num_predict", "num_thread", "temperature"], body["options"]!.AsObject().Select(p => p.Key).Order().ToArray());
+        var messages = body["messages"]!.AsArray();
+        Assert.Equal(["system", "user"], messages.Select(m => m!["role"]!.GetValue<string>()).ToArray());
+        Assert.Equal(["content", "images", "role"], messages[1]!.AsObject().Select(p => p.Key).Order().ToArray());
+        var image = Assert.Single(messages[1]!["images"]!.AsArray()).GetValue<string>();
+        var jpeg = Convert.FromBase64String(image);
+        Assert.False(PhotoFixtures.Contains(jpeg, "Exif"));
+        Assert.False(PhotoFixtures.Contains(jpeg, PhotoFixtures.Secret));
+
+        // The text parts (everything but the base64 picture) hold none of the seeded identities.
+        var text = request.Body!.Replace(image, "");
+        foreach (var word in new[]
+        {
+            "Zelda", "Quartermain", "zelda.quartermain", "example.org", "Hilltop", "Orchard", "Back-Meadow", "Plot-9",
+            "TAG-SECRET-1", w.Plant.PlantId, AiWorld.Project, AiWorld.User, "u1@example.com", PhotoFixtures.Secret,
+        })
+        {
+            Assert.DoesNotContain(word, text);
+        }
+        Assert.Contains("Colour", text);
     }
 }

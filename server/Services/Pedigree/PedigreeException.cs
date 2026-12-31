@@ -49,6 +49,13 @@ public static class PedigreeCodes
 
     // AI suggestions (step 9).
     public const string AiTraitType = "ai_trait_type";
+    public const string AiUnavailable = "ai_unavailable";
+    public const string AiConsentRequired = "ai_consent_required";
+    public const string NoPhotos = "no_photos";
+    public const string NoAiTraits = "no_ai_traits";
+    public const string RunActive = "run_active";
+    public const string QueueFull = "queue_full";
+    public const string NothingToRetry = "nothing_to_retry";
 
     // Selection decisions (step 4).
     public const string PlantNotInPopulation = "plant_not_in_population";

@@ -77,6 +77,13 @@ public class RateLimitOptions
 
     [Range(1, 86_400)]
     public int AiWindowSeconds { get; set; } = 60;
+
+    // Starting (or retrying) an AI run, per signed-in user: a tighter budget than the reads.
+    [Range(1, 100_000)]
+    public int AiStartPermitLimit { get; set; } = 10;
+
+    [Range(1, 86_400)]
+    public int AiStartWindowSeconds { get; set; } = 60;
 }
 
 // Per-account backoff for failed logins, on top of the per-IP limit. Section "LoginThrottle".

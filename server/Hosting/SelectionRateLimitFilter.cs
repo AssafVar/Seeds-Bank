@@ -191,6 +191,28 @@ public sealed class AiRateLimiter : IDisposable
     public void Dispose() => _limiter.Dispose();
 }
 
+// Starting or retrying an AI run (each can queue minutes of CPU work), per signed-in user. Its own budget.
+public sealed class AiStartRateLimiter : IDisposable
+{
+    private readonly PartitionedRateLimiter<string> _limiter;
+
+    public AiStartRateLimiter(IOptions<RateLimitOptions> options)
+    {
+        var o = options.Value;
+        _limiter = PartitionedRateLimiter.Create<string, string>(userId =>
+            RateLimitPartition.GetFixedWindowLimiter(userId, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = o.AiStartPermitLimit,
+                Window = TimeSpan.FromSeconds(o.AiStartWindowSeconds),
+                QueueLimit = 0,
+            }));
+    }
+
+    public RateLimitLease Acquire(string userId) => _limiter.AttemptAcquire(userId);
+
+    public void Dispose() => _limiter.Dispose();
+}
+
 public abstract class UserRateLimitFilterBase : IActionFilter
 {
     private readonly Func<string, RateLimitLease> _acquire;
@@ -221,6 +243,11 @@ public abstract class UserRateLimitFilterBase : IActionFilter
 public class AiRateLimitFilter : UserRateLimitFilterBase
 {
     public AiRateLimitFilter(AiRateLimiter limiter) : base(limiter.Acquire) { }
+}
+
+public class AiStartRateLimitFilter : UserRateLimitFilterBase
+{
+    public AiStartRateLimitFilter(AiStartRateLimiter limiter) : base(limiter.Acquire) { }
 }
 
 public class SelectionRateLimitFilter : UserRateLimitFilterBase
