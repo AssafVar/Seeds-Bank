@@ -335,6 +335,7 @@ public class AppDbContext : DbContext
             e.Property(r => r.ProposalJson).HasColumnType("jsonb");
             e.Property(r => r.CancelRequested).HasDefaultValue(false);
             e.Property(r => r.NotifyEmail).HasDefaultValue(false);
+            e.Property(r => r.SynthesisAttempts).HasDefaultValue((short)0);
             e.HasIndex(r => new { r.Status, r.QueuedAt });
             e.HasIndex(r => new { r.UserId, r.Status });
             e.HasIndex(r => new { r.ProjectId, r.PopulationId, r.QueuedAt }).IsDescending(false, false, true);
@@ -371,6 +372,7 @@ public class AppDbContext : DbContext
                 .HasPrincipalKey(p => new { p.ProjectId, p.PlantId })
                 .OnDelete(DeleteBehavior.Cascade);
             e.Property(i => i.Attempts).HasDefaultValue((short)0);
+            e.Property(i => i.Description).HasMaxLength(AiRunItem.MaxDescriptionLength);
             e.HasIndex(i => new { i.RunId, i.PlantId }).IsUnique();
             e.HasIndex(i => new { i.Status, i.RunId });
             e.HasIndex(i => i.FinishedAt).HasDatabaseName("IX_ai_run_items_finished_at_counted").HasFilter("status IN ('done', 'failed')");

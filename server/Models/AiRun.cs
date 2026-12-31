@@ -62,6 +62,8 @@ public static class AiErrorCodes
     public const string NoReadablePhotos = "no_readable_photos";
     public const string AiUnavailable = "ai_unavailable";
     public const string ConsentWithdrawn = "consent_withdrawn";
+    // A proposal run that could describe fewer than two plants.
+    public const string NotEnoughPlants = "not_enough_plants";
 }
 
 // One AI job: a single plant today ("plant"); a population proposal or scoring run later (step 9, S4).
@@ -153,6 +155,11 @@ public class AiRun
     [Column("notify_email")]
     public bool NotifyEmail { get; set; }
 
+    // Proposal runs: how many times the text-only synthesis call has failed (it is retried like a plant, up to
+    // Ai:MaxAttempts). Zero for every other run.
+    [Column("synthesis_attempts")]
+    public short SynthesisAttempts { get; set; }
+
     [NotMapped]
     public IReadOnlyList<int> TraitIds
     {
@@ -202,6 +209,15 @@ public class AiRunItem
     [Column("error_code")]
     [MaxLength(40)]
     public string? ErrorCode { get; set; }
+
+    // Proposal runs only: what the model said about this plant (fixed slots of short plain text, JSON), kept just
+    // until the run's synthesis has written the proposal, then deleted. Never logged, never returned by any
+    // endpoint, never part of a DTO.
+    [Column("description")]
+    [MaxLength(AiRunItem.MaxDescriptionLength)]
+    public string? Description { get; set; }
+
+    public const int MaxDescriptionLength = 2000;
 }
 
 // One call that reached the model (or was abandoned in flight), kept apart from runs and items on purpose: retry,

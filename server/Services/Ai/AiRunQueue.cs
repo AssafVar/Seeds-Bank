@@ -39,27 +39,49 @@ public static class AiRunQueue
     public static async Task<int> CancelActiveRunsAsync(AppDbContext db, string userId, string errorCode, DateTime now, CancellationToken ct)
     {
         var runs = await db.AiRuns.Where(r => r.UserId == userId && AiRunStatuses.Active.Contains(r.Status)).ToListAsync(ct);
-        if (runs.Count == 0) return 0;
-
         var ids = runs.Select(r => r.Id).ToList();
-        var items = await db.AiRunItems
-            .Where(i => ids.Contains(i.RunId) && (i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Running))
-            .ToListAsync(ct);
-        foreach (var item in items)
+        if (runs.Count > 0)
         {
-            item.Status = AiItemStatuses.Cancelled;
-            item.LeaseUntil = null;
-            item.FinishedAt = now;
+            var items = await db.AiRunItems
+                .Where(i => ids.Contains(i.RunId) && (i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Running))
+                .ToListAsync(ct);
+            foreach (var item in items)
+            {
+                item.Status = AiItemStatuses.Cancelled;
+                item.LeaseUntil = null;
+                item.FinishedAt = now;
+            }
+            foreach (var run in runs)
+            {
+                run.Status = AiRunStatuses.Cancelled;
+                run.CancelRequested = true;
+                run.ErrorCode = errorCode;
+                run.PausedUntil = null;
+                run.FinishedAt = now;
+            }
         }
-        foreach (var run in runs)
+
+        // Drafts waiting for approval are gone too (the draft is AI text about the user's plants), and nothing the model
+        // said about a plant stays on any proposal run of this user, failed ones included.
+        var drafts = await db.AiRuns.Where(r => r.UserId == userId && r.Kind == AiRunKinds.Propose && r.Status == AiRunStatuses.AwaitingApproval).ToListAsync(ct);
+        foreach (var run in drafts)
         {
             run.Status = AiRunStatuses.Cancelled;
             run.CancelRequested = true;
             run.ErrorCode = errorCode;
-            run.PausedUntil = null;
+            run.ProposalJson = null;
             run.FinishedAt = now;
         }
-        return runs.Count;
+        var proposalRunIds = await db.AiRuns.Where(r => r.UserId == userId && r.Kind == AiRunKinds.Propose).Select(r => r.Id).ToListAsync(ct);
+        await ClearDescriptionsAsync(db, proposalRunIds, ct);
+        return runs.Count + drafts.Count;
+    }
+
+    // Deletes what a proposal run's items keep of the model's descriptions. Saved by the caller.
+    public static async Task ClearDescriptionsAsync(AppDbContext db, IReadOnlyCollection<Guid> runIds, CancellationToken ct)
+    {
+        var rows = await db.AiRunItems.Where(i => runIds.Contains(i.RunId) && i.Description != null).ToListAsync(ct);
+        foreach (var item in rows) item.Description = null;
     }
 
     // Sets the progress counters from the items (one grouped query) and returns how many are still open.
