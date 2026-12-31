@@ -35,6 +35,9 @@ public class AppDbContext : DbContext
     public DbSet<Sowing> Sowings => Set<Sowing>();
     public DbSet<SowingItem> SowingItems => Set<SowingItem>();
     public DbSet<SowingPopulation> SowingPopulations => Set<SowingPopulation>();
+    public DbSet<AiRun> AiRuns => Set<AiRun>();
+    public DbSet<AiRunItem> AiRunItems => Set<AiRunItem>();
+    public DbSet<AiUsageEvent> AiUsageEvents => Set<AiUsageEvent>();
 
     // Every DateTime is a UTC wall-clock value or a calendar date, stored
     // without a zone (the server never converts between zones). Reads come
@@ -115,6 +118,7 @@ public class AppDbContext : DbContext
         ConfigureSeeds(modelBuilder);
         ConfigurePhotos(modelBuilder);
         ConfigureSowings(modelBuilder);
+        ConfigureAiRuns(modelBuilder);
     }
 
     // Lines, populations, plants. Everything inside a project's tree cascades
@@ -293,12 +297,86 @@ public class AppDbContext : DbContext
             e.Property(o => o.NumericValue).HasPrecision(18, 6);
             e.Property(o => o.Confirmed).HasDefaultValue(true);
             e.Property(o => o.CreatedAt).HasDefaultValueSql("now() at time zone 'utc'");
+            // The run that wrote an AI suggestion; deleting the run keeps the observation (the column is cleared).
+            e.HasOne<AiRun>().WithMany().HasForeignKey(o => o.AiRunId).OnDelete(DeleteBehavior.SetNull);
             e.ToTable(t =>
             {
+                t.HasCheckConstraint("CK_plant_observations_ai_confidence", "ai_confidence IS NULL OR ai_confidence IN ('low', 'medium', 'high')");
+                t.HasCheckConstraint("CK_plant_observations_ai_reason_length", "ai_reason IS NULL OR char_length(ai_reason) <= 300");
+                // An AI suggestion nobody confirmed always carries the model's confidence; once confirmed the AI
+                // metadata is cleared.
+                t.HasCheckConstraint("CK_plant_observations_ai_unconfirmed_confidence",
+                    "source <> 'ai_suggested' OR confirmed OR ai_confidence IS NOT NULL");
                 t.HasCheckConstraint("CK_plant_observations_one_value",
                     "num_nonnulls(numeric_value, text_value, bool_value, option_id) = 1");
                 t.HasCheckConstraint("CK_plant_observations_text_length", "text_value IS NULL OR char_length(text_value) <= 500");
                 t.HasCheckConstraint("CK_plant_observations_source", $"source IN ({SqlList(ObservationSources.All)})");
+            });
+        });
+    }
+
+    // AI runs (step 9): a queue in the database. A run belongs to a project (and a population, for the later
+    // population runs) and to the user who started it; its items are plants of the same project.
+    private static void ConfigureAiRuns(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AiRun>(e =>
+        {
+            e.HasKey(r => r.Id);
+            e.Property(r => r.Id).ValueGeneratedNever();
+            e.HasOne<Project>().WithMany().HasForeignKey(r => r.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<User>().WithMany().HasForeignKey(r => r.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<Population>().WithMany()
+                .HasForeignKey(r => new { r.ProjectId, r.PopulationId })
+                .HasPrincipalKey(p => new { p.ProjectId, p.Id })
+                .OnDelete(DeleteBehavior.Cascade);
+            // Lets an item point at (run, project): an item can never name a plant of another project than its run.
+            e.HasAlternateKey(r => new { r.Id, r.ProjectId });
+            e.Property(r => r.TraitIdsJson).HasColumnType("jsonb");
+            e.Property(r => r.ProposalJson).HasColumnType("jsonb");
+            e.Property(r => r.CancelRequested).HasDefaultValue(false);
+            e.Property(r => r.NotifyEmail).HasDefaultValue(false);
+            e.HasIndex(r => new { r.Status, r.QueuedAt });
+            e.HasIndex(r => new { r.UserId, r.Status });
+            e.HasIndex(r => new { r.ProjectId, r.PopulationId, r.QueuedAt }).IsDescending(false, false, true);
+            // One active population run at a time (a plant run is exempt).
+            e.HasIndex(r => new { r.ProjectId, r.PopulationId }).IsUnique()
+                .HasDatabaseName("IX_ai_runs_one_active_population_run")
+                .HasFilter("kind IN ('propose', 'score') AND status IN ('queued', 'running', 'waiting_for_ai', 'paused_cap')");
+            // And one active run per plant for the single-plant kind.
+            e.HasIndex(r => new { r.ProjectId, r.PlantId }).IsUnique()
+                .HasDatabaseName("IX_ai_runs_one_active_plant_run")
+                .HasFilter("kind = 'plant' AND status IN ('queued', 'running', 'waiting_for_ai', 'paused_cap')");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_ai_runs_kind", $"kind IN ({SqlList(AiRunKinds.All)})");
+                t.HasCheckConstraint("CK_ai_runs_status", $"status IN ({SqlList(AiRunStatuses.All)})");
+                t.HasCheckConstraint("CK_ai_runs_counts", "total_items >= 0 AND done_items >= 0 AND failed_items >= 0 AND skipped_items >= 0");
+            });
+        });
+
+        modelBuilder.Entity<AiUsageEvent>(e =>
+        {
+            e.HasOne<User>().WithMany().HasForeignKey(u => u.UserId).OnDelete(DeleteBehavior.Cascade);
+            e.HasIndex(u => new { u.UserId, u.At });
+        });
+        modelBuilder.Entity<AiRunItem>(e =>
+        {
+            e.HasKey(i => i.Id);
+            e.HasOne<AiRun>().WithMany()
+                .HasForeignKey(i => new { i.RunId, i.ProjectId })
+                .HasPrincipalKey(r => new { r.Id, r.ProjectId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.HasOne<ProjectItem>().WithMany()
+                .HasForeignKey(i => new { i.ProjectId, i.PlantId })
+                .HasPrincipalKey(p => new { p.ProjectId, p.PlantId })
+                .OnDelete(DeleteBehavior.Cascade);
+            e.Property(i => i.Attempts).HasDefaultValue((short)0);
+            e.HasIndex(i => new { i.RunId, i.PlantId }).IsUnique();
+            e.HasIndex(i => new { i.Status, i.RunId });
+            e.HasIndex(i => i.FinishedAt).HasDatabaseName("IX_ai_run_items_finished_at_counted").HasFilter("status IN ('done', 'failed')");
+            e.ToTable(t =>
+            {
+                t.HasCheckConstraint("CK_ai_run_items_status", $"status IN ({SqlList(AiItemStatuses.All)})");
             });
         });
     }

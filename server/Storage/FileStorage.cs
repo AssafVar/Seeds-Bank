@@ -20,6 +20,13 @@ public interface IFileStorage
     /// <summary>A direct existence check (HEAD) of one object. False only when the storage says it is not there; any other failure throws.</summary>
     Task<bool> ExistsAsync(string key, CancellationToken ct = default);
 
+    /// <summary>
+    /// Opens one object for reading. The caller disposes the stream (that also releases the storage connection) and
+    /// must cap how much it reads. Throws FileNotFoundException when the storage says the object is not there; any
+    /// other failure throws.
+    /// </summary>
+    Task<Stream> OpenReadAsync(string key, CancellationToken ct = default);
+
     /// <summary>Every object whose key starts with prefix, in key order, across all pages of the listing.</summary>
     IAsyncEnumerable<StoredObjectInfo> ListAsync(string prefix, CancellationToken ct = default);
 }
@@ -94,6 +101,46 @@ public class S3FileStorage(IAmazonS3 s3, IOptions<StorageOptions> storageOptions
         catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
         {
             return false;
+        }
+    }
+
+    public async Task<Stream> OpenReadAsync(string key, CancellationToken ct = default)
+    {
+        try
+        {
+            var response = await s3.GetObjectAsync(options.Bucket, key, ct);
+            return new ResponseStream(response);
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            throw new FileNotFoundException("The object is not in the storage.");
+        }
+    }
+
+    // Disposing the stream also disposes the response, which returns the HTTP connection.
+    private sealed class ResponseStream(GetObjectResponse response) : Stream
+    {
+        private readonly Stream inner = response.ResponseStream;
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, count);
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default) => inner.ReadAsync(buffer, cancellationToken);
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken) => inner.ReadAsync(buffer, offset, count, cancellationToken);
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                inner.Dispose();
+                response.Dispose();
+            }
+            base.Dispose(disposing);
         }
     }
 

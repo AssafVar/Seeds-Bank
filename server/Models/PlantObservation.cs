@@ -69,4 +69,23 @@ public class PlantObservation
     // without one. A retry with the same id finds the stored row instead of adding a second.
     [Column("client_id")]
     public Guid? ClientId { get; set; }
+
+    // Step 9 (AI suggestions). Set only on an unconfirmed ai_suggested row, and cleared when the breeder confirms,
+    // edits or replaces it: "low", "medium" or "high" (the model's own guess), one sentence of why, and the run
+    // that wrote it (set to null by the database when that run is deleted).
+    [Column("ai_confidence")]
+    [MaxLength(6)]
+    public string? AiConfidence { get; set; }
+
+    [Column("ai_reason")]
+    [MaxLength(300)]
+    public string? AiReason { get; set; }
+
+    [Column("ai_run_id")]
+    public Guid? AiRunId { get; set; }
+
+    // When the breeder confirmed an AI suggestion (accepted it or typed their own value over it). Null for every
+    // other row. Lets a selection decision tell the ranking moved (CreatedAt of an AI row is the day it was suggested).
+    [Column("confirmed_at")]
+    public DateTime? ConfirmedAt { get; set; }
 }

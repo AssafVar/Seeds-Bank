@@ -69,6 +69,8 @@ public static class HostingExtensions
         services.AddScoped<OfflineRateLimitFilter>();
         services.AddSingleton<AiRateLimiter>();
         services.AddScoped<AiRateLimitFilter>();
+        services.AddSingleton<AiStartRateLimiter>();
+        services.AddScoped<AiStartRateLimitFilter>();
         services.AddHealthChecks();
         services.AddRateLimiter(options =>
         {

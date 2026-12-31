@@ -29,6 +29,13 @@ public static class AiExtensions
         });
         services.AddScoped<IAiConsentService, AiConsentService>();
         services.AddScoped<IAiStatusService, AiStatusService>();
+        services.AddScoped<IAiRunService, AiRunService>();
+        services.AddScoped<AiRunProcessor>();
+        // The queue worker exists only when AI is on; with AI off nothing runs in the background.
+        if (configuration.GetSection(AiOptions.SectionName).GetValue<bool>("Enabled"))
+        {
+            services.AddHostedService<AiRunWorker>();
+        }
         return services;
     }
 }
