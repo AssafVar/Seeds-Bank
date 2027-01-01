@@ -34,32 +34,85 @@ public static class AiRunQueue
         return new AiUsageToday(done, failed);
     }
 
+    // Plants waiting for the AI or being scored (held ones are in neither): the user's, and the whole site's.
+    public static Task<int> QueuedForUserAsync(AppDbContext db, string userId, CancellationToken ct) =>
+        db.AiRunItems.CountAsync(i => (i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Running)
+            && db.AiRuns.Any(r => r.Id == i.RunId && r.UserId == userId && AiRunStatuses.Active.Contains(r.Status)), ct);
+
+    public static Task<int> QueuedSiteAsync(AppDbContext db, CancellationToken ct) =>
+        db.AiRunItems.CountAsync(i => (i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Running)
+            && db.AiRuns.Any(r => r.Id == i.RunId && AiRunStatuses.Active.Contains(r.Status)), ct);
+
+    // pg_advisory_xact_lock on a hash of the user id: held until the surrounding transaction ends. Requests that add
+    // to a user's queue and the worker's release of held plants take the same lock, so the per-user cap is exact.
+    public static async Task LockUserAsync(AppDbContext db, string userId, CancellationToken ct)
+    {
+        var key = StableHash(userId);
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", ct);
+        // FOR SHARE on the user row: a consent withdrawal (FOR UPDATE on the same row) waits for this transaction, or
+        // was first and the consent check after this lock sees it. Lock order stays users first.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM users WHERE \"userId\" = {userId} FOR SHARE", ct);
+    }
+
+    private static long StableHash(string text)
+    {
+        // FNV-1a, 64 bit: the same on every instance and run (string.GetHashCode is not).
+        var hash = 14695981039346656037UL;
+        foreach (var b in System.Text.Encoding.UTF8.GetBytes(text))
+        {
+            hash = (hash ^ b) * 1099511628211UL;
+        }
+        return unchecked((long)hash);
+    }
+
     // Marks every active run of the user cancelled and their waiting or running items cancelled (done items stay).
     // A running item's result is then discarded by the worker at write time. Returns how many runs were cancelled.
     public static async Task<int> CancelActiveRunsAsync(AppDbContext db, string userId, string errorCode, DateTime now, CancellationToken ct)
     {
         var runs = await db.AiRuns.Where(r => r.UserId == userId && AiRunStatuses.Active.Contains(r.Status)).ToListAsync(ct);
-        if (runs.Count == 0) return 0;
-
         var ids = runs.Select(r => r.Id).ToList();
-        var items = await db.AiRunItems
-            .Where(i => ids.Contains(i.RunId) && (i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Running))
-            .ToListAsync(ct);
-        foreach (var item in items)
+        if (runs.Count > 0)
         {
-            item.Status = AiItemStatuses.Cancelled;
-            item.LeaseUntil = null;
-            item.FinishedAt = now;
+            var items = await db.AiRunItems
+                .Where(i => ids.Contains(i.RunId) && (i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Running || i.Status == AiItemStatuses.Held))
+                .ToListAsync(ct);
+            foreach (var item in items)
+            {
+                item.Status = AiItemStatuses.Cancelled;
+                item.LeaseUntil = null;
+                item.FinishedAt = now;
+            }
+            foreach (var run in runs)
+            {
+                run.Status = AiRunStatuses.Cancelled;
+                run.CancelRequested = true;
+                run.ErrorCode = errorCode;
+                run.PausedUntil = null;
+                run.FinishedAt = now;
+            }
         }
-        foreach (var run in runs)
+
+        // Drafts waiting for approval are gone too (the draft is AI text about the user's plants), and nothing the model
+        // said about a plant stays on any proposal run of this user, failed ones included.
+        var drafts = await db.AiRuns.Where(r => r.UserId == userId && r.Kind == AiRunKinds.Propose && r.Status == AiRunStatuses.AwaitingApproval).ToListAsync(ct);
+        foreach (var run in drafts)
         {
             run.Status = AiRunStatuses.Cancelled;
             run.CancelRequested = true;
             run.ErrorCode = errorCode;
-            run.PausedUntil = null;
+            run.ProposalJson = null;
             run.FinishedAt = now;
         }
-        return runs.Count;
+        var proposalRunIds = await db.AiRuns.Where(r => r.UserId == userId && r.Kind == AiRunKinds.Propose).Select(r => r.Id).ToListAsync(ct);
+        await ClearDescriptionsAsync(db, proposalRunIds, ct);
+        return runs.Count + drafts.Count;
+    }
+
+    // Deletes what a proposal run's items keep of the model's descriptions. Saved by the caller.
+    public static async Task ClearDescriptionsAsync(AppDbContext db, IReadOnlyCollection<Guid> runIds, CancellationToken ct)
+    {
+        var rows = await db.AiRunItems.Where(i => runIds.Contains(i.RunId) && i.Description != null).ToListAsync(ct);
+        foreach (var item in rows) item.Description = null;
     }
 
     // Sets the progress counters from the items (one grouped query) and returns how many are still open.
@@ -72,7 +125,8 @@ public static class AiRunQueue
         run.DoneItems = Of(AiItemStatuses.Done);
         run.FailedItems = Of(AiItemStatuses.Failed);
         run.SkippedItems = Of(AiItemStatuses.NoPhotos) + Of(AiItemStatuses.SkippedConfirmed);
-        return Of(AiItemStatuses.Pending) + Of(AiItemStatuses.Running);
+        // Held plants are still to do: a run with any is not finished.
+        return Of(AiItemStatuses.Pending) + Of(AiItemStatuses.Running) + Of(AiItemStatuses.Held);
     }
 }
 

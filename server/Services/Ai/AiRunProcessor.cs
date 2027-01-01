@@ -14,7 +14,7 @@ namespace SeedsBank.Server.Services.Ai;
 //
 // Logs carry run ids, item ids, statuses, durations and counts only. Never a prompt, a photo, the model's answer,
 // a reason, a trait note, or an exception's text or ToString (a provider exception can carry any of them).
-public sealed class AiRunProcessor
+public sealed partial class AiRunProcessor
 {
     // Slack on top of the per-plant timeout before the item's lease counts as abandoned.
     private static readonly TimeSpan LeaseSlack = TimeSpan.FromSeconds(30);
@@ -53,11 +53,16 @@ public sealed class AiRunProcessor
         if (!_options.Enabled) return false;
         var now = Now;
         await RecoverExpiredLeasesAsync(now, ct);
+        await SweepOldFailedProposalsAsync(now, ct);
+        await ReleaseHeldAsync(ct);
 
         var runs = await _db.AiRuns
-            .Where(r => r.Kind != AiRunKinds.Propose
-                && (r.Status == AiRunStatuses.Queued || r.Status == AiRunStatuses.Running
-                    || ((r.Status == AiRunStatuses.WaitingForAi || r.Status == AiRunStatuses.PausedCap) && (r.PausedUntil == null || r.PausedUntil <= now))))
+            .Where(r => (r.Status == AiRunStatuses.Queued || r.Status == AiRunStatuses.Running
+                || ((r.Status == AiRunStatuses.WaitingForAi || r.Status == AiRunStatuses.PausedCap) && (r.PausedUntil == null || r.PausedUntil <= now)))
+            // A run that only has held plants left waits for the release step; it is not picked until one is pending.
+            && (r.CancelRequested
+                || !_db.AiRunItems.Any(i => i.RunId == r.Id && i.Status == AiItemStatuses.Held)
+                || _db.AiRunItems.Any(i => i.RunId == r.Id && (i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Running))))
             .OrderBy(r => r.QueuedAt).ThenBy(r => r.Id)
             .Take(50)
             .ToListAsync(ct);
@@ -108,6 +113,14 @@ public sealed class AiRunProcessor
                 .FirstOrDefaultAsync(ct);
             if (item is null)
             {
+                if (run.Kind == AiRunKinds.Propose)
+                {
+                    // Every described plant is in: the text-only synthesis writes the proposal. A plant still being
+                    // described (a lease not yet expired) holds it back.
+                    if (await _db.AiRunItems.AnyAsync(i => i.RunId == run.Id && i.Status == AiItemStatuses.Running, ct)) continue;
+                    if (await SynthesizeAsync(run, ct)) return true;
+                    continue;
+                }
                 await FinalizeRunAsync(run, now, ct);
                 continue;
             }
@@ -219,6 +232,12 @@ public sealed class AiRunProcessor
         var projectId = run.ProjectId;
         var plantId = item.PlantId;
 
+        if (run.Kind == AiRunKinds.Propose)
+        {
+            await DescribeItemAsync(run, item, started, ct);
+            return;
+        }
+
         // The write targets come from the run and the item, never from anything the model says.
         var traitIds = run.TraitIds.ToList();
         var traits = await _db.TraitDefinitions.AsNoTracking().Include(t => t.Options)
@@ -257,33 +276,7 @@ public sealed class AiRunProcessor
             return;
         }
 
-        var images = new List<byte[]>();
-        var storageFailed = false;
-        foreach (var photo in photos)
-        {
-            try
-            {
-                await using var stored = await _storage.OpenReadAsync(photo.ObjectKey, ct);
-                images.Add(await _images.ResizeForAiAsync(stored, _options.ImageLongEdge, _options.JpegQuality, ct));
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested)
-            {
-                throw;
-            }
-            catch (FileNotFoundException)
-            {
-                // A photo deleted since the run was queued: skip it, never fail the run.
-            }
-            catch (PedigreeException)
-            {
-                // Not a readable picture, too big or too busy to decode: skip this photo.
-            }
-            catch (Exception ex)
-            {
-                _logger.LogWarning("AI run {RunId}: photo read failed ({ErrorType})", run.Id, ex.GetType().Name);
-                storageFailed = true;
-            }
-        }
+        var (images, storageFailed) = await ReadImagesAsync(run, photos.Select(p => p.ObjectKey).ToList(), ct);
         if (images.Count == 0)
         {
             if (storageFailed)
@@ -314,6 +307,69 @@ public sealed class AiRunProcessor
         var timeout = TimeSpan.FromSeconds(_options.PerPlantTimeoutSeconds);
         var call = new AiCall(prompt.System, prompt.UserText, images, prompt.Schema, _options.NumPredict, _options.NumCtx, timeout);
 
+        var result = await CallAsync(run, call, timeout, ct);
+
+        if (result.Failure is { } failure)
+        {
+            if (failure == AiFailure.Unavailable)
+            {
+                await MarkUnavailableAsync(run, item, ct);
+                return;
+            }
+            await FailOrRetryAsync(run, item, CodeFor(failure), started, ct);
+            return;
+        }
+
+        var validation = AiOutputValidator.Validate(result.Json, specs);
+        if (!validation.Parsed)
+        {
+            await FailOrRetryAsync(run, item, AiErrorCodes.InvalidOutput, started, ct);
+            return;
+        }
+
+        var observedOn = photos.Max(p => p.TakenOn);
+        await WriteAsync(run, item, asked, validation.Answers, observedOn, started, ct);
+    }
+
+    // Reads and shrinks a plant's photos. A photo that is gone or not a picture is skipped; any other failure sets
+    // storageFailed.
+    private async Task<(List<byte[]> Images, bool StorageFailed)> ReadImagesAsync(AiRun run, IReadOnlyList<string> objectKeys, CancellationToken ct)
+    {
+        var images = new List<byte[]>();
+        var storageFailed = false;
+        foreach (var key in objectKeys)
+        {
+            try
+            {
+                await using var stored = await _storage.OpenReadAsync(key, ct);
+                images.Add(await _images.ResizeForAiAsync(stored, _options.ImageLongEdge, _options.JpegQuality, ct));
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (FileNotFoundException)
+            {
+                // A photo deleted since the run was queued: skip it, never fail the run.
+            }
+            catch (PedigreeException)
+            {
+                // Not a readable picture, too big or too busy to decode: skip this photo.
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning("AI run {RunId}: photo read failed ({ErrorType})", run.Id, ex.GetType().Name);
+                storageFailed = true;
+            }
+        }
+        return (images, storageFailed);
+    }
+
+    // One provider call with its timeout. The call reached the model: it is on the day's record at once, whatever
+    // happens to the answer next (a cancel, a withdrawal or a retry later cannot take it off). Only "provider not
+    // there" is free.
+    private async Task<AiCallResult> CallAsync(AiRun run, AiCall call, TimeSpan timeout, CancellationToken ct)
+    {
         AiCallResult result;
         using (var cts = CancellationTokenSource.CreateLinkedTokenSource(ct))
         {
@@ -338,34 +394,12 @@ public sealed class AiRunProcessor
             }
         }
 
-        // The call reached the model: it is on the day's record at once, whatever happens to the answer next (a
-        // cancel, a withdrawal or a retry later cannot take it off). Only "provider not there" is free.
         if (result.Failure != AiFailure.Unavailable)
         {
             AiRunQueue.RecordCall(_db, run.UserId, Now, result.Failure?.ToString().ToLowerInvariant() ?? AiUsageOutcomes.Ok);
             await _db.SaveChangesAsync(ct);
         }
-
-        if (result.Failure is { } failure)
-        {
-            if (failure == AiFailure.Unavailable)
-            {
-                await MarkUnavailableAsync(run, item, ct);
-                return;
-            }
-            await FailOrRetryAsync(run, item, CodeFor(failure), started, ct);
-            return;
-        }
-
-        var validation = AiOutputValidator.Validate(result.Json, specs);
-        if (!validation.Parsed)
-        {
-            await FailOrRetryAsync(run, item, AiErrorCodes.InvalidOutput, started, ct);
-            return;
-        }
-
-        var observedOn = photos.Max(p => p.TakenOn);
-        await WriteAsync(run, item, asked, validation.Answers, observedOn, started, ct);
+        return result;
     }
 
     // Measured on qwen3-vl:4b-instruct (Ollama 0.40.25), photos at a 512 px long edge: 1 photo = 1306 prompt tokens,
@@ -377,12 +411,13 @@ public sealed class AiRunProcessor
         (int)Math.Ceiling(TokensPerImage * Math.Max(1.0, Math.Pow(_options.ImageLongEdge / 512.0, 2)));
 
     // Text counts three characters a token (pessimistic); the answer budget (NumPredict) is reserved too.
-    internal bool FitsContext(AiPrompt prompt, int images)
-    {
-        var chars = prompt.System.Length + prompt.UserText.Length + prompt.Schema.ToJsonString().Length;
-        var tokens = (chars + 2) / 3 + images * ImageTokens() + _options.NumPredict;
-        return tokens <= _options.NumCtx;
-    }
+    internal bool FitsContext(AiPrompt prompt, int images) => FitsContext(prompt, images, _options.NumPredict);
+
+    internal bool FitsContext(AiPrompt prompt, int images, int maxTokens) =>
+        TextTokens(prompt) + images * ImageTokens() + maxTokens <= _options.NumCtx;
+
+    internal static int TextTokens(AiPrompt prompt) =>
+        (prompt.System.Length + prompt.UserText.Length + prompt.Schema.ToJsonString().Length + 2) / 3;
 
     private static AiTraitSpec ToSpec(TraitDefinition t) => new(
         t.Id, t.Name,
@@ -619,10 +654,16 @@ public sealed class AiRunProcessor
             await DiscardAfterStandingAsync(run, item, ct);
             return;
         }
-        var now = Now;
-        run.UnavailableSince ??= now;
         item.Status = AiItemStatuses.Pending;
         item.LeaseUntil = null;
+        ApplyUnavailable(run, Now);
+        await _db.SaveChangesAsync(ct);
+        _logger.LogInformation("AI run {RunId} is waiting for the AI ({Status})", run.Id, run.Status);
+    }
+
+    private void ApplyUnavailable(AiRun run, DateTime now)
+    {
+        run.UnavailableSince ??= now;
         if (now - run.UnavailableSince >= UnavailableGiveUp)
         {
             run.Status = AiRunStatuses.Failed;
@@ -639,21 +680,20 @@ public sealed class AiRunProcessor
             run.Status = AiRunStatuses.WaitingForAi;
             run.PausedUntil = now + wait;
         }
-        await _db.SaveChangesAsync(ct);
-        _logger.LogInformation("AI run {RunId} is waiting for the AI ({Status})", run.Id, run.Status);
     }
 
     // ---- run level ----
 
     private async Task FinishCancelAsync(AiRun run, DateTime now, CancellationToken ct)
     {
-        var pending = await _db.AiRunItems.Where(i => i.RunId == run.Id && i.Status == AiItemStatuses.Pending).ToListAsync(ct);
+        var pending = await _db.AiRunItems.Where(i => i.RunId == run.Id && (i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Held)).ToListAsync(ct);
         foreach (var item in pending)
         {
             item.Status = AiItemStatuses.Cancelled;
             item.FinishedAt = now;
         }
         await AiRunQueue.RecountAsync(_db, run, ct);
+        await AiRunQueue.ClearDescriptionsAsync(_db, [run.Id], ct);
         run.Status = AiRunStatuses.Cancelled;
         run.PausedUntil = null;
         run.FinishedAt = now;
@@ -705,6 +745,11 @@ public sealed class AiRunProcessor
             return;
         }
         if (open > 0) return;
+        // A proposal run is not finished when its plants are: the synthesis is still to come.
+        if (run.Kind == AiRunKinds.Propose && run.Status is AiRunStatuses.Queued or AiRunStatuses.Running or AiRunStatuses.WaitingForAi or AiRunStatuses.PausedCap)
+        {
+            return;
+        }
         run.Status = run.FailedItems == 0 ? AiRunStatuses.Done : AiRunStatuses.DoneWithErrors;
         run.FinishedAt = now;
         run.PausedUntil = null;

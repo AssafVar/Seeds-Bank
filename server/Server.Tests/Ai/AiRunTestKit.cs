@@ -5,6 +5,7 @@ using Microsoft.Extensions.Options;
 using SeedsBank.Server.Data;
 using SeedsBank.Server.DTOs;
 using SeedsBank.Server.Models;
+using SeedsBank.Server.Services;
 using SeedsBank.Server.Services.Ai;
 using SeedsBank.Server.Tests.Photos;
 using SeedsBank.Server.Tests.Services;
@@ -103,7 +104,7 @@ public sealed class AiWorld
         await s.ProjectAsync(User, Project);
 
         w.Consent = new AiConsentService(s.Db, Microsoft.Extensions.Options.Options.Create(options), s.Clock);
-        w.Runs = new AiRunService(s.Db, Microsoft.Extensions.Options.Options.Create(options), w.Consent, s.Clock);
+        w.Runs = new AiRunService(s.Db, Microsoft.Extensions.Options.Options.Create(options), w.Consent, s.Clock, s.Traits);
         w.Processor = new AiRunProcessor(s.Db, client ?? w.Client, s.Storage, s.Images, w.Consent,
             Microsoft.Extensions.Options.Options.Create(options), s.Clock, w.Logs.CreateLogger<AiRunProcessor>());
         if (consent) await w.Consent.SetAsync(User, true, AiHost.LocalConsentVersion, default);
@@ -123,7 +124,7 @@ public sealed class AiWorld
         new(db, Microsoft.Extensions.Options.Options.Create(Options), S.Clock);
 
     public AiRunService RunsOn(AppDbContext db) =>
-        new(db, Microsoft.Extensions.Options.Options.Create(Options), ConsentOn(db), S.Clock);
+        new(db, Microsoft.Extensions.Options.Options.Create(Options), ConsentOn(db), S.Clock, new TraitService(db));
 
     public async Task<TraitDefinition> AiTraitAsync(string project, string name, string type, (string Label, string? Note)[] options, bool ai = true)
     {

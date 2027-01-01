@@ -94,6 +94,63 @@ public class TraitService : ITraitService
         return (await GetTraitAsync(projectId, created))!;
     }
 
+    // ---- AI proposals (step 9, S4) ----
+
+    public Task<TraitDto> CreateFromProposalAsync(string projectId, ProposalTraitSpec spec) =>
+        CreateAsync(projectId, new CreateTraitRequest
+        {
+            Name = spec.Name,
+            Type = spec.Type,
+            Options = spec.Options.Select(o => o.Label).ToList(),
+            AiSuggest = true,
+            AiLessReliable = spec.LessReliable,
+            AiHowToJudge = spec.HowToJudge,
+            AiOptionNotes = spec.Options.Select(o => o.Note).ToList(),
+        });
+
+    public async Task<TraitDto?> AdoptForAiAsync(string projectId, int traitId, ProposalTraitSpec spec)
+    {
+        var trait = await _db.TraitDefinitions.Include(t => t.Options)
+            .FirstOrDefaultAsync(t => t.ProjectId == projectId && t.Id == traitId);
+        if (trait is null) return null;
+
+        if (trait.IsArchived)
+        {
+            throw PedigreeException.Conflict("existingTraitId", PedigreeCodes.TraitArchived, "That trait is archived.");
+        }
+        if (trait.Type != spec.Type)
+        {
+            throw new PedigreeException("existingTraitId", PedigreeCodes.InvalidInput, "That trait is of another type.");
+        }
+        TraitValueRules.ValidateAiSuggest(trait.Type, true);
+        var howToJudge = TraitValueRules.ValidateAiText(spec.HowToJudge, "howToJudge");
+        var notes = spec.Options.Select((o, i) => TraitValueRules.ValidateAiText(o.Note, $"options[{i}].note")).ToList();
+
+        var current = trait.Options.OrderBy(o => o.Position).ThenBy(o => o.Id).ToList();
+        var sameOptions = TraitValueRules.SameOptions(trait.Type, current.Select(o => o.Label).ToList(), spec.Options.Select(o => o.Label).ToList());
+        if (!sameOptions)
+        {
+            throw new PedigreeException("existingTraitId", PedigreeCodes.InvalidOption, "That trait has other options.");
+        }
+
+        await ServiceWrites.RunAsync(_db, 1, ServiceWrites.WriteConflict, async () =>
+        {
+            trait.AiSuggest = true;
+            // The server's rule can make a trait less reliable, never more: a flag the breeder set stays.
+            trait.AiLessReliable |= spec.LessReliable;
+            if (string.IsNullOrWhiteSpace(trait.AiHowToJudge)) trait.AiHowToJudge = howToJudge;
+            for (var i = 0; i < spec.Options.Count; i++)
+            {
+                var option = current.First(o => string.Equals(o.Label, spec.Options[i].Label.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (string.IsNullOrWhiteSpace(option.AiNote)) option.AiNote = notes[i];
+            }
+            await ServiceWrites.TouchProjectAsync(_db, projectId, DateTime.UtcNow);
+            await _db.SaveChangesAsync();
+            return true;
+        });
+        return await GetTraitAsync(projectId, traitId);
+    }
+
     // ---- update ----
 
     public async Task<TraitDto?> UpdateAsync(string projectId, int traitId, UpdateTraitRequest request)

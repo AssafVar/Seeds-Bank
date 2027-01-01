@@ -102,6 +102,21 @@ public static class TraitValueRules
         return trimmed;
     }
 
+    // Whether a trait's current options (in position order) are the options a proposal item wants: a scale in the same
+    // order (it is a ranking), a category as a set. Labels compare case-insensitively (the column is citext).
+    public static bool SameOptions(string type, IReadOnlyList<string> current, IReadOnlyList<string> wanted)
+    {
+        if (current.Count != wanted.Count) return false;
+        var a = current.Select(l => l.Trim()).ToList();
+        var b = wanted.Select(l => l.Trim()).ToList();
+        if (type != TraitTypes.Scale)
+        {
+            a = a.Order(StringComparer.OrdinalIgnoreCase).ToList();
+            b = b.Order(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+        return a.SequenceEqual(b, StringComparer.OrdinalIgnoreCase);
+    }
+
     // Trimmed labels, 1..100 characters, no duplicates (case-insensitive: the
     // column is citext), within the per-type minimum and the cap.
     public static List<string> ValidateOptionLabels(string type, IReadOnlyList<string?> labels)

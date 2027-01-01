@@ -114,6 +114,12 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
+                    b.Property<short>("SynthesisAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("smallint")
+                        .HasDefaultValue((short)0)
+                        .HasColumnName("synthesis_attempts");
+
                     b.Property<int>("TotalItems")
                         .HasColumnType("integer")
                         .HasColumnName("total_items");
@@ -176,6 +182,11 @@ namespace SeedsBank.Server.Migrations
                         .HasDefaultValue((short)0)
                         .HasColumnName("attempts");
 
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("description");
+
                     b.Property<int?>("DurationMs")
                         .HasColumnType("integer")
                         .HasColumnName("duration_ms");
@@ -236,7 +247,7 @@ namespace SeedsBank.Server.Migrations
 
                     b.ToTable("ai_run_items", t =>
                         {
-                            t.HasCheckConstraint("CK_ai_run_items_status", "status IN ('pending', 'running', 'done', 'no_photos', 'failed', 'skipped_confirmed', 'cancelled')");
+                            t.HasCheckConstraint("CK_ai_run_items_status", "status IN ('pending', 'running', 'done', 'no_photos', 'failed', 'skipped_confirmed', 'cancelled', 'held')");
                         });
                 });
 

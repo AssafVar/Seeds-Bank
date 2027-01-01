@@ -84,6 +84,29 @@ A native Ollama on the host works the same way with `Ai:BaseUrl=http://localhost
 needs about 8 GB of free RAM; on a CPU one plant takes 1-2 minutes. `GET /api/ai/status` tells a signed-in user
 whether AI is available.
 
+Population runs (all under `api/projects/{userId}/{projectId}`, signed in as the owner, online only, AI on and consent
+given):
+
+- `POST populations/{id}/ai/proposals` queues a proposal run: up to `Ai:ProposeSampleSize` plants with photos (spread
+  over the tag order, the same every time) are described one by one, then one text-only call drafts the traits that vary.
+  `GET populations/{id}/ai/runs/latest` finds the newest run; `GET ai/runs/{runId}` carries `proposal` only while the
+  run is `awaiting_approval`.
+- `POST ai/runs/{runId}/approve` turns the (edited) draft into normal traits ("AI can suggest" on, leaf and whole-plant
+  traits marked less reliable by the server) and queues a score run over the population, in one transaction. A second
+  approval is `409 not_awaiting_approval`; a name that is taken is `409 name_taken` and nothing is created.
+- `POST populations/{id}/ai/scoring` scores the population again (or the next generation) with AI traits that exist.
+- A population with more plants that have photos than `Ai:MaxQueuedPlantsPerUser` (150) is scored in batches. The run
+  covers every plant, but only as many wait in the queue at once as the user's queue (and `Ai:MaxQueuedPlants`) has
+  room for; the rest are "held" (`waiting` in the run's progress). Each worker step moves held plants into the queue,
+  in tag order, as earlier plants finish. Held plants count against no queue cap and are never picked by the worker.
+  A second population approved while the first still has held plants goes in line behind it. The daily plant cap, the
+  failure budget and the consent check apply as before; cancelling or switching AI off cancels held plants too.
+- Switching AI off (withdrawing consent) cancels waiting drafts and clears what the model said about plants. A failed
+  proposal run keeps those descriptions for 24 hours (for "try again"), then the worker deletes them. Starting a new
+  proposal for a population cancels its older drafts.
+- Every plant is one model call with up to 5 photos, so a run takes hours on a CPU (about 7 minutes a plant measured on
+  an Intel Mac). Runs go on in the background; `estimatedMinutes` on the run is the plants left times the recent average.
+
 Security rules:
 
 - **Ollama has no login.** Never publish port 11434 (or 11435) to the network. Compose binds it to `127.0.0.1`, and a

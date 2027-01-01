@@ -26,4 +26,16 @@ public interface ITraitService
     // Replaces the trait's selection targets. Null: no such trait in this project.
     Task<TraitDto?> SetTargetAsync(string projectId, int traitId, TraitTargetRequest request);
     Task<DeleteTraitResult> DeleteAsync(string projectId, int traitId, bool confirm);
+
+    // Step 9, S4: the approval of an AI proposal. A new trait with "AI can suggest" on, the "less reliable" flag from
+    // the server's rule (never the client's), and the same validators as a trait the breeder creates by hand.
+    Task<TraitDto> CreateFromProposalAsync(string projectId, ProposalTraitSpec spec);
+
+    // Reuse a trait the project already has: turns "AI can suggest" on and fills only EMPTY hints. Null: no such
+    // trait in this project. 400 when it is archived, of another type or has other options.
+    Task<TraitDto?> AdoptForAiAsync(string projectId, int traitId, ProposalTraitSpec spec);
 }
+
+// What an approved proposal item asks of the trait service. Options are in order, label and optional hint.
+public sealed record ProposalTraitSpec(
+    string Name, string Type, string? HowToJudge, bool LessReliable, IReadOnlyList<(string Label, string? Note)> Options);

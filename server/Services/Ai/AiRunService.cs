@@ -3,6 +3,7 @@ using Microsoft.Extensions.Options;
 using SeedsBank.Server.Data;
 using SeedsBank.Server.DTOs;
 using SeedsBank.Server.Models;
+using SeedsBank.Server.Services;
 using SeedsBank.Server.Services.Pedigree;
 
 namespace SeedsBank.Server.Services.Ai;
@@ -28,9 +29,28 @@ public interface IAiRunService
 
     // Puts the failed plants of a finished run back in the queue. Null when the run is not in the project.
     Task<AiRunDto?> RetryFailedAsync(string userId, string projectId, Guid runId, CancellationToken ct);
+
+    // ---- population runs (step 9, S4) ----
+
+    // Queues a proposal run for a population. Null when the population is not in the project. Throws PedigreeException
+    // (503 ai_unavailable, 403 ai_consent_required, 409 no_photos / run_active, 429 queue_full / daily_propose_limit);
+    // a refusal makes no row and calls no provider.
+    Task<AiRunDto?> StartProposalAsync(string userId, string projectId, int populationId, bool notifyByEmail, CancellationToken ct);
+
+    // Scores a population again with traits the project already has. Null when the population is not in the project.
+    Task<AiRunDto?> StartScoringAsync(string userId, string projectId, int populationId, StartScoringRequest request, CancellationToken ct);
+
+    // Turns an approved proposal into traits and queues the score run, in one transaction. Null when the run is not
+    // a proposal run of the project. 409 not_awaiting_approval when it was approved (or cancelled) already.
+    Task<ApproveProposalResponse?> ApproveProposalAsync(string userId, string projectId, Guid runId, ApproveProposalRequest request, CancellationToken ct);
+
+    Task<bool> PopulationExistsAsync(string projectId, int populationId, CancellationToken ct);
+
+    // The newest proposal or score run of a population, or null.
+    Task<AiRunDto?> LatestPopulationRunAsync(string projectId, int populationId, CancellationToken ct);
 }
 
-public class AiRunService : IAiRunService
+public partial class AiRunService : IAiRunService
 {
     // One call asks about at most this many traits (the prompt builder's own limit).
     private const int MaxTraitsPerRun = AiPromptBuilder.MaxTraits;
@@ -40,13 +60,15 @@ public class AiRunService : IAiRunService
     private readonly AiOptions _options;
     private readonly IAiConsentService _consent;
     private readonly TimeProvider _time;
+    private readonly ITraitService _traits;
 
-    public AiRunService(AppDbContext db, IOptions<AiOptions> options, IAiConsentService consent, TimeProvider time)
+    public AiRunService(AppDbContext db, IOptions<AiOptions> options, IAiConsentService consent, TimeProvider time, ITraitService traits)
     {
         _db = db;
         _options = options.Value;
         _consent = consent;
         _time = time;
+        _traits = traits;
     }
 
     private DateTime Now => _time.GetUtcNow().UtcDateTime;
@@ -113,26 +135,7 @@ public class AiRunService : IAiRunService
         return await ToDtoAsync(run, plantId, ct);
     }
 
-    // pg_advisory_xact_lock on a hash of the user id: held until the surrounding transaction ends.
-    private async Task LockUserAsync(string userId, CancellationToken ct)
-    {
-        var key = StableHash(userId);
-        await _db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", ct);
-        // FOR SHARE on the user row: a consent withdrawal (FOR UPDATE on the same row) waits for this request, or
-        // was first and the consent check after this lock sees it. Lock order stays users first.
-        await _db.Database.ExecuteSqlAsync($"SELECT 1 FROM users WHERE \"userId\" = {userId} FOR SHARE", ct);
-    }
-
-    private static long StableHash(string text)
-    {
-        // FNV-1a, 64 bit: the same on every instance and run (string.GetHashCode is not).
-        var hash = 14695981039346656037UL;
-        foreach (var b in System.Text.Encoding.UTF8.GetBytes(text))
-        {
-            hash = (hash ^ b) * 1099511628211UL;
-        }
-        return unchecked((long)hash);
-    }
+    private Task LockUserAsync(string userId, CancellationToken ct) => AiRunQueue.LockUserAsync(_db, userId, ct);
 
     // ---- read ----
 
@@ -163,21 +166,55 @@ public class AiRunService : IAiRunService
         if (!AiRunStatuses.IsActive(run.Status) && run.Status != AiRunStatuses.AwaitingApproval) return true;
 
         var now = Now;
-        run.CancelRequested = true;
         // A plant being scored right now finishes cancelling in the worker (its answer is discarded); everything
         // else is cancelled here, in one save.
         var running = await _db.AiRunItems.AnyAsync(i => i.RunId == run.Id && i.Status == AiItemStatuses.Running, ct);
         if (!running)
         {
-            var pending = await _db.AiRunItems.Where(i => i.RunId == run.Id && i.Status == AiItemStatuses.Pending).ToListAsync(ct);
+            var pending = await _db.AiRunItems.Where(i => i.RunId == run.Id && (i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Held)).ToListAsync(ct);
             foreach (var item in pending)
             {
                 item.Status = AiItemStatuses.Cancelled;
                 item.FinishedAt = now;
             }
+            if (run.Kind == AiRunKinds.Propose)
+            {
+                // What the model said about the plants and the unapproved draft are not kept for a stopped run.
+                await AiRunQueue.ClearDescriptionsAsync(_db, [run.Id], ct);
+            }
+        }
+
+        if (_db.Database.IsRelational())
+        {
+            // Conditional: a cancel that races an approval (or the worker finishing) must not overwrite the status the
+            // other one just set. Only a run that is still active or waiting for approval is moved.
+            await _db.SaveChangesAsync(ct);
+            var id = run.Id;
+            var movable = AiRunStatuses.Active.Append(AiRunStatuses.AwaitingApproval).ToArray();
+            if (running)
+            {
+                await _db.AiRuns.Where(r => r.Id == id && movable.Contains(r.Status)).ExecuteUpdateAsync(s => s.SetProperty(r => r.CancelRequested, true), ct);
+            }
+            else
+            {
+                await _db.AiRuns.Where(r => r.Id == id && movable.Contains(r.Status))
+                    .ExecuteUpdateAsync(s => s
+                        .SetProperty(r => r.CancelRequested, true)
+                        .SetProperty(r => r.Status, AiRunStatuses.Cancelled)
+                        .SetProperty(r => r.PausedUntil, (DateTime?)null)
+                        .SetProperty(r => r.FinishedAt, now)
+                        .SetProperty(r => r.ProposalJson, (string?)null), ct);
+            }
+            return true;
+        }
+
+        run.CancelRequested = true;
+        if (!running)
+        {
             run.Status = AiRunStatuses.Cancelled;
             run.PausedUntil = null;
             run.FinishedAt = now;
+            if (run.Kind == AiRunKinds.Propose) run.ProposalJson = null;
         }
         await _db.SaveChangesAsync(ct);
         return true;
@@ -212,7 +249,12 @@ public class AiRunService : IAiRunService
         var items = await _db.AiRunItems
             .Where(i => i.RunId == run.Id && (i.Status == AiItemStatuses.Failed || i.Status == AiItemStatuses.Pending))
             .ToListAsync(ct);
-        if (items.Count == 0)
+        // A proposal run whose last step (the synthesis) failed has no failed plant, but it can still be tried again.
+        var synthesisOnly = items.Count == 0 && run.Kind == AiRunKinds.Propose && run.Status == AiRunStatuses.Failed
+            && await _db.AiRunItems.AnyAsync(i => i.RunId == run.Id && i.Status == AiItemStatuses.Done && i.Description != null, ct);
+        // Held plants of a big run go on waiting for room; they are never pushed past the cap by a retry.
+        var hasHeld = items.Count == 0 && await _db.AiRunItems.AnyAsync(i => i.RunId == run.Id && i.Status == AiItemStatuses.Held, ct);
+        if (items.Count == 0 && !synthesisOnly && !hasHeld)
         {
             throw PedigreeException.Conflict(null, PedigreeCodes.NothingToRetry, "There is nothing to try again in this run.");
         }
@@ -238,6 +280,7 @@ public class AiRunService : IAiRunService
         run.ErrorCode = null;
         run.CancelRequested = false;
         run.FailedItems = 0;
+        run.SynthesisAttempts = 0;
         await PauseIfCapReachedAsync(run, userId, now, ct);
         try
         {
@@ -336,6 +379,9 @@ public class AiRunService : IAiRunService
 
     private async Task<AiRunDto> ToDtoAsync(AiRun run, string? plantId, CancellationToken ct)
     {
+        var waiting = AiRunStatuses.IsActive(run.Status)
+            ? await _db.AiRunItems.AsNoTracking().CountAsync(i => i.RunId == run.Id && i.Status == AiItemStatuses.Held, ct)
+            : 0;
         var waitingForWorker = run.Status is AiRunStatuses.Queued or AiRunStatuses.Running or AiRunStatuses.WaitingForAi;
         int queuedAhead = 0;
         int? minutes = null;
@@ -345,7 +391,8 @@ public class AiRunService : IAiRunService
             queuedAhead = await _db.AiRuns.AsNoTracking().CountAsync(r => r.QueuedAt < run.QueuedAt
                 && (r.Status == AiRunStatuses.Queued || r.Status == AiRunStatuses.Running || r.Status == AiRunStatuses.WaitingForAi), ct);
 
-            var remaining = Math.Max(0, run.TotalItems - run.DoneItems - run.FailedItems - run.SkippedItems);
+            // A proposal run has one more step after its plants: the text-only synthesis.
+            var remaining = Math.Max(0, run.TotalItems - run.DoneItems - run.FailedItems - run.SkippedItems) + (run.Kind == AiRunKinds.Propose ? 1 : 0);
             var recent = await _db.AiRunItems.AsNoTracking()
                 .Where(i => i.Status == AiItemStatuses.Done && i.DurationMs != null)
                 .OrderByDescending(i => i.FinishedAt).Take(20).Select(i => i.DurationMs!.Value).ToListAsync(ct);
@@ -364,6 +411,7 @@ public class AiRunService : IAiRunService
             Done = run.DoneItems,
             Failed = run.FailedItems,
             Skipped = run.SkippedItems,
+            Waiting = waiting,
             QueuedAhead = queuedAhead,
             EstimatedMinutes = minutes,
             PausedUntil = run.PausedUntil,
@@ -372,6 +420,7 @@ public class AiRunService : IAiRunService
             StartedAt = run.StartedAt,
             FinishedAt = run.FinishedAt,
             TraitIds = run.TraitIds.ToList(),
+            Proposal = await ProposalOfAsync(run, ct),
         };
     }
 }

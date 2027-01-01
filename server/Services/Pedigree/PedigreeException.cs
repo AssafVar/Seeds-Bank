@@ -56,6 +56,8 @@ public static class PedigreeCodes
     public const string RunActive = "run_active";
     public const string QueueFull = "queue_full";
     public const string NothingToRetry = "nothing_to_retry";
+    public const string NotAwaitingApproval = "not_awaiting_approval";
+    public const string DailyProposeLimit = "daily_propose_limit";
 
     // Selection decisions (step 4).
     public const string PlantNotInPopulation = "plant_not_in_population";
