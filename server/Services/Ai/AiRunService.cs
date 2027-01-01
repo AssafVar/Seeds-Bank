@@ -135,26 +135,7 @@ public partial class AiRunService : IAiRunService
         return await ToDtoAsync(run, plantId, ct);
     }
 
-    // pg_advisory_xact_lock on a hash of the user id: held until the surrounding transaction ends.
-    private async Task LockUserAsync(string userId, CancellationToken ct)
-    {
-        var key = StableHash(userId);
-        await _db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({key})", ct);
-        // FOR SHARE on the user row: a consent withdrawal (FOR UPDATE on the same row) waits for this request, or
-        // was first and the consent check after this lock sees it. Lock order stays users first.
-        await _db.Database.ExecuteSqlAsync($"SELECT 1 FROM users WHERE \"userId\" = {userId} FOR SHARE", ct);
-    }
-
-    private static long StableHash(string text)
-    {
-        // FNV-1a, 64 bit: the same on every instance and run (string.GetHashCode is not).
-        var hash = 14695981039346656037UL;
-        foreach (var b in System.Text.Encoding.UTF8.GetBytes(text))
-        {
-            hash = (hash ^ b) * 1099511628211UL;
-        }
-        return unchecked((long)hash);
-    }
+    private Task LockUserAsync(string userId, CancellationToken ct) => AiRunQueue.LockUserAsync(_db, userId, ct);
 
     // ---- read ----
 
@@ -190,7 +171,7 @@ public partial class AiRunService : IAiRunService
         var running = await _db.AiRunItems.AnyAsync(i => i.RunId == run.Id && i.Status == AiItemStatuses.Running, ct);
         if (!running)
         {
-            var pending = await _db.AiRunItems.Where(i => i.RunId == run.Id && i.Status == AiItemStatuses.Pending).ToListAsync(ct);
+            var pending = await _db.AiRunItems.Where(i => i.RunId == run.Id && (i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Held)).ToListAsync(ct);
             foreach (var item in pending)
             {
                 item.Status = AiItemStatuses.Cancelled;
@@ -271,7 +252,9 @@ public partial class AiRunService : IAiRunService
         // A proposal run whose last step (the synthesis) failed has no failed plant, but it can still be tried again.
         var synthesisOnly = items.Count == 0 && run.Kind == AiRunKinds.Propose && run.Status == AiRunStatuses.Failed
             && await _db.AiRunItems.AnyAsync(i => i.RunId == run.Id && i.Status == AiItemStatuses.Done && i.Description != null, ct);
-        if (items.Count == 0 && !synthesisOnly)
+        // Held plants of a big run go on waiting for room; they are never pushed past the cap by a retry.
+        var hasHeld = items.Count == 0 && await _db.AiRunItems.AnyAsync(i => i.RunId == run.Id && i.Status == AiItemStatuses.Held, ct);
+        if (items.Count == 0 && !synthesisOnly && !hasHeld)
         {
             throw PedigreeException.Conflict(null, PedigreeCodes.NothingToRetry, "There is nothing to try again in this run.");
         }
@@ -396,6 +379,9 @@ public partial class AiRunService : IAiRunService
 
     private async Task<AiRunDto> ToDtoAsync(AiRun run, string? plantId, CancellationToken ct)
     {
+        var waiting = AiRunStatuses.IsActive(run.Status)
+            ? await _db.AiRunItems.AsNoTracking().CountAsync(i => i.RunId == run.Id && i.Status == AiItemStatuses.Held, ct)
+            : 0;
         var waitingForWorker = run.Status is AiRunStatuses.Queued or AiRunStatuses.Running or AiRunStatuses.WaitingForAi;
         int queuedAhead = 0;
         int? minutes = null;
@@ -425,6 +411,7 @@ public partial class AiRunService : IAiRunService
             Done = run.DoneItems,
             Failed = run.FailedItems,
             Skipped = run.SkippedItems,
+            Waiting = waiting,
             QueuedAhead = queuedAhead,
             EstimatedMinutes = minutes,
             PausedUntil = run.PausedUntil,

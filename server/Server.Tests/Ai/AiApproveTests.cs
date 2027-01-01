@@ -321,18 +321,28 @@ public class AiApproveTests
     }
 
     [Fact]
-    public async Task A_queue_that_is_full_or_a_population_that_is_busy_refuses_the_approval_with_nothing_written()
+    public async Task A_population_bigger_than_the_queue_is_approved_with_the_rest_held_and_a_busy_population_still_refuses_with_nothing_written()
     {
+        // (Was: a full queue refused the approval with 429. Step 9 big populations: it now queues what fits, holds the rest.)
         var (w, run) = await ReadyAsync(5, o => o.MaxQueuedPlantsPerUser = 5);
-        // The proposal itself was done; a score run over 5 plants plus anything queued would be over.
         w.Options.MaxQueuedPlantsPerUser = 4;
         var traits = await w.Db.TraitDefinitions.CountAsync();
 
-        var full = await RefusedAsync(ApproveAsync(w, run, ApproveAll(run)));
-        Assert.Equal((PedigreeCodes.QueueFull, 429), (full.Code, full.StatusCode));
-        await AssertUntouchedAsync(w, run, traits, 1);
+        var result = (await ApproveAsync(w, run, ApproveAll(run)))!;
 
-        w.Options.MaxQueuedPlantsPerUser = 150;
+        Assert.Equal((5, 1), (result.ScoreRun.Total, result.ScoreRun.Waiting));
+        var items = await w.ItemsAsync(result.ScoreRun.Id);
+        Assert.Equal((4, 1), (items.Count(i => i.Status == AiItemStatuses.Pending), items.Count(i => i.Status == AiItemStatuses.Held)));
+        Assert.Equal(AiRunStatuses.Approved, (await w.RunAsync(run.Id)).Status);
+        Assert.Equal(traits + 2, await w.Db.TraitDefinitions.CountAsync());
+    }
+
+    [Fact]
+    public async Task A_population_that_is_busy_refuses_the_approval_with_nothing_written()
+    {
+        var (w, run) = await ReadyAsync(5);
+        var traits = await w.Db.TraitDefinitions.CountAsync();
+
         var scoring = await w.Runs.StartScoringAsync(AiWorld.User, AiWorld.Project, w.Pop(), new StartScoringRequest { TraitIds = [w.Colour.Id] }, default);
         Assert.NotNull(scoring);
         var busy = await RefusedAsync(ApproveAsync(w, run, ApproveAll(run)));

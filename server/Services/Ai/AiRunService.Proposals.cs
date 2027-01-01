@@ -262,14 +262,17 @@ public partial class AiRunService
 
     // ---- shared by approve and scoring ----
 
-    private sealed record PlantRow(string PlantId, bool HasPhoto);
+    private sealed record PlantRow(string PlantId, string Tag, bool HasPhoto);
+
+    // The plants of the run, and how many of those with a photo join the queue now (the rest are held).
+    private sealed record ScorePlan(List<PlantRow> Plants, int QueueNow);
 
     // The checks that refuse a population score run, and the plants it will cover. Writes nothing.
-    private async Task<List<PlantRow>> PlanScoreRunAsync(string userId, string projectId, int populationId, CancellationToken ct)
+    private async Task<ScorePlan> PlanScoreRunAsync(string userId, string projectId, int populationId, CancellationToken ct)
     {
         var plants = await _db.ProjectItems.AsNoTracking()
             .Where(i => i.ProjectId == projectId && i.PopulationId == populationId)
-            .Select(i => new PlantRow(i.PlantId, _db.PlantPhotos.Any(p => p.ProjectId == i.ProjectId && p.PlantId == i.PlantId)))
+            .Select(i => new PlantRow(i.PlantId, i.Tag, _db.PlantPhotos.Any(p => p.ProjectId == i.ProjectId && p.PlantId == i.PlantId)))
             .ToListAsync(ct);
         var withPhotos = plants.Count(p => p.HasPhoto);
         if (withPhotos == 0)
@@ -277,15 +280,31 @@ public partial class AiRunService
             throw PedigreeException.Conflict(null, PedigreeCodes.NoPhotos, "None of the plants in this population has a photo yet. Add some first.");
         }
         await EnsureNoActivePopulationRunAsync(projectId, populationId, ct);
-        await EnsureRoomAsync(userId, withPhotos, plantRun: false, ct);
-        return plants;
+        return new ScorePlan(plants, Math.Min(withPhotos, await QueueRoomForNewRunAsync(userId, ct)));
+    }
+
+    // How many plants a new population run may put in the queue right now. A big run is never refused for size: what
+    // does not fit is held and joins the queue as room frees up. A user who already has plants held (an earlier run
+    // is still waiting for room) gets 0: the new run goes in line behind it, so nobody starves.
+    private async Task<int> QueueRoomForNewRunAsync(string userId, CancellationToken ct)
+    {
+        if (await _db.AiRunItems.AnyAsync(i => i.Status == AiItemStatuses.Held
+                && _db.AiRuns.Any(r => r.Id == i.RunId && r.UserId == userId && AiRunStatuses.Active.Contains(r.Status)), ct))
+        {
+            return 0;
+        }
+        var room = Math.Min(
+            _options.MaxQueuedPlantsPerUser - await AiRunQueue.QueuedForUserAsync(_db, userId, ct),
+            _options.MaxQueuedPlants - await AiRunQueue.QueuedSiteAsync(_db, ct));
+        return Math.Max(0, room);
     }
 
     // Adds (does not save) the score run over every plant of the population: plants with a photo wait for the AI,
     // plants without one are listed as skipped from the start.
-    private AiRun AddScoreRun(List<PlantRow> plants, string userId, string projectId, int populationId, IReadOnlyList<int> traitIds, bool notify)
+    private AiRun AddScoreRun(ScorePlan plan, string userId, string projectId, int populationId, IReadOnlyList<int> traitIds, bool notify)
     {
         var now = Now;
+        var plants = plan.Plants;
         var run = new AiRun
         {
             Id = Guid.NewGuid(),
@@ -303,14 +322,19 @@ public partial class AiRunService
             PromptVersion = 1,
         };
         _db.AiRuns.Add(run);
-        foreach (var plant in plants)
+        // Plants with a photo go in by tag, so the held ones are released in that order (items are numbered as added).
+        var queued = 0;
+        foreach (var plant in plants.Where(p => p.HasPhoto).OrderBy(p => p.Tag, StringComparer.Ordinal).ThenBy(p => p.PlantId, StringComparer.Ordinal))
         {
             _db.AiRunItems.Add(new AiRunItem
             {
                 RunId = run.Id, ProjectId = projectId, PlantId = plant.PlantId,
-                Status = plant.HasPhoto ? AiItemStatuses.Pending : AiItemStatuses.NoPhotos,
-                FinishedAt = plant.HasPhoto ? null : now,
+                Status = queued++ < plan.QueueNow ? AiItemStatuses.Pending : AiItemStatuses.Held,
             });
+        }
+        foreach (var plant in plants.Where(p => !p.HasPhoto))
+        {
+            _db.AiRunItems.Add(new AiRunItem { RunId = run.Id, ProjectId = projectId, PlantId = plant.PlantId, Status = AiItemStatuses.NoPhotos, FinishedAt = now });
         }
         return run;
     }

@@ -247,7 +247,7 @@ namespace SeedsBank.Server.Migrations
 
                     b.ToTable("ai_run_items", t =>
                         {
-                            t.HasCheckConstraint("CK_ai_run_items_status", "status IN ('pending', 'running', 'done', 'no_photos', 'failed', 'skipped_confirmed', 'cancelled')");
+                            t.HasCheckConstraint("CK_ai_run_items_status", "status IN ('pending', 'running', 'done', 'no_photos', 'failed', 'skipped_confirmed', 'cancelled', 'held')");
                         });
                 });
 

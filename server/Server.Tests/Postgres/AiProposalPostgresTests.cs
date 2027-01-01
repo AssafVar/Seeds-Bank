@@ -50,6 +50,33 @@ public class AiProposalPostgresTests
         Assert.Equal(1L, (await Query<long>(db, "SELECT count(*) AS \"Value\" FROM ai_runs")).Single());
     }
 
+    [PostgresFact]
+    public async Task The_held_migration_lets_items_be_held_and_down_turns_held_items_into_cancelled_ones()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+        await migrator.MigrateAsync(Migration);
+        await db.Database.ExecuteSqlRawAsync("INSERT INTO users (\"userId\", email, password, \"isAdmin\", \"securityStamp\") VALUES ('u1','a@example.com','x',false,'s1')");
+        await db.Database.ExecuteSqlRawAsync("INSERT INTO projects (project_id, user_id, project_name, plant_type, start_date, last_update) VALUES ('p1','u1','Tomatoes','Vegetable', now(), now())");
+        var runId = Guid.NewGuid();
+        await db.Database.ExecuteSqlRawAsync(
+            "INSERT INTO ai_runs (id, project_id, user_id, kind, status, trait_ids, total_items, done_items, failed_items, skipped_items, queued_at, cancel_requested, prompt_version, notify_email, synthesis_attempts) " +
+            $"VALUES ('{runId}','p1','u1','score','queued','[]',2,0,0,0, now(), false, 1, false, 0)");
+        // The plant rows are not what this test is about: its foreign key is dropped on this scratch database.
+        await db.Database.ExecuteSqlRawAsync("ALTER TABLE ai_run_items DROP CONSTRAINT \"FK_ai_run_items_project_items_project_id_plant_id\"");
+        await db.Database.ExecuteSqlRawAsync($"INSERT INTO ai_run_items (run_id, project_id, plant_id, status, attempts) VALUES ('{runId}','p1','a','pending',0)");
+        var refused = await Assert.ThrowsAnyAsync<Exception>(() => db.Database.ExecuteSqlRawAsync($"INSERT INTO ai_run_items (run_id, project_id, plant_id, status, attempts) VALUES ('{runId}','p1','b','held',0)"));
+        Assert.Contains("CK_ai_run_items_status", refused.ToString());
+
+        await migrator.MigrateAsync("20261231235212_AllowHeldAiItems");
+        await db.Database.ExecuteSqlRawAsync($"INSERT INTO ai_run_items (run_id, project_id, plant_id, status, attempts) VALUES ('{runId}','p1','b','held',0)");
+        Assert.False(db.Database.HasPendingModelChanges());
+
+        await migrator.MigrateAsync(Migration);
+        Assert.Equal(new[] { "cancelled", "pending" }, (await Query<string>(db, "SELECT status AS \"Value\" FROM ai_run_items ORDER BY status")).ToArray());
+    }
+
     // ---- the whole thing through the real SQL paths ----
 
     [PostgresFact]
@@ -234,5 +261,87 @@ public class AiProposalPostgresTests
             var scores = await check.AiRuns.CountAsync(r => r.Kind == AiRunKinds.Score);
             Assert.True((status, scores) is (AiRunStatuses.Approved, 1) or (AiRunStatuses.Cancelled, 0), $"{status} with {scores} score runs");
         }
+    }
+
+    // ---- big populations: held plants and the cap, on real Postgres ----
+
+    [PostgresFact]
+    public async Task Two_workers_and_a_new_run_at_the_same_time_never_put_more_than_the_cap_in_the_queue_and_everything_gets_scored()
+    {
+        const int cap = 4;
+        using var pg = TestDbContextFactory.CreatePostgres();
+        var w = await WorldAsync(14, o => o.MaxQueuedPlantsPerUser = cap, db: pg.NewContext());
+        var father = await w.S.FounderAsync(AiWorld.Project, "DAD-1");
+        await w.AddPhotoAsync(father);
+        var kids = (await w.S.CrossAsync(AiWorld.Project, w.Plant, father, "Line B", count: 9)).Plants;
+        foreach (var kid in kids) await w.AddPhotoAsync(kid);
+        var first = await w.Runs.StartScoringAsync(AiWorld.User, AiWorld.Project, w.Pop(), new StartScoringRequest { TraitIds = [w.Colour.Id] }, default);
+        Assert.Equal(cap, first!.Total - first.Waiting);
+
+        var done = false;
+        var worst = 0;
+        async Task Monitor()
+        {
+            await using var db = pg.NewContext();
+            while (!Volatile.Read(ref done))
+            {
+                worst = Math.Max(worst, await AiRunQueue.QueuedForUserAsync(db, AiWorld.User, default));
+                await Task.Delay(1);
+            }
+        }
+        async Task Worker()
+        {
+            await using var db = pg.NewContext();
+            var processor = w.ProcessorOn(db, new ScriptedAiClient());
+            var idle = 0;
+            while (idle < 3)
+            {
+                if (await processor.RunNextAsync(default)) idle = 0; else idle++;
+            }
+        }
+        async Task SecondRun()
+        {
+            await Task.Delay(30);
+            await using var db = pg.NewContext();
+            await w.RunsOn(db).StartScoringAsync(AiWorld.User, AiWorld.Project, kids[0].PopulationId, new StartScoringRequest { TraitIds = [w.Colour.Id] }, default);
+        }
+
+        var monitor = Task.Run(Monitor);
+        await Task.WhenAll(Task.Run(Worker), Task.Run(Worker), Task.Run(SecondRun));
+        await Task.Delay(20);
+        // The second run may have been refused as busy only if the first was still going for the same population: it is not.
+        await Task.Run(Worker);
+        Volatile.Write(ref done, true);
+        await monitor;
+
+        Assert.True(worst <= cap, $"{worst} plants were in the queue at once (cap {cap})");
+        await using var check = pg.NewContext();
+        var runs = await check.AiRuns.AsNoTracking().Where(r => r.Kind == AiRunKinds.Score).ToListAsync();
+        Assert.Equal(2, runs.Count);
+        Assert.All(runs, r => Assert.Equal(AiRunStatuses.Done, r.Status));
+        Assert.Equal(0, await check.AiRunItems.CountAsync(i => i.Status == AiItemStatuses.Held || i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Running));
+        Assert.Equal(15 + 9, await check.AiRunItems.CountAsync(i => i.Status == AiItemStatuses.Done));
+    }
+
+    [PostgresFact]
+    public async Task Several_requests_starting_runs_at_once_cannot_queue_more_than_the_cap_between_them()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        var w = await WorldAsync(6, o => o.MaxQueuedPlantsPerUser = 5, db: pg.NewContext());
+        var father = await w.S.FounderAsync(AiWorld.Project, "DAD-1");
+        await w.AddPhotoAsync(father);
+        var kids = (await w.S.CrossAsync(AiWorld.Project, w.Plant, father, "Line B", count: 6)).Plants;
+        foreach (var kid in kids) await w.AddPhotoAsync(kid);
+
+        async Task Start(int population)
+        {
+            await using var db = pg.NewContext();
+            await w.RunsOn(db).StartScoringAsync(AiWorld.User, AiWorld.Project, population, new StartScoringRequest { TraitIds = [w.Colour.Id] }, default);
+        }
+        await Task.WhenAll(Task.Run(() => Start(w.Pop())), Task.Run(() => Start(kids[0].PopulationId)));
+
+        await using var check = pg.NewContext();
+        Assert.Equal(5, await AiRunQueue.QueuedForUserAsync(check, AiWorld.User, default));
+        Assert.Equal(7 + 6 - 5, await check.AiRunItems.CountAsync(i => i.Status == AiItemStatuses.Held));
     }
 }

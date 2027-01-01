@@ -44,8 +44,12 @@ public static class AiItemStatuses
     public const string SkippedConfirmed = "skipped_confirmed";
     // The item was running (or waiting) when its run was cancelled, consent was withdrawn or the result could not be written.
     public const string Cancelled = "cancelled";
+    // Part of a big run that is not in the queue yet: the run covers every plant, but only as many wait for the AI at
+    // once as the user's queue has room for. The worker releases held items (to pending) as room frees up. A held item
+    // is never claimed and counts against no queue cap.
+    public const string Held = "held";
 
-    public static readonly string[] All = { Pending, Running, Done, NoPhotos, Failed, SkippedConfirmed, Cancelled };
+    public static readonly string[] All = { Pending, Running, Done, NoPhotos, Failed, SkippedConfirmed, Cancelled, Held };
 }
 
 // Stable codes stored in ai_runs.error_code / ai_run_items.error_code. Never free text, never anything the model said.

@@ -29,6 +29,9 @@ public class AiRunDto
     public int Failed { get; set; }
     public int Skipped { get; set; }
 
+    // Plants of a big run that have not joined the queue yet (they are part of Total). 0 for most runs.
+    public int Waiting { get; set; }
+
     public int QueuedAhead { get; set; }
     public int? EstimatedMinutes { get; set; }
 

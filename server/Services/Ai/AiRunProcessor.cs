@@ -54,10 +54,15 @@ public sealed partial class AiRunProcessor
         var now = Now;
         await RecoverExpiredLeasesAsync(now, ct);
         await SweepOldFailedProposalsAsync(now, ct);
+        await ReleaseHeldAsync(ct);
 
         var runs = await _db.AiRuns
-            .Where(r => r.Status == AiRunStatuses.Queued || r.Status == AiRunStatuses.Running
+            .Where(r => (r.Status == AiRunStatuses.Queued || r.Status == AiRunStatuses.Running
                 || ((r.Status == AiRunStatuses.WaitingForAi || r.Status == AiRunStatuses.PausedCap) && (r.PausedUntil == null || r.PausedUntil <= now)))
+            // A run that only has held plants left waits for the release step; it is not picked until one is pending.
+            && (r.CancelRequested
+                || !_db.AiRunItems.Any(i => i.RunId == r.Id && i.Status == AiItemStatuses.Held)
+                || _db.AiRunItems.Any(i => i.RunId == r.Id && (i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Running))))
             .OrderBy(r => r.QueuedAt).ThenBy(r => r.Id)
             .Take(50)
             .ToListAsync(ct);
@@ -681,7 +686,7 @@ public sealed partial class AiRunProcessor
 
     private async Task FinishCancelAsync(AiRun run, DateTime now, CancellationToken ct)
     {
-        var pending = await _db.AiRunItems.Where(i => i.RunId == run.Id && i.Status == AiItemStatuses.Pending).ToListAsync(ct);
+        var pending = await _db.AiRunItems.Where(i => i.RunId == run.Id && (i.Status == AiItemStatuses.Pending || i.Status == AiItemStatuses.Held)).ToListAsync(ct);
         foreach (var item in pending)
         {
             item.Status = AiItemStatuses.Cancelled;
