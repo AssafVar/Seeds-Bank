@@ -66,7 +66,7 @@ describe("WorkLogFeed", () => {
     getFieldWorkLogs.mockResolvedValue(makePage([makeLog()]));
     deleteFieldWorkLog.mockResolvedValue(true);
     setup();
-    userEvent.click(await screen.findByRole("button", { name: "Delete entry by Dana Levi, 2 Jun" }));
+    userEvent.click(await screen.findByRole("button", { name: "Delete entry by Dana Levi, 2 Jun 2026" }));
     expect(screen.queryByText("Tied the second row")).not.toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("Deleted the entry by Dana Levi.");
     expect(deleteFieldWorkLog).not.toHaveBeenCalled();
