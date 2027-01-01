@@ -515,7 +515,8 @@ describe("PlantTraitsSection", () => {
       userEvent.click(within(list).getAllByRole("button", { name: /^Delete Fruit weight of/ })[0]);
 
       const items = within(list).getAllByRole("listitem");
-      expect(within(items[0]).getByText("1 Sep")).toBeInTheDocument();
+      // The fixture dates are in 2026, a past year from 2027 on, so the label keeps the year.
+      expect(within(items[0]).getByText("1 Sep 2026")).toBeInTheDocument();
     });
   });
 
