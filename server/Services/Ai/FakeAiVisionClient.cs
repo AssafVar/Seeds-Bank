@@ -66,9 +66,9 @@ public sealed class FakeAiVisionClient : IAiVisionClient
             {
                 ["name"] = "Leaf damage", ["type"] = "scale", ["based_on"] = "leaf_damage", ["how_to_judge"] = "How much of the leaf is marked.", ["reuse"] = "",
                 ["options"] = new JsonArray(
-                    new JsonObject { ["label"] = "None", ["note"] = "Clean leaves.", ["examples"] = new JsonArray() },
-                    new JsonObject { ["label"] = "Some", ["note"] = "A few marks.", ["examples"] = new JsonArray() },
-                    new JsonObject { ["label"] = "A lot", ["note"] = "Many marks.", ["examples"] = new JsonArray() }),
+                    new JsonObject { ["label"] = "None", ["note"] = "Clean leaves.", ["examples"] = new JsonArray("S1") },
+                    new JsonObject { ["label"] = "Some", ["note"] = "A few marks.", ["examples"] = new JsonArray("S2") },
+                    new JsonObject { ["label"] = "A lot", ["note"] = "Many marks.", ["examples"] = new JsonArray("S3") }),
             }),
     };
 

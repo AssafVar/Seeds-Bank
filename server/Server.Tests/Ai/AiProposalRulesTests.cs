@@ -84,10 +84,14 @@ public class AiProposalRulesTests
 
     private static IReadOnlyList<AiSamplePlant> Sample(int n = 4) =>
         Enumerable.Range(1, n).Select(i => new AiSamplePlant($"S{i}", $"plant-{i}",
-            new Dictionary<string, string> { ["fruit_colour"] = i % 2 == 0 ? "red" : "green" })).ToList();
+            AiDescribeSlots.Keys.ToDictionary(k => k, k => k == "fruit_colour" ? (i % 2 == 0 ? "red" : "green") : "described " + i))).ToList();
 
+    // An option shown by S1 unless examples are given (a trait needs two options the sample shows); OptNoExample has none.
     private static JsonObject Opt(string label, string note = "n", params string[] examples) =>
-        new() { ["label"] = label, ["note"] = note, ["examples"] = new JsonArray(examples.Select(e => (JsonNode)JsonValue.Create(e)!).ToArray()) };
+        new() { ["label"] = label, ["note"] = note, ["examples"] = new JsonArray((examples.Length == 0 ? ["S1"] : examples).Select(e => (JsonNode)JsonValue.Create(e)!).ToArray()) };
+
+    private static JsonObject OptNoExample(string label, string note = "n") =>
+        new() { ["label"] = label, ["note"] = note, ["examples"] = new JsonArray() };
 
     private static JsonObject Trait(string name = "Fruit colour", string type = "category", string basedOn = "fruit_colour", string reuse = "", params JsonObject[] options) =>
         new()
@@ -309,7 +313,7 @@ public class AiProposalRulesTests
     {
         var existing = new[] { Existing(7, "Fruit colour", "category", "Red", "Green") };
 
-        var t = Assert.Single(Validate(Json(Trait("Colour of fruit", reuse: "e7", options: [Opt("green", "x", "S2"), Opt("Red", "y", "S1"), Opt("Blue", "z", "S3")])), existing).Proposal!.Traits);
+        var t = Assert.Single(Validate(Json(Trait("Colour of fruit", reuse: "e7", options: [Opt("green", "x", "S2"), Opt("Red", "y", "S1")])), existing).Proposal!.Traits);
 
         Assert.Equal(7, t.ExistingTraitId);
         Assert.Equal("Fruit colour", t.Name);
@@ -431,5 +435,192 @@ public class AiProposalRulesTests
         var mail = Validate(Json(Trait("Z", options: [Opt("A", "mail mailto:a@b.example"), Opt("B")]), Trait("Keep")));
 
         foreach (var r in new[] { inNote, inHow, mail }) Assert.Equal(["Keep"], r.Proposal!.Traits.Select(t => t.Name));
+    }
+
+    // ---- quality fixes from the real-model check ----
+
+    [Theory]
+    [InlineData("Fruit is perfectly round, like S1 or S3", "Fruit is perfectly round")]
+    [InlineData("Small, like S1 or S5.", "Small.")]
+    [InlineData("Round fruit (S4)", "Round fruit")]
+    [InlineData("Round (S4) fruit", "Round fruit")]
+    [InlineData("Dark red, S1, S2", "Dark red")]
+    [InlineData("Dark red such as S1, S2 and S3 here", "Dark red here")]
+    [InlineData("seen in s2 and s7: very dark", "very dark")]
+    [InlineData("e.g. S1", "")]
+    [InlineData("(S1, S2)", "")]
+    [InlineData("S1", "")]
+    [InlineData("Smooth skin. Compare S2 with S3.", "Smooth skin. Compare with.")]
+    [InlineData("Keeps S-shaped stems and has 2S", "Keeps S-shaped stems and has 2S")]
+    [InlineData("Plain note", "Plain note")]
+    public void Sample_aliases_are_removed_from_notes_and_the_punctuation_they_leave_is_tidied(string text, string expected) =>
+        Assert.Equal(expected, AiProposalRules.StripAliases(text));
+
+    [Fact]
+    public void A_note_or_hint_that_cites_the_sample_is_stored_without_it_and_a_note_that_is_only_an_alias_is_dropped()
+    {
+        var trait = Trait(options: [Opt("Round", "Perfectly round, like S1 or S3", "S1"), Opt("Oval", "(S2)", "S2")]);
+        trait["how_to_judge"] = "Compare the fruit outline with the options, as in S1 and S2";
+
+        var t = Assert.Single(Validate(Json(trait)).Proposal!.Traits);
+
+        Assert.Equal("Perfectly round", t.Options[0].Note);
+        Assert.Null(t.Options[1].Note);
+        Assert.Equal("Compare the fruit outline with the options", t.HowToJudge);
+        Assert.DoesNotContain(t.Options, o => o.Note is not null && System.Text.RegularExpressions.Regex.IsMatch(o.Note, @"\bS\d"));
+    }
+
+    [Fact]
+    public void The_prompts_tell_the_model_not_to_name_plants_in_notes_to_write_a_concrete_hint_and_to_prefer_cant_tell()
+    {
+        var synth = AiPromptBuilder.BuildSynthesis(Sample(), []);
+        Assert.Contains("never write S numbers", synth.System);
+        Assert.Contains("one concrete sentence", synth.System);
+        Assert.Contains("only when its options cover every option you saw", synth.System);
+        Assert.Contains("Prefer \"can't tell\" to a guess", AiPromptBuilder.BuildDescribe().System);
+        Assert.Contains("leaves", AiPromptBuilder.BuildDescribe().System);
+    }
+
+    [Theory]
+    [InlineData("judge the fruit")]
+    [InlineData("Judge the leaves.")]
+    [InlineData("Look closely.")]
+    [InlineData("")]
+    [InlineData("check the plant")]
+    public void A_generic_or_short_hint_is_replaced_by_a_default_for_the_kind(string hint)
+    {
+        var trait = Trait();
+        trait["how_to_judge"] = hint;
+        var leaf = Trait("Leaf damage", "scale", "leaf_damage");
+        leaf["how_to_judge"] = hint;
+
+        var r = Validate(Json(trait, leaf));
+
+        Assert.Equal(AiProposalRules.DefaultHint(AiProposalKinds.Fruit), r.Proposal!.Traits[0].HowToJudge);
+        Assert.Equal(AiProposalRules.DefaultHint(AiProposalKinds.Leaf), r.Proposal.Traits[1].HowToJudge);
+        Assert.All(r.Proposal.Traits, t => Assert.True(t.HowToJudge!.Length >= 20));
+    }
+
+    [Fact]
+    public void A_concrete_hint_is_kept()
+    {
+        var trait = Trait();
+        trait["how_to_judge"] = "Look at the main colour of the ripe fruit.";
+
+        Assert.Equal("Look at the main colour of the ripe fruit.", Validate(Json(trait)).Proposal!.Traits.Single().HowToJudge);
+    }
+
+    private static IReadOnlyList<AiSamplePlant> FruitOnlySample(int n = 6) =>
+        Enumerable.Range(1, n).Select(i => new AiSamplePlant($"S{i}", $"plant-{i}",
+            AiDescribeSlots.Keys.ToDictionary(k => k, k => k.StartsWith("fruit_") ? "described " + i : AiPromptBuilder.CantTell))).ToList();
+
+    [Theory]
+    [InlineData("leaf_form")]
+    [InlineData("leaf_damage")]
+    [InlineData("plant_vigour")]
+    [InlineData("plant_habit")]
+    public void A_trait_from_a_field_most_plants_could_not_be_described_for_is_dropped(string slot)
+    {
+        var r = AiProposalValidator.ValidateSynthesis(Json(Trait("From photos", basedOn: slot), Trait("Keep", basedOn: "fruit_colour")), FruitOnlySample(), []);
+
+        Assert.Equal(["Keep"], r.Proposal!.Traits.Select(t => t.Name));
+        Assert.Equal(1, r.Dropped);
+    }
+
+    [Fact]
+    public void Exactly_half_cant_tell_is_kept_more_than_half_is_dropped_and_other_is_never_checked()
+    {
+        IReadOnlyList<AiSamplePlant> WithLeaves(int described) =>
+            Enumerable.Range(1, 4).Select(i => new AiSamplePlant($"S{i}", $"plant-{i}",
+                AiDescribeSlots.Keys.ToDictionary(k => k, k => k == "leaf_form" && i > described ? AiPromptBuilder.CantTell : "described"))).ToList();
+        string Names(IReadOnlyList<AiSamplePlant> s) => string.Join(",", AiProposalValidator.ValidateSynthesis(Json(Trait("Leaf form", basedOn: "leaf_form")), s, []).Proposal?.Traits.Select(t => t.Name) ?? []);
+
+        Assert.Equal("Leaf form", Names(WithLeaves(2)));   // 2 of 4 blank: not more than half
+        Assert.Equal("", Names(WithLeaves(1)));            // 3 of 4 blank
+        Assert.Equal("Whatever", string.Join(",", AiProposalValidator.ValidateSynthesis(Json(Trait("Whatever", basedOn: "other")), FruitOnlySample(), []).Proposal!.Traits.Select(t => t.Name)));
+    }
+
+    [Fact]
+    public void A_field_missing_from_a_description_counts_as_cant_tell()
+    {
+        var sample = Enumerable.Range(1, 4).Select(i => new AiSamplePlant($"S{i}", $"plant-{i}", new Dictionary<string, string> { ["fruit_colour"] = "red" })).ToList();
+
+        var r = AiProposalValidator.ValidateSynthesis(Json(Trait("Leaf form", basedOn: "leaf_form")), sample, []);
+
+        Assert.False(r.Parsed);   // the only trait was dropped
+    }
+
+    [Fact]
+    public void A_trait_needs_at_least_two_options_with_an_example_plant_in_the_sample()
+    {
+        var r = Validate(Json(
+            Trait("None shown", options: [OptNoExample("A"), OptNoExample("B")]),
+            Trait("One shown", options: [Opt("A", "n", "S1"), OptNoExample("B")]),
+            Trait("Not in sample", options: [Opt("A", "n", "S9"), Opt("B", "n", "S8")]),
+            Trait("Two shown", options: [Opt("A", "n", "S1"), Opt("B", "n", "S2"), OptNoExample("C")])));
+
+        Assert.Equal(["Two shown"], r.Proposal!.Traits.Select(t => t.Name));
+        Assert.Equal(3, r.Dropped);
+    }
+
+    [Fact]
+    public void A_yes_no_trait_is_not_held_to_the_option_example_rule()
+    {
+        var b = Trait("Has stripes", "boolean", "fruit_surface");
+        b["options"] = new JsonArray();
+
+        Assert.Equal(["Has stripes"], Validate(Json(b)).Proposal!.Traits.Select(t => t.Name));
+    }
+
+    [Fact]
+    public void Reuse_is_turned_into_a_new_trait_when_the_sample_shows_an_option_the_existing_trait_lacks()
+    {
+        var existing = new[] { Existing(7, "Colour", "category", "Red", "Purple") };
+
+        var r = Validate(Json(Trait("Colour", reuse: "e7", options: [Opt("Red", "r", "S1"), Opt("Yellow", "y", "S2"), Opt("Green", "g", "S3")])), existing);
+
+        var t = Assert.Single(r.Proposal!.Traits);
+        Assert.Null(t.ExistingTraitId);
+        Assert.Equal("Fruit colour", t.Name);                                  // "Colour" is taken by the project's own trait
+        Assert.Equal(["Red", "Yellow", "Green"], t.Options.Select(o => o.Label));
+        Assert.Equal("r", t.Options[0].Note);                                  // the model's own options and notes, not the existing trait's
+    }
+
+    [Fact]
+    public void A_new_name_that_is_taken_tries_the_kind_prefixed_name_and_then_a_number()
+    {
+        var existing = new[]
+        {
+            Existing(7, "Colour", "category", "Red", "Purple"),
+            Existing(8, "Fruit colour", "category", "Red", "Purple"),
+            Existing(9, "Fruit colour 2", "category", "Red", "Purple"),
+        };
+
+        var t = Assert.Single(Validate(Json(Trait("Colour", reuse: "e7", options: [Opt("Red", "r", "S1"), Opt("Blue", "b", "S2")])), existing).Proposal!.Traits);
+
+        Assert.Equal("Fruit colour 3", t.Name);
+    }
+
+    [Fact]
+    public void A_plant_kind_trait_with_a_taken_name_gets_a_number()
+    {
+        var existing = new[] { Existing(7, "Vigour", "scale", "Low", "High") };
+
+        var t = Assert.Single(Validate(Json(Trait("Vigour", "scale", "plant_vigour", options: [Opt("Low", "l", "S1"), Opt("High", "h", "S2")])), existing).Proposal!.Traits);
+
+        Assert.Equal("Vigour 2", t.Name);
+        Assert.True(t.LessReliable);
+    }
+
+    [Fact]
+    public void Reuse_still_works_when_the_model_lists_only_options_the_existing_trait_has_and_a_name_taken_inside_the_proposal_is_still_dropped()
+    {
+        var existing = new[] { Existing(7, "Colour", "category", "Red", "Purple") };
+
+        var r = Validate(Json(Trait("Whatever", reuse: "e7", options: [Opt("red", "x", "S1"), Opt("PURPLE", "y", "S2")]), Trait("Size"), Trait("size")), existing);
+
+        Assert.Equal([7, null], r.Proposal!.Traits.Select(t => t.ExistingTraitId));
+        Assert.Equal(["Colour", "Size"], r.Proposal.Traits.Select(t => t.Name));
+        Assert.Equal(1, r.Dropped);
     }
 }

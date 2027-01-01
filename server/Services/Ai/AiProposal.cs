@@ -107,6 +107,44 @@ public static class AiProposalRules
         || text.Contains("mailto:", StringComparison.OrdinalIgnoreCase) || text.Contains("data:", StringComparison.OrdinalIgnoreCase)
         || text.Contains("&#", StringComparison.Ordinal) || text.Contains("&lt", StringComparison.OrdinalIgnoreCase);
 
+    // Sample aliases ("like S1 or S3", "(S4)", "S1, S2") mean nothing once the trait exists: removed from notes and hints,
+    // then the punctuation they leave behind is tidied. May return an empty string.
+    private static readonly Regex AliasList = new(@"S\d{1,3}(?:\s*(?:,|/|&|\band\b|\bor\b)\s*S\d{1,3})*", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromMilliseconds(200));
+    private static readonly Regex AliasLead = new(@"(?:\b(?:like|such as|for example|for instance|e\.g\.|see|seen in|as in|as with|in|from|of|plants?)\s+)?(?:\(\s*)?\b" + AliasList + @"\b(?:\s*\))?", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromMilliseconds(200));
+
+    public static string StripAliases(string text)
+    {
+        try
+        {
+            var t = AliasLead.Replace(text, " ");
+            t = Regex.Replace(t, @"\(\s*\)", " ");
+            t = Regex.Replace(t, @"\s+", " ");
+            t = Regex.Replace(t, @"\s+([,.;:!?])", "$1");
+            t = Regex.Replace(t, @"([,;:])\s*([.!?])", "$2");
+            t = Regex.Replace(t, @"([,;:])(\s*[,;:])+", "$1");
+            t = Regex.Replace(t, @"^[\s,;:\-]+|[\s,;:\-]+$", "");
+            t = Regex.Replace(t, @"\s+(like|such as|for example|e\.g\.|see|as in|and|or|in|from|of)$", "", RegexOptions.IgnoreCase);
+            return t.Trim();
+        }
+        catch (RegexMatchTimeoutException) { return ""; }
+    }
+
+    // A hint is useful when it says something: about 20 characters, and not just "judge the fruit".
+    private static readonly Regex EmptyHint = new(@"^\W*(judge|check|rate|score)\s+(the\s+)?\w+(\s+\w+)?\W*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled, TimeSpan.FromMilliseconds(200));
+
+    public static bool IsEmptyHint(string hint)
+    {
+        if (hint.Length < 20) return true;
+        try { return EmptyHint.IsMatch(hint); } catch (RegexMatchTimeoutException) { return false; }
+    }
+
+    public static string DefaultHint(string kind) => kind switch
+    {
+        AiProposalKinds.Fruit => "Look at the fruit and compare it with the options.",
+        AiProposalKinds.Leaf => "Look at the leaves and compare them with the options.",
+        _ => "Look at the whole plant and compare it with the options.",
+    };
+
     public static bool IsControlWord(string label) => ControlWords.Contains(AiText.Key(label));
 
     // ---- the sample ----
@@ -204,13 +242,14 @@ public static class AiProposalValidator
             var traits = new List<AiProposedTrait>();
             var usedNames = new HashSet<string>(StringComparer.Ordinal);
             var usedExisting = new HashSet<int>();
+            var existingNames = existing.Select(e => AiText.Key(e.Name)).ToHashSet(StringComparer.Ordinal);
             var dropped = 0;
 
             // Never read more than a few times the cap, however long the array is.
             foreach (var entry in list.EnumerateArray().Take(AiProposalRules.MaxTraits * 3))
             {
                 if (traits.Count == AiProposalRules.MaxTraits) { dropped++; continue; }
-                var trait = ReadTrait(entry, byIndex, existingByKey, usedExisting, traits.Count + 1);
+                var trait = ReadTrait(entry, byIndex, existingByKey, usedExisting, existingNames, sample, traits.Count + 1);
                 if (trait is null || !usedNames.Add(AiText.Key(trait.Name))) { dropped++; continue; }
                 traits.Add(trait);
             }
@@ -225,7 +264,8 @@ public static class AiProposalValidator
         obj.ValueKind == JsonValueKind.Object && obj.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 
     private static AiProposedTrait? ReadTrait(
-        JsonElement entry, Dictionary<string, string> byIndex, Dictionary<string, AiExistingTrait> existingByKey, HashSet<int> usedExisting, int number)
+        JsonElement entry, Dictionary<string, string> byIndex, Dictionary<string, AiExistingTrait> existingByKey, HashSet<int> usedExisting,
+        HashSet<string> existingNames, IReadOnlyList<AiSamplePlant> sample, int number)
     {
         if (entry.ValueKind != JsonValueKind.Object) return null;
 
@@ -235,11 +275,20 @@ public static class AiProposalValidator
         var name = AiText.Sanitize(Str(entry, "name"), AiText.MaxName);
         if (name.Length == 0 || AiProposalRules.HasUrlOrMarkup(name) || AiProposalRules.MentionsDisease(name)) return null;
 
-        var howToJudge = AiText.Sanitize(Str(entry, "how_to_judge"), AiProposalRules.MaxHowToJudgeLength);
+        var howToJudge = AiProposalRules.StripAliases(AiText.Sanitize(Str(entry, "how_to_judge"), AiProposalRules.MaxHowToJudgeLength));
         if (AiProposalRules.HasUrlOrMarkup(howToJudge) || AiProposalRules.MentionsDisease(howToJudge)) return null;
 
         var slot = AiText.Key(Str(entry, "based_on"));
         var kind = AiDescribeSlots.KindOf(slot);
+        if (AiProposalRules.IsEmptyHint(howToJudge)) howToJudge = AiProposalRules.DefaultHint(kind);
+
+        // A trait about a part of the plant most described plants do not show (fruit-only photos, leaf traits) is not
+        // offered: more than half of the sample "can't tell" (or has no answer) for its source field.
+        if (Array.IndexOf(AiDescribeSlots.Keys, slot) >= 0 && sample.Count > 0)
+        {
+            var blank = sample.Count(s => !s.Description.TryGetValue(slot, out var v) || string.IsNullOrWhiteSpace(v) || AiText.Key(v) == AiText.Key(AiPromptBuilder.CantTell));
+            if (blank * 2 > sample.Count) return null;
+        }
 
         // Options as the model gave them (examples are kept per label, for a reused trait too).
         var options = new List<AiProposedOption>();
@@ -257,17 +306,22 @@ public static class AiProposalValidator
                 {
                     return null;
                 }
-                var note = AiText.Sanitize(Str(o, "note"), AiProposalRules.MaxNoteLength);
+                var note = AiProposalRules.StripAliases(AiText.Sanitize(Str(o, "note"), AiProposalRules.MaxNoteLength));
                 if (AiProposalRules.HasUrlOrMarkup(note) || AiProposalRules.MentionsDisease(note)) return null;
                 options.Add(new AiProposedOption(label, note.Length == 0 ? null : note, ExamplesOf(o, byIndex)));
             }
             if (options.Count < AiProposalRules.MinOptions) return null;
+            // A trait the sample does not show at least twice (two options with an example plant) is not a trait
+            // that varies in this population.
+            if (options.Count(o => o.ExamplePlantIds.Count > 0) < 2) return null;
         }
 
-        // A trait of the project the model chose to reuse: same type, and its own name, options and notes win.
+        // A trait of the project the model chose to reuse: same type, and its own name, options and notes win. Only
+        // when its options cover every option seen in the sample; otherwise it becomes a new trait (own name).
         var reuse = Str(entry, "reuse");
         if (!string.IsNullOrWhiteSpace(reuse) && existingByKey.TryGetValue(reuse.Trim(), out var ex)
-            && ex.Type == type && !usedExisting.Contains(ex.Id))
+            && ex.Type == type && !usedExisting.Contains(ex.Id)
+            && options.All(o => ex.Options.Any(eo => AiText.Key(eo.Label) == AiText.Key(o.Label))))
         {
             usedExisting.Add(ex.Id);
             var reused = ex.Options.Select(eo =>
@@ -275,12 +329,30 @@ public static class AiProposalValidator
                 var match = options.FirstOrDefault(o => AiText.Key(o.Label) == AiText.Key(eo.Label));
                 return new AiProposedOption(eo.Label, eo.Note, match?.ExamplePlantIds ?? []);
             }).ToList();
-            var reusedHow = string.IsNullOrWhiteSpace(ex.HowToJudge) ? (howToJudge.Length == 0 ? null : howToJudge) : ex.HowToJudge;
+            var reusedHow = string.IsNullOrWhiteSpace(ex.HowToJudge) ? howToJudge : ex.HowToJudge;
             return new AiProposedTrait($"t{number}", ex.Name, ex.Type, kind, reusedHow, AiProposalKinds.LessReliable(kind), ex.Id, reused);
         }
 
-        return new AiProposedTrait($"t{number}", name, type, kind, howToJudge.Length == 0 ? null : howToJudge,
+        // A new trait never takes the name of a trait the project already has ("Colour" taken
+        // gives "Fruit colour", then "Fruit colour 2".
+        name = UniqueName(name, kind, existingNames.Contains);
+        return new AiProposedTrait($"t{number}", name, type, kind, howToJudge,
             AiProposalKinds.LessReliable(kind), null, options);
+    }
+
+    private static string UniqueName(string name, string kind, Func<string, bool> taken)
+    {
+        if (!taken(AiText.Key(name))) return name;
+        var prefixed = kind is AiProposalKinds.Fruit or AiProposalKinds.Leaf && !name.StartsWith(kind, StringComparison.OrdinalIgnoreCase)
+            ? $"{char.ToUpperInvariant(kind[0])}{kind[1..]} {char.ToLowerInvariant(name[0])}{name[1..]}"
+            : name;
+        for (var n = 1; n < 50; n++)
+        {
+            var candidate = n == 1 ? prefixed : $"{prefixed} {n}";
+            if (candidate.Length > AiText.MaxName) candidate = candidate[..AiText.MaxName].TrimEnd();
+            if (!taken(AiText.Key(candidate))) return candidate;
+        }
+        return name;
     }
 
     // "S3" style references only; anything outside the sample is dropped, at most three, no repeats.
