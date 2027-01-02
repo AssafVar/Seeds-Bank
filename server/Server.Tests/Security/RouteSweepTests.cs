@@ -19,7 +19,7 @@ public class RouteSweepTests
     {
         typeof(ProjectsController), typeof(PlantsController), typeof(LinesController), typeof(PopulationsController),
         typeof(HomeController), typeof(FieldsController), typeof(FieldBoardController),
-        typeof(TraitsController), typeof(ObservationsController), typeof(SelectionController),
+        typeof(TraitsController), typeof(ObservationsController), typeof(SelectionController), typeof(GroupsController),
         typeof(PollinationsController), typeof(SeedLotsController), typeof(SowingsController), typeof(PlantPhotosController), typeof(ProjectPhotosController), typeof(OfflineController),
     };
 
@@ -54,6 +54,7 @@ public class RouteSweepTests
             nameof(TraitsController) => new TraitsController(s.Traits, s.Projects),
             nameof(ObservationsController) => new ObservationsController(s.Observations, s.Projects),
             nameof(SelectionController) => new SelectionController(s.Selection, s.Projects),
+            nameof(GroupsController) => new GroupsController(s.Groups, s.Projects),
             nameof(PollinationsController) => new PollinationsController(s.Pollinations, s.Projects),
             nameof(SeedLotsController) => new SeedLotsController(s.SeedLots, s.Projects),
             nameof(SowingsController) => new SowingsController(s.Sowings, s.Projects),
@@ -97,13 +98,14 @@ public class RouteSweepTests
         Assert.Equal(6, ProjectActions(typeof(TraitsController)).Count());
         Assert.Equal(5, ProjectActions(typeof(ObservationsController)).Count());
         Assert.Equal(5, ProjectActions(typeof(SelectionController)).Count());
+        Assert.Equal(2, ProjectActions(typeof(GroupsController)).Count());
         Assert.Equal(10, ProjectActions(typeof(PollinationsController)).Count());
         Assert.Equal(6, ProjectActions(typeof(SeedLotsController)).Count());
         Assert.Equal(4, ProjectActions(typeof(SowingsController)).Count());
         Assert.Equal(5, ProjectActions(typeof(PlantPhotosController)).Count());
         Assert.Equal(1, ProjectActions(typeof(ProjectPhotosController)).Count());
         Assert.Equal(2, ProjectActions(typeof(OfflineController)).Count());
-        Assert.Equal(71, ProjectScopedActions().Count());
+        Assert.Equal(73, ProjectScopedActions().Count());
     }
 
     [Theory]

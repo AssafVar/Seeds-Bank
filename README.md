@@ -101,6 +101,14 @@ given):
   in tag order, as earlier plants finish. Held plants count against no queue cap and are never picked by the worker.
   A second population approved while the first still has held plants goes in line behind it. The daily plant cap, the
   failure budget and the consent check apply as before; cancelling or switching AI off cancels held plants too.
+- `GET populations/{id}/groups?traitIds=1,2` groups the population's plants by the chosen AI traits (default: the AI
+  traits not marked less reliable; at most 6; read only, no consent or AI needed). A plant's value is its newest
+  confirmed value, else the newest AI suggestion not yet confirmed; a plant missing any chosen trait goes to `unsure`.
+  At most 200 groups (the smallest merge into `other`). Summaries carry counts, up to 8 preview photo ids and decision
+  counts, never the AI's confidence or reason. `GET populations/{id}/groups/plants?traitIds=..&key=..&page=&pageSize=`
+  lists one group's plants (`key` from the summary, `unsure` or `other`; page size at most 100) and shows the
+  confidence and reason of unconfirmed values. Pick plants with the existing `POST populations/{id}/decisions/bulk`.
+  The ranking still counts confirmed values only.
 - Switching AI off (withdrawing consent) cancels waiting drafts and clears what the model said about plants. A failed
   proposal run keeps those descriptions for 24 hours (for "try again"), then the worker deletes them. Starting a new
   proposal for a population cancels its older drafts.
