@@ -10,6 +10,7 @@ import ProjectItem from './components/projects/ProjectItem';
 import FieldsPage from './pages/projects/FieldsPage';
 import ScorePlantsPage from './pages/projects/ScorePlantsPage';
 import SelectPlantsPage from './pages/projects/SelectPlantsPage';
+import AiPopulationPage from './pages/projects/AiPopulationPage';
 import FieldPage from './pages/projects/FieldPage';
 import AdminOverviewPage from './pages/admin/AdminOverviewPage';
 import AdminSectionPage from './pages/admin/AdminSectionPage';
@@ -69,6 +70,7 @@ function App() {
           {/* A scoring session is a focused screen of its own, so it sits beside ProjectLayout too. */}
           <Route path='projects/:projectId/score' element={<ScorePlantsPage/>}/>
           <Route path='projects/:projectId/populations/:populationId/select' element={<SelectPlantsPage/>}/>
+          <Route path='projects/:projectId/populations/:populationId/ai' element={<AiPopulationPage/>}/>
           <Route path='fields' element={<FieldsIndexPage/>}/>
           {/* News and Climate are also public at /news and /climate; inside the app
               they keep the shell so signed-in users don't lose the rail. */}

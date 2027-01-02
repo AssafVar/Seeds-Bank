@@ -37,6 +37,15 @@ const AI_FILES = [
   "components/ai/AiPlantChip.jsx",
   "components/ai/AiTag.jsx",
   "components/photos/PinnedPhotos.jsx",
+  "hooks/usePopulationAiRun.js",
+  "libs/aiPopulation.js",
+  "components/ai/AiStartCard.jsx",
+  "components/ai/AiRunProgress.jsx",
+  "components/ai/AiTraitApproval.jsx",
+  "components/ai/AiTraitCard.jsx",
+  "components/ai/ExamplePhotos.jsx",
+  "components/ai/AiGroupButton.jsx",
+  "pages/projects/AiPopulationPage.jsx",
 ];
 
 describe("AI calls and the offline machinery", () => {
@@ -48,7 +57,7 @@ describe("AI calls and the offline machinery", () => {
 
   it("never serves the app shell for AI API paths", () => {
     const ORIGIN = "https://seeds.example";
-    ["/api/ai/status", "/api/users/ai-consent", "/api/projects/u/p/populations/1/ai/proposals", "/api/projects/u/p/populations/1/groups"].forEach((p) =>
+    ["/api/ai/status", "/api/users/ai-consent", "/api/projects/u/p/populations/1/ai/proposals", "/api/projects/u/p/populations/1/ai/runs/latest", "/api/projects/u/p/populations/1/ai/scoring", "/api/projects/u/p/ai/runs/r1", "/api/projects/u/p/ai/runs/r1/approve", "/api/projects/u/p/ai/runs/r1/cancel", "/api/projects/u/p/ai/runs/r1/retry-failed", "/api/projects/u/p/populations/1/groups"].forEach((p) =>
       expect(isShellNavigation({ mode: "navigate", method: "GET" }, new URL(p, ORIGIN), ORIGIN)).toBe(false)
     );
   });
@@ -60,7 +69,7 @@ describe("AI calls and the offline machinery", () => {
 
   it("the offline queue and senders know no AI call", () => {
     ["libs/offlineSenders.js", "libs/offlineQueue.js", "libs/offlineStore.js", "libs/syncLoop.js", "libs/saveObservation.js", "libs/offlineAccountData.js"].forEach((rel) => {
-      expect(read(rel)).not.toMatch(/getAiStatus|setAiConsent|ai-consent|\/ai\/|ConfirmObservation|confirmObservation|startPlantSuggestions|getLatestPlantAiRun|getAiRun|cancelAiRun|retryAiRun/);
+      expect(read(rel)).not.toMatch(/getAiStatus|setAiConsent|ai-consent|\/ai\/|ConfirmObservation|confirmObservation|startPlantSuggestions|getLatestPlantAiRun|getAiRun|cancelAiRun|retryAiRun|startAiProposal|approveAiProposal|startAiScoring/);
     });
   });
 
@@ -104,8 +113,26 @@ describe("AI calls and the offline machinery", () => {
     expect(read("components/ai/AiSuggestionRow.jsx")).not.toMatch(/Accept all/i);
   });
 
+  it("the population AI calls go through the shared api instance and never skip the 401 handling", () => {
+    const calls = read("services/serverCalls.js");
+    const block = calls.slice(calls.indexOf("// -- Population AI runs"), calls.indexOf("// ---- Breeding: traits ----"));
+    ["startAiProposal", "getLatestPopulationAiRun", "startAiScoring", "approveAiProposal", "getPopulationPhotoCounts"].forEach((name) =>
+      expect(block).toMatch(new RegExp(`export const ${name} = async`))
+    );
+    expect(block.match(/await api\./g)).toHaveLength(5);
+    expect(block).not.toMatch(/skipAuthRedirect|fetch\(|XMLHttpRequest|localStorage/i);
+  });
+
+  it("the run poller and the population page keep no copy of a run in the browser", () => {
+    ["hooks/usePopulationAiRun.js", "pages/projects/AiPopulationPage.jsx"].forEach((rel) => expect(read(rel)).not.toMatch(/Storage|indexedDB|caches\./));
+  });
+
   it("the offline bundle (OfflineTraitDto consumers) has no AI property on the client side", () => {
     expect(read("libs/offlineAccountData.js")).not.toMatch(/aiSuggest|aiNote|aiHowToJudge|aiLessReliable/);
+  });
+
+  it("the population AI page is a network page, not offline-capable", () => {
+    expect(getRouteMode("/app/projects/p/populations/1/ai").mode).not.toBe("offline");
   });
 
   it("AI routes are not offline-capable pages", () => {

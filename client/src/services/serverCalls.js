@@ -589,6 +589,45 @@ export const setAiConsent = async (agreed, version) => {
   return response.data;
 };
 
+// -- Population AI runs (step 9, C3): propose traits, approve them, score again. Online only. --
+// Errors: response.data.{message,field,code}; the UI shows fixed copy chosen by `code`, never the server text.
+const aiPopulationPath = (userId, projectId, populationId) => `${projectPath(userId, projectId)}/populations/${encodeURIComponent(populationId)}/ai`;
+
+// body: { notifyByEmail }. 202 the queued AiRunDto. 403 ai_consent_required, 409 no_photos / run_active,
+// 429 queue_full / daily_propose_limit (Retry-After header), 503 ai_unavailable.
+export const startAiProposal = async (userId, projectId, populationId, { notifyByEmail = false } = {}) => {
+  const response = await api.post(`${aiPopulationPath(userId, projectId, populationId)}/proposals`, { notifyByEmail: Boolean(notifyByEmail) });
+  return response.data;
+};
+
+// The newest proposal or score run of the population, or null when it never had one (204).
+export const getLatestPopulationAiRun = async (userId, projectId, populationId) => {
+  const response = await api.get(`${aiPopulationPath(userId, projectId, populationId)}/runs/latest`);
+  return response.status === 204 || !response.data ? null : response.data;
+};
+
+// Score the population again with traits that already exist. body: { traitIds, notifyByEmail }. 202 AiRunDto.
+export const startAiScoring = async (userId, projectId, populationId, { traitIds, notifyByEmail = false }) => {
+  const response = await api.post(`${aiPopulationPath(userId, projectId, populationId)}/scoring`, { traitIds, notifyByEmail: Boolean(notifyByEmail) });
+  return response.data;
+};
+
+// getAiRun, cancelAiRun and retryAiRun (shared with the plant sheet) are defined in the plant block below.
+
+// body: { traits: [{ key, name, type, howToJudge, options: [{ label, note }], existingTraitId }], notifyByEmail }.
+// 201 { scoreRun, traitIds }. 409 not_awaiting_approval / name_taken (field "traits[i].name": nothing was added).
+export const approveAiProposal = async (userId, projectId, runId, { traits, notifyByEmail = false }) => {
+  const response = await api.post(`${projectPath(userId, projectId)}/ai/runs/${encodeURIComponent(runId)}/approve`, { traits, notifyByEmail: Boolean(notifyByEmail) });
+  return response.data;
+};
+
+// Counts only: the groups answer of the population (default traits) carries totalPlants and withPhotos.
+export const getPopulationPhotoCounts = async (userId, projectId, populationId) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/populations/${encodeURIComponent(populationId)}/groups`);
+  const { totalPlants, withPhotos } = response.data ?? {};
+  return { totalPlants, withPhotos };
+};
+
 // ---- Breeding: traits ----
 // Rethrow so callers can read response.data.{message,field,code}.
 export const getProjectTraits = async (userId, projectId, { includeArchived = false } = {}) => {

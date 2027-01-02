@@ -52,6 +52,6 @@ public class AiRunDto
 
     public List<int> TraitIds { get; set; } = new();
 
-    // A propose run's draft traits, only while it is awaiting approval (step 9, S4). Always null for now.
+    // A propose run's draft traits, only while it is awaiting approval (step 9, S4).
     public JsonElement? Proposal { get; set; }
 }
