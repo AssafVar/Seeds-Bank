@@ -30,6 +30,7 @@ public sealed class TestServices
         Observations = new ObservationService(db);
         Bundles = new OfflineBundleService(db);
         Selection = new SelectionService(db);
+        Groups = new GroupService(db);
         Pollinations = new PollinationService(db, Microsoft.Extensions.Options.Options.Create(Options));
         SeedLots = new SeedLotService(db, Microsoft.Extensions.Options.Options.Create(Options));
         Sowings = new SowingService(db, Microsoft.Extensions.Options.Options.Create(Options));
@@ -53,6 +54,7 @@ public sealed class TestServices
     public ObservationService Observations { get; }
     public OfflineBundleService Bundles { get; }
     public SelectionService Selection { get; }
+    public GroupService Groups { get; }
     public PollinationService Pollinations { get; }
     public SeedLotService SeedLots { get; }
     public SowingService Sowings { get; }
