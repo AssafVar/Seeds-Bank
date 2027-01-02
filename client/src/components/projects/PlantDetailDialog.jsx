@@ -7,6 +7,7 @@ import ChevronLeftIcon from "@mui/icons-material/ChevronLeft";
 import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import DialogModal from "../dialog/DialogModal.jsx";
 import PhotoStrip from "../photos/PhotoStrip.jsx";
+import PinnedPhotos from "../photos/PinnedPhotos.jsx";
 import PlantTraitsSection from "../traits/PlantTraitsSection.jsx";
 import PlantSheet from "./PlantSheet.jsx";
 import { GenerationChip, ParentRemovedChip } from "./PedigreeChips.jsx";
@@ -43,6 +44,7 @@ export default function PlantDetailDialog({
 }) {
   const [dirty, setDirty] = useState(false);
   const [leaving, setLeaving] = useState(null);
+  const [reviewing, setReviewing] = useState(false);
   const onDirtyChange = useCallback((value) => setDirty(value), []);
 
   // Anything that would drop an unsaved entry asks first.
@@ -102,6 +104,12 @@ export default function PlantDetailDialog({
           </Box>
         ) : null}
         <PhotoStrip key={`photos-${plant.plantId}`} userId={userId} projectId={projectId} plant={plant} traits={traits} showToast={showToast} />
+        {/* While AI suggestions wait for a decision a slim row of the photos stays pinned, so each one can be checked against them. */}
+        {reviewing && (
+          <Box sx={{ position: "sticky", top: -16, zIndex: 2, bgcolor: "background.paper", mx: -2, px: 2, borderBottom: 1, borderColor: "divider", order: -1 }}>
+            <PinnedPhotos userId={userId} projectId={projectId} plant={plant} />
+          </Box>
+        )}
         <PlantTraitsSection
           key={plant.plantId}
           userId={userId}
@@ -117,6 +125,7 @@ export default function PlantDetailDialog({
           onDirtyChange={onDirtyChange}
           onRefresh={onRefresh}
           onStale={onStale}
+          onReviewingChange={setReviewing}
           announce={announce}
           showToast={showToast}
         />

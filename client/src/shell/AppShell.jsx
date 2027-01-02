@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useLayoutEffect, useRef } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import Box from "@mui/material/Box";
 import useMediaQuery from "@mui/material/useMediaQuery";
@@ -9,6 +9,7 @@ import OfflineGate from "../components/offline/OfflineGate";
 import OfflineDataProvider from "../components/offline/OfflineDataProvider";
 import OfflineUiProvider from "../components/offline/OfflineUiProvider";
 import SignInToSendBanner from "../components/offline/SignInToSendBanner";
+import { aiRunStore } from "../libs/aiRunStore";
 import PhotosProvider from "../components/photos/PhotosProvider.jsx";
 import BottomNav from "./BottomNav";
 import Rail from "./Rail";
@@ -24,6 +25,14 @@ function AppShell() {
   const isPhone = useMediaQuery(theme.breakpoints.down("sm"), { noSsr: true });
   const { pathname } = useLocation();
   const { activeUser } = useAuth() ?? {};
+  // The AI runs held in memory belong to the signed-in account: drop them at sign-out or when another person signs in.
+  const userId = activeUser?.userId;
+  const lastUser = useRef(userId);
+  // A layout effect, so it runs before the children's own effects start reading the new person's runs.
+  useLayoutEffect(() => {
+    if (lastUser.current !== userId) aiRunStore.reset();
+    lastUser.current = userId;
+  }, [userId]);
   // A scoring session is a focused full-screen task: no bottom bar on phones.
   const showBottomNav = isPhone && !isScoreSessionPath(pathname);
 

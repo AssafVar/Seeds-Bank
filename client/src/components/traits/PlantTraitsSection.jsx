@@ -33,6 +33,10 @@ import ClashNotice from "../offline/ClashNotice.jsx";
 import StorageFullAlert from "../offline/StorageFullAlert.jsx";
 import ObservationForm from "./ObservationForm.jsx";
 import ObservationHistory from "./ObservationHistory.jsx";
+import PlantAiProvider from "../ai/PlantAiProvider.jsx";
+import AiSuggestPanel from "../ai/AiSuggestPanel.jsx";
+import AiSuggestionRow, { IfNoSuggestion } from "../ai/AiSuggestionRow.jsx";
+import WarningAmberOutlinedIcon from "@mui/icons-material/WarningAmberOutlined";
 
 // The Traits block of the plant sheet: each active trait with its latest value,
 // a form to record a new one, and its history. Observation writes do not
@@ -54,6 +58,7 @@ export default function PlantTraitsSection({
   onDirtyChange,
   onRefresh,
   onStale,
+  onReviewingChange,
   announce,
   showToast,
 }) {
@@ -273,7 +278,20 @@ export default function PlantTraitsSection({
 
   const cancel = (trait) => dropDraft(trait.id);
 
+  const aiOn = traitsStatus === "ready" && traits.some((t) => t.aiSuggest && !t.archived);
+
   return (
+    <PlantAiProvider
+      enabled={aiOn}
+      userId={userId}
+      projectId={projectId}
+      plant={plant}
+      traits={traits}
+      onRefresh={onRefresh}
+      showToast={showToast}
+      announce={announce}
+      onReviewingChange={onReviewingChange}
+    >
     <Box ref={rootRef} component="section" aria-labelledby="plant-traits-heading" sx={{ display: "flex", flexDirection: "column", gap: 1.5 }}>
       <Typography id="plant-traits-heading" variant="subtitle1" component="h3" sx={{ fontWeight: 700 }}>
         Traits
@@ -295,6 +313,7 @@ export default function PlantTraitsSection({
           )}
         </Alert>
       )}
+      {aiOn && <AiSuggestPanel />}
       {traits.map((trait) => {
         const latest = latestFor(plant, trait.id);
         const draft = drafts[trait.id];
@@ -312,8 +331,11 @@ export default function PlantTraitsSection({
                 <Typography component="span" sx={{ display: "block", fontWeight: 650 }}>
                   {trait.name}
                 </Typography>
+                {trait.aiSuggest && trait.aiLessReliable && (
+                  <Chip component="span" size="small" color="warning" variant="outlined" icon={<WarningAmberOutlinedIcon />} label="Less reliable" sx={{ mt: 0.5, height: 22 }} />
+                )}
                 <Typography component="span" variant="caption" color="text.secondary" sx={{ display: "block" }}>
-                  {latest ? formatObservedOn(latest.observedOn) : "No observations yet"}
+                  {latest ? formatObservedOn(latest.observedOn) : <IfNoSuggestion trait={trait}>No observations yet</IfNoSuggestion>}
                 </Typography>
                 {clashes[trait.id]?.count >= 2 && clashes[trait.id].date === localToday() && (
                   <Chip component="span" size="small" variant="outlined" label={`${clashes[trait.id].count} values today`} sx={{ mt: 0.5, height: 22 }} />
@@ -333,10 +355,11 @@ export default function PlantTraitsSection({
                   ...(trait.type === "text" ? { order: 3, flexBasis: "100%", mt: 0.5, fontWeight: 600, fontSize: "0.9375rem" } : { textAlign: "right", maxWidth: "50%" }),
                 }}
               >
-                {latest ? formatObservationValue(trait, latest) : <span aria-label="No value">—</span>}
+                {latest ? formatObservationValue(trait, latest) : <IfNoSuggestion trait={trait}><span aria-label="No value">—</span></IfNoSuggestion>}
               </Typography>
               {open ? <ExpandLessIcon aria-hidden="true" sx={{ order: 2 }} /> : <ExpandMoreIcon aria-hidden="true" sx={{ order: 2 }} />}
             </ButtonBase>
+            <AiSuggestionRow trait={trait} onScoreSelf={() => openNew(trait)} />
             <Collapse in={open} unmountOnExit>
               <Box id={panelId} sx={{ borderTop: 1, borderColor: "divider", p: 1.5, display: "flex", flexDirection: "column", gap: 1.5 }}>
                 {draft?.storageFull && (
@@ -378,5 +401,6 @@ export default function PlantTraitsSection({
         );
       })}
     </Box>
+    </PlantAiProvider>
   );
 }
