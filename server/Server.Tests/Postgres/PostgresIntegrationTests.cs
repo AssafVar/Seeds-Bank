@@ -36,7 +36,7 @@ public class PostgresIntegrationTests
         Assert.Empty(db.Database.GetPendingMigrations());
         Assert.Equal(
             new[] { "20261128151711_InitialPostgres", "20261128194157_AddHomeSummaryIndexes", "20261130170115_AddFieldWorkLogNote", "20261130200745_AddUserSecurityStamp", "20261201152958_AddTraitsAndObservations", "20261201173934_DropLegacyTraitColumns", "20261202152749_AddSelectionTargetsAndDecisions", "20261204170732_AddPollinationsAndSeedLots",
-            "20261204200456_AddSowings", "20261213185952_AddPlantPhotos", "20261213214031_AddStorageDeletionOutbox", "20261214203230_AddObservationClientId", "20261226140351_AddAiConsentAndTraitAiFields", "20261230184820_AddAiRuns", "20261231191359_AddAiProposalColumns", "20261231235212_AllowHeldAiItems" },
+            "20261204200456_AddSowings", "20261213185952_AddPlantPhotos", "20261213214031_AddStorageDeletionOutbox", "20261214203230_AddObservationClientId", "20261226140351_AddAiConsentAndTraitAiFields", "20261230184820_AddAiRuns", "20261231191359_AddAiProposalColumns", "20261231235212_AllowHeldAiItems", "20270102184113_AddAiRunNotifiedAt" },
             db.Database.GetAppliedMigrations());
         Assert.False(db.Database.HasPendingModelChanges());
     }
@@ -607,6 +607,6 @@ public class HomeSummaryPostgresTests
         Assert.Equal(12, manyHome.Projects.Count);
         Assert.Equal(10, manyHome.RecentActivity.Count);
         Assert.Equal(few, many);
-        Assert.True(many <= 7, $"The summary sent {many} commands; the plan allows 7.");
+        Assert.True(many <= 8, $"The summary sent {many} commands; the plan allows 8.");
     }
 }

@@ -63,6 +63,10 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("model");
 
+                    b.Property<DateTime?>("NotifiedAt")
+                        .HasColumnType("timestamp without time zone")
+                        .HasColumnName("notified_at");
+
                     b.Property<bool>("NotifyEmail")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -139,6 +143,10 @@ namespace SeedsBank.Server.Migrations
                         .HasColumnName("user_id");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("FinishedAt")
+                        .HasDatabaseName("IX_ai_runs_email_due")
+                        .HasFilter("notify_email AND notified_at IS NULL");
 
                     b.HasIndex("ProjectId", "PlantId")
                         .IsUnique()

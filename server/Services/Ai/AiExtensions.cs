@@ -31,6 +31,7 @@ public static class AiExtensions
         services.AddScoped<IAiStatusService, AiStatusService>();
         services.AddScoped<IAiRunService, AiRunService>();
         services.AddScoped<AiRunProcessor>();
+        services.AddScoped<AiRunNotifier>();
         // The queue worker exists only when AI is on; with AI off nothing runs in the background.
         if (configuration.GetSection(AiOptions.SectionName).GetValue<bool>("Enabled"))
         {

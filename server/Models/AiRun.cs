@@ -159,6 +159,11 @@ public class AiRun
     [Column("notify_email")]
     public bool NotifyEmail { get; set; }
 
+    // When the "it is ready" email of this run was handed to the email queue (or skipped for good, because consent was
+    // withdrawn). Set once and never cleared, so a run never sends a second email, also after a retry.
+    [Column("notified_at")]
+    public DateTime? NotifiedAt { get; set; }
+
     // Proposal runs: how many times the text-only synthesis call has failed (it is retried like a plant, up to
     // Ai:MaxAttempts). Zero for every other run.
     [Column("synthesis_attempts")]

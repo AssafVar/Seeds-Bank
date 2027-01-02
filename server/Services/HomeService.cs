@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using SeedsBank.Server.Data;
 using SeedsBank.Server.DTOs;
+using SeedsBank.Server.Models;
 
 namespace SeedsBank.Server.Services;
 
@@ -8,6 +9,11 @@ public class HomeService : IHomeService
 {
     public const int MaxProjects = 12;
     public const int MaxActivity = 10;
+    public const int MaxAiRuns = 20;
+    // A result nobody opened leaves Home after this long. A run waiting for approval stays until it is answered.
+    public static readonly TimeSpan AiResultKeep = TimeSpan.FromDays(30);
+
+    private static readonly string[] PopulationRunKinds = [AiRunKinds.Propose, AiRunKinds.Score];
 
     private readonly AppDbContext _db;
 
@@ -16,7 +22,7 @@ public class HomeService : IHomeService
         _db = db;
     }
 
-    // Seven queries, whatever the number of projects. Every one is scoped
+    // Eight queries, whatever the number of projects. Every one is scoped
     // through the user's own projects.
     public async Task<HomeSummaryDto> GetSummaryAsync(string userId)
     {
@@ -139,6 +145,44 @@ public class HomeService : IHomeService
             .ThenByDescending(a => a.Tag, StringComparer.Ordinal)
             .Take(MaxActivity)
             .ToList();
+
+        // 8. AI runs to look at.
+        summary.AiRuns = await AiRunsAsync(userId, mine);
         return summary;
+    }
+
+    // Runs this user started in a project they own (both, R-C5-1). Only the newest run of a population counts: a run
+    // that was replaced or is going again does not show. Stopped runs never show.
+    private async Task<List<HomeAiRunDto>> AiRunsAsync(string userId, IQueryable<Project> mine)
+    {
+        var cutoff = DateTime.UtcNow - AiResultKeep;
+        return await (
+            from r in _db.AiRuns.AsNoTracking()
+            join p in mine on r.ProjectId equals p.ProjectId
+            join x in _db.Populations.AsNoTracking() on new { r.ProjectId, Id = r.PopulationId } equals new { x.ProjectId, Id = (int?)x.Id }
+            where r.UserId == userId && PopulationRunKinds.Contains(r.Kind) && r.FinishedAt != null
+                && (r.Status == AiRunStatuses.AwaitingApproval
+                    || ((r.Status == AiRunStatuses.Done || r.Status == AiRunStatuses.DoneWithErrors || r.Status == AiRunStatuses.Failed)
+                        && r.FinishedAt >= cutoff))
+                && !_db.AiRuns.Any(n => n.ProjectId == r.ProjectId && n.PopulationId == r.PopulationId
+                    && PopulationRunKinds.Contains(n.Kind) && n.QueuedAt > r.QueuedAt)
+            orderby r.Status == AiRunStatuses.AwaitingApproval descending, r.FinishedAt descending
+            select new HomeAiRunDto
+            {
+                RunId = r.Id,
+                Status = r.Status,
+                ProjectId = r.ProjectId,
+                ProjectName = p.ProjectName,
+                PopulationId = x.Id,
+                LineName = x.Line.Name,
+                Kind = x.Kind == null ? null : x.Kind.ToString(),
+                Generation = x.Generation,
+                Season = x.Season,
+                Year = x.Year,
+                Total = r.TotalItems,
+                Scored = r.DoneItems + r.SkippedItems,
+                Failed = r.FailedItems,
+                FinishedAt = r.FinishedAt!.Value,
+            }).Take(MaxAiRuns).ToListAsync();
     }
 }

@@ -58,6 +58,17 @@ describe("AppHomePage", () => {
     expect(screen.getByText(/Plants to rank, lines to cross/)).toBeInTheDocument();
   });
 
+  it("shows the AI's results between the greeting and the projects", async () => {
+    api.getHomeSummary.mockResolvedValue(summary({
+      aiRuns: [{ runId: "a1", status: "done", projectId: "p1", projectName: "Tomato Heirloom 2026", populationId: 7, lineName: "Roma", kind: "F", generation: 2, total: 6, scored: 6, failed: 0, finishedAt: "2026-11-27T10:00:00Z" }],
+    }));
+    renderHome();
+    await screen.findByRole("heading", { name: "From the AI" });
+    const order = screen.getAllByRole("heading").map((h) => h.textContent);
+    expect(order.indexOf("From the AI")).toBe(1);
+    expect(order.indexOf("My projects")).toBe(2);
+  });
+
   it("makes exactly one summary call, for the signed-in user", async () => {
     api.getHomeSummary.mockResolvedValue(summary());
     renderHome();

@@ -26,6 +26,17 @@ public class EmailOptions
     public string Password { get; set; } = "";
     public string From { get; set; } = "";
     public string FromName { get; set; } = "Seeds-Bank";
+    /// <summary>
+    /// The address people open the app at (scheme, host and port), for links in emails. From configuration only,
+    /// never from a request header. Empty = emails that need a link are not sent.
+    /// </summary>
+    public string AppUrl { get; set; } = "";
+
+    public static bool IsValidAppUrl(string? value) =>
+        string.IsNullOrEmpty(value)
+        || (Uri.TryCreate(value, UriKind.Absolute, out var uri)
+            && (uri.Scheme == Uri.UriSchemeHttps || (uri.Scheme == Uri.UriSchemeHttp && uri.IsLoopback))
+            && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0 && uri.AbsolutePath == "/");
 }
 
 /// <summary>
@@ -123,7 +134,11 @@ public static class EmailExtensions
     // Queued and sent in the background over SMTP: Resend in production, Mailpit locally.
     public static IServiceCollection AddEmail(this IServiceCollection services, IConfiguration configuration)
     {
-        services.Configure<EmailOptions>(configuration.GetSection(EmailOptions.SectionName));
+        services.AddOptions<EmailOptions>()
+            .Bind(configuration.GetSection(EmailOptions.SectionName))
+            .Validate(o => EmailOptions.IsValidAppUrl(o.AppUrl),
+                "Email:AppUrl must be only a scheme, host and port, with https (http is allowed for localhost).")
+            .ValidateOnStart();
         services.AddSingleton<EmailOutbox>();
         services.AddSingleton<IEmailOutbox>(sp => sp.GetRequiredService<EmailOutbox>());
         services.AddSingleton<IEmailTransport, SmtpEmailTransport>();
