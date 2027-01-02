@@ -27,6 +27,16 @@ const AI_FILES = [
   "components/ai/AiConsentSheet.jsx",
   "components/account/AccountAi.jsx",
   "components/traits/TraitAiFields.jsx",
+  "hooks/useAiRun.js",
+  "libs/aiRunStore.js",
+  "libs/aiPlant.js",
+  "components/ai/PlantAiProvider.jsx",
+  "components/ai/AiSuggestPanel.jsx",
+  "components/ai/AiSuggestionRow.jsx",
+  "components/ai/AiConfidence.jsx",
+  "components/ai/AiPlantChip.jsx",
+  "components/ai/AiTag.jsx",
+  "components/photos/PinnedPhotos.jsx",
 ];
 
 describe("AI calls and the offline machinery", () => {
@@ -50,7 +60,7 @@ describe("AI calls and the offline machinery", () => {
 
   it("the offline queue and senders know no AI call", () => {
     ["libs/offlineSenders.js", "libs/offlineQueue.js", "libs/offlineStore.js", "libs/syncLoop.js", "libs/saveObservation.js", "libs/offlineAccountData.js"].forEach((rel) => {
-      expect(read(rel)).not.toMatch(/getAiStatus|setAiConsent|ai-consent|\/ai\/|ConfirmObservation|confirmObservation/);
+      expect(read(rel)).not.toMatch(/getAiStatus|setAiConsent|ai-consent|\/ai\/|ConfirmObservation|confirmObservation|startPlantSuggestions|getLatestPlantAiRun|getAiRun|cancelAiRun|retryAiRun/);
     });
   });
 
@@ -67,6 +77,31 @@ describe("AI calls and the offline machinery", () => {
     const calls = read("services/serverCalls.js");
     expect(calls).toMatch(/export const getAiStatus = async \(\) => \{\s*const response = await api\.get\("\/ai\/status"\)/);
     expect(calls).toMatch(/export const setAiConsent = async \(agreed, version\) => \{\s*const response = await api\.put\("\/users\/ai-consent", \{ agreed, version \}\)/);
+  });
+
+  it("the plant suggestion calls use the shared api instance, never the offline sender, and keep the 401 handling", () => {
+    const calls = read("services/serverCalls.js");
+    const block = calls.slice(calls.indexOf("// ---- AI help: suggestions for one plant"), calls.indexOf("// ---- Breeding: selection"));
+    ["startPlantSuggestions", "getLatestPlantAiRun", "getAiRun", "cancelAiRun", "retryAiRun", "confirmObservation"].forEach((name) =>
+      expect(block).toMatch(new RegExp(`export const ${name} = async`))
+    );
+    expect(block).toMatch(/api\.post\(`\$\{plantAiPath\(userId, projectId, plantId\)\}\/suggestions`/);
+    expect(block).not.toMatch(/skipAuthRedirect|enqueue|axios\./);
+  });
+
+  it("only the provider writes observations, and only with confirm and DELETE", () => {
+    const text = read("components/ai/PlantAiProvider.jsx");
+    expect(text).toContain('import { confirmObservation, deleteObservation, getObservations } from "../../services/serverCalls";');
+    ["components/ai/AiSuggestionRow.jsx", "components/ai/AiSuggestPanel.jsx", "components/ai/AiPlantChip.jsx", "hooks/useAiRun.js", "libs/aiRunStore.js"].forEach((rel) =>
+      expect(read(rel)).not.toMatch(/confirmObservation|deleteObservation|createObservations|updateObservation|syncObservations/)
+    );
+  });
+
+  it("the plant sheet calls confirm and DELETE only, and never auto-accepts", () => {
+    const text = read("components/ai/PlantAiProvider.jsx");
+    expect(text).toMatch(/confirmObservation\(/);
+    expect(text).not.toMatch(/createObservations|updateObservation|acceptAll|Accept all/i);
+    expect(read("components/ai/AiSuggestionRow.jsx")).not.toMatch(/Accept all/i);
   });
 
   it("the offline bundle (OfflineTraitDto consumers) has no AI property on the client side", () => {

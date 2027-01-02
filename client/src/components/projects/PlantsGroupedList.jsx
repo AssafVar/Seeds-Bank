@@ -14,6 +14,7 @@ import { formatLatest, latestFor } from "../../libs/traits";
 import { KebabMenu, LineHeader, PopulationHeader, menuItem } from "./GroupHeaders.jsx";
 import { GenerationChip, ParentRemovedChip } from "./PedigreeChips.jsx";
 import { CoverThumb } from "../photos/PhotoThumb.jsx";
+import AiPlantChip from "../ai/AiPlantChip.jsx";
 
 const POPULATION_LIMIT = 5;
 
@@ -36,6 +37,7 @@ function PlantCard({ plant, columns, showPhotos, onAction }) {
           {plant.tag}
         </Link>
         <GenerationChip label={plant.label} kept={Boolean(plant.mother?.removed || plant.father?.removed)} />
+        <AiPlantChip plant={plant} />
         <Box sx={{ flex: 1 }} />
         {showPhotos && <CoverThumb plant={plant} size={40} radius={1} badge={10} />}
         <Box onClick={(e) => e.stopPropagation()}>

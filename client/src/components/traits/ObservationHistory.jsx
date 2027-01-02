@@ -15,6 +15,7 @@ import { getObservations } from "../../services/serverCalls";
 import { HISTORY_PAGE_SIZE, formatObservationValue, formatObservedOn } from "../../libs/observations";
 import useOfflineData from "../../hooks/useOfflineData";
 import { tapTime } from "../../libs/saveObservation";
+import AiTag from "../ai/AiTag.jsx";
 import NeedsSignalAlert from "../offline/NeedsSignalAlert.jsx";
 import NeedsSignalButton from "../offline/NeedsSignalButton.jsx";
 import useConnectivity from "../../hooks/useConnectivity";
@@ -60,6 +61,9 @@ function Row({ trait, obs, firstOfDay, confirming, clash, inUse, onEdit, onAskDe
     );
   }
   const measured = obs.source === "measured";
+  // An AI value is decided with Accept / Change / Reject in the trait row, never edited or deleted from here.
+  const ai = obs.source === "ai_suggested";
+  const aiPending = ai && obs.confirmed === false;
   const tapped = clash && obs.createdAt ? `Tapped ${tapTime(obs.createdAt)}` : null;
   return (
     <Box sx={{ display: "grid", gridTemplateColumns: "64px 1fr auto", gap: 1, alignItems: "center", py: 0.75 }}>
@@ -80,11 +84,19 @@ function Row({ trait, obs, firstOfDay, confirming, clash, inUse, onEdit, onAskDe
           )}
           {tapped && <span>{tapped}</span>}
           {inUse && <Chip size="small" variant="outlined" label="In use" sx={{ height: 20 }} />}
-          <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
-            {measured ? <StraightenIcon sx={{ fontSize: 14 }} aria-hidden="true" /> : <EditOutlinedIcon sx={{ fontSize: 14 }} aria-hidden="true" />}
-            {measured ? "Measured" : "Typed"}
-          </Box>
-          {obs.confirmed === false && <Chip size="small" color="warning" variant="outlined" label="Unconfirmed" sx={{ height: 20 }} />}
+          {ai ? (
+            aiPending ? (
+              <AiTag />
+            ) : (
+              <AiTag label="AI, accepted by you" solid />
+            )
+          ) : (
+            <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 0.5 }}>
+              {measured ? <StraightenIcon sx={{ fontSize: 14 }} aria-hidden="true" /> : <EditOutlinedIcon sx={{ fontSize: 14 }} aria-hidden="true" />}
+              {measured ? "Measured" : "Typed"}
+            </Box>
+          )}
+          {!ai && obs.confirmed === false && <Chip size="small" color="warning" variant="outlined" label="Unconfirmed" sx={{ height: 20 }} />}
         </Box>
         {obs.note && (
           <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
@@ -93,7 +105,7 @@ function Row({ trait, obs, firstOfDay, confirming, clash, inUse, onEdit, onAskDe
         )}
       </Box>
       <Box sx={{ display: "flex" }}>
-        {!obs.unsent && <><IconButton onClick={() => onEdit(obs)} aria-label={`Edit ${trait.name} of ${date}`} sx={touchSx}>
+        {!obs.unsent && !aiPending && <><IconButton onClick={() => onEdit(obs)} aria-label={`Edit ${trait.name} of ${date}`} sx={touchSx}>
           <EditOutlinedIcon fontSize="small" />
         </IconButton>
         <IconButton data-delete-for={obs.id} onClick={() => onAskDelete(obs)} aria-label={`Delete ${trait.name} of ${date}`} sx={touchSx}>

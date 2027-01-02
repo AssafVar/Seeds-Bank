@@ -671,6 +671,45 @@ export const deleteObservation = async (userId, projectId, plantId, observationI
   await api.delete(`${observationsPath(userId, projectId, plantId)}/${encodeURIComponent(observationId)}`);
 };
 
+// ---- AI help: suggestions for one plant (step 9, C2) ----
+// Online only: none of these is cached, queued or kept in the offline store. Errors carry {message, field, code}:
+// 403 ai_consent_required, 409 no_photos / run_active / nothing_to_retry, 429 queue_full, 503 ai_unavailable.
+const plantAiPath = (userId, projectId, plantId) => `${projectPath(userId, projectId)}/plants/${encodeURIComponent(plantId)}/ai`;
+
+// Queue the plant for the AI. `traitIds` left out means every trait that lets the AI suggest. 202 the run.
+export const startPlantSuggestions = async (userId, projectId, plantId, traitIds) => {
+  const response = await api.post(`${plantAiPath(userId, projectId, plantId)}/suggestions`, traitIds?.length ? { traitIds } : {});
+  return response.data;
+};
+
+// The plant's newest run, or null when it never had one (204).
+export const getLatestPlantAiRun = async (userId, projectId, plantId) => {
+  const response = await api.get(`${plantAiPath(userId, projectId, plantId)}/runs/latest`);
+  return response.status === 204 || !response.data ? null : response.data;
+};
+
+export const getAiRun = async (userId, projectId, runId) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/ai/runs/${encodeURIComponent(runId)}`);
+  return response.data;
+};
+
+// 204. Suggestions already written stay (they are still not confirmed).
+export const cancelAiRun = async (userId, projectId, runId) => {
+  await api.post(`${projectPath(userId, projectId)}/ai/runs/${encodeURIComponent(runId)}/cancel`);
+};
+
+// 202 the run, queued again.
+export const retryAiRun = async (userId, projectId, runId) => {
+  const response = await api.post(`${projectPath(userId, projectId)}/ai/runs/${encodeURIComponent(runId)}/retry-failed`);
+  return response.data;
+};
+
+// Accept an AI suggestion as it is (no body) or with the breeder's own value: { optionId } or { value }.
+export const confirmObservation = async (userId, projectId, plantId, observationId, body = {}) => {
+  const response = await api.post(`${observationsPath(userId, projectId, plantId)}/${encodeURIComponent(observationId)}/confirm`, body);
+  return response.data;
+};
+
 // ---- Breeding: selection (targets, ranking, decisions) ----
 // Rethrow so callers can read response.data.{message,field,code}. A body-less
 // 404 means the project, population, trait or plant no longer exists; 409

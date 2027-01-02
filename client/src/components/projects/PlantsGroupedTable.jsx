@@ -21,6 +21,7 @@ import GrassIcon from "@mui/icons-material/Grass";
 import LinkOffIcon from "@mui/icons-material/LinkOff";
 import { ACTIONS_WIDTH, FIXED_COLUMNS, PARENT_WIDTH, PHOTO_WIDTH, TAG_WIDTH, TRAIT_WIDTH } from "../../libs/plantColumns";
 import { CoverThumb } from "../photos/PhotoThumb.jsx";
+import AiPlantChip from "../ai/AiPlantChip.jsx";
 import { formatLatest, latestFor } from "../../libs/traits";
 import { KebabMenu, LineHeader, PopulationHeader, menuItem } from "./GroupHeaders.jsx";
 import { GenerationChip, ParentRemovedChip } from "./PedigreeChips.jsx";
@@ -72,13 +73,17 @@ function PlantRow({ plant, columns, showPhotos, onAction }) {
             noWrap
             title={plant.tag}
             onClick={() => onAction({ type: "open-plant", plant })}
-            sx={{ fontWeight: 600, minHeight: 44, minWidth: 0, flex: "1 1 auto", textAlign: "left", fontFamily: "monospace" }}
+            sx={{ fontWeight: 600, minHeight: 44, minWidth: 0, flex: "1 0 auto", textAlign: "left", fontFamily: "monospace" }}
           >
             {plant.tag}
           </Link>
           <Box sx={{ flexShrink: 0 }}>
             <GenerationChip label={plant.label} kept={Boolean(plant.mother?.removed || plant.father?.removed)} />
           </Box>
+        </Box>
+        {/* Where the AI is for this plant: on its own line, so it never takes room from the tag. */}
+        <Box sx={{ display: "flex", pb: 0.5 }}>
+          <AiPlantChip plant={plant} />
         </Box>
       </TableCell>
       {showPhotos && (
