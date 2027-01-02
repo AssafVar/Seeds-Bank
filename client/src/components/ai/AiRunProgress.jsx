@@ -166,7 +166,7 @@ function describe(run, { dailyLimit }) {
 // happening now, and the buttons that make sense (Stop, Try again, Carry on). `onCheckTraits` is for the propose
 // run that is waiting for approval.
 //   offline   true while this phone has no signal (the run keeps going on the server)
-export default function AiRunProgress({ run, dailyLimit, offline, busy, linesTo, onStop, onRetry, onCarryOn, onCheckTraits }) {
+export default function AiRunProgress({ run, dailyLimit, offline, busy, linesTo, groupsTo, onStop, onRetry, onCarryOn, onCheckTraits }) {
   const [askStop, setAskStop] = useState(false);
   const active = isActiveStatus(run.status);
   const phase = phaseOf(run);
@@ -230,7 +230,13 @@ export default function AiRunProgress({ run, dailyLimit, offline, busy, linesTo,
           </NeedsSignalButton>
         )}
         {d.groups && (
-          <Button variant="contained" component={RouterLink} to={linesTo} sx={{ minHeight: 44, ...focusRing }}>Check the plants</Button>
+          <Button variant="contained" component={RouterLink} to={groupsTo} sx={{ minHeight: 44, ...focusRing }}>See the groups</Button>
+        )}
+        {run.kind === "score" && !d.groups && processed(run) > 0 && (
+          <Button variant="outlined" component={RouterLink} to={groupsTo} sx={{ minHeight: 44, ...focusRing }}>See groups so far</Button>
+        )}
+        {d.groups && (
+          <Button variant="outlined" component={RouterLink} to={linesTo} sx={{ minHeight: 44, ...focusRing }}>Check the plants</Button>
         )}
         {active && (
           <Button variant="outlined" startIcon={<StopCircleOutlinedIcon />} onClick={() => setAskStop(true)} disabled={busy} sx={{ minHeight: 44, ...focusRing }}>

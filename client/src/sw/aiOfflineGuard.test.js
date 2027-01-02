@@ -46,6 +46,13 @@ const AI_FILES = [
   "components/ai/ExamplePhotos.jsx",
   "components/ai/AiGroupButton.jsx",
   "pages/projects/AiPopulationPage.jsx",
+  "libs/aiGroups.js",
+  "hooks/useAiGroups.js",
+  "components/ai/GroupParts.jsx",
+  "components/ai/GroupCards.jsx",
+  "components/ai/GroupsTable.jsx",
+  "components/ai/GroupMembers.jsx",
+  "pages/projects/AiGroupsPage.jsx",
 ];
 
 describe("AI calls and the offline machinery", () => {
@@ -69,7 +76,7 @@ describe("AI calls and the offline machinery", () => {
 
   it("the offline queue and senders know no AI call", () => {
     ["libs/offlineSenders.js", "libs/offlineQueue.js", "libs/offlineStore.js", "libs/syncLoop.js", "libs/saveObservation.js", "libs/offlineAccountData.js"].forEach((rel) => {
-      expect(read(rel)).not.toMatch(/getAiStatus|setAiConsent|ai-consent|\/ai\/|ConfirmObservation|confirmObservation|startPlantSuggestions|getLatestPlantAiRun|getAiRun|cancelAiRun|retryAiRun|startAiProposal|approveAiProposal|startAiScoring/);
+      expect(read(rel)).not.toMatch(/getAiStatus|setAiConsent|ai-consent|\/ai\/|ConfirmObservation|confirmObservation|startPlantSuggestions|getLatestPlantAiRun|getAiRun|cancelAiRun|retryAiRun|startAiProposal|approveAiProposal|startAiScoring|getPopulationGroups|getGroupPlants/);
     });
   });
 
@@ -116,10 +123,10 @@ describe("AI calls and the offline machinery", () => {
   it("the population AI calls go through the shared api instance and never skip the 401 handling", () => {
     const calls = read("services/serverCalls.js");
     const block = calls.slice(calls.indexOf("// -- Population AI runs"), calls.indexOf("// ---- Breeding: traits ----"));
-    ["startAiProposal", "getLatestPopulationAiRun", "startAiScoring", "approveAiProposal", "getPopulationPhotoCounts"].forEach((name) =>
+    ["startAiProposal", "getLatestPopulationAiRun", "startAiScoring", "approveAiProposal", "getPopulationPhotoCounts", "getPopulationGroups", "getGroupPlants"].forEach((name) =>
       expect(block).toMatch(new RegExp(`export const ${name} = async`))
     );
-    expect(block.match(/await api\./g)).toHaveLength(5);
+    expect(block.match(/await api\./g)).toHaveLength(7);
     expect(block).not.toMatch(/skipAuthRedirect|fetch\(|XMLHttpRequest|localStorage/i);
   });
 
@@ -131,8 +138,15 @@ describe("AI calls and the offline machinery", () => {
     expect(read("libs/offlineAccountData.js")).not.toMatch(/aiSuggest|aiNote|aiHowToJudge|aiLessReliable/);
   });
 
-  it("the population AI page is a network page, not offline-capable", () => {
+  it("the groups screen only saves decisions: it never confirms or writes a value", () => {
+    ["components/ai/GroupMembers.jsx", "components/ai/GroupCards.jsx", "components/ai/GroupsTable.jsx", "pages/projects/AiGroupsPage.jsx"].forEach((rel) =>
+      expect(read(rel)).not.toMatch(/confirmObservation|deleteObservation|createObservations|updateObservation|Accept all/i)
+    );
+  });
+
+  it("the population AI pages are network pages, not offline-capable", () => {
     expect(getRouteMode("/app/projects/p/populations/1/ai").mode).not.toBe("offline");
+    expect(getRouteMode("/app/projects/p/populations/1/groups").mode).not.toBe("offline");
   });
 
   it("AI routes are not offline-capable pages", () => {

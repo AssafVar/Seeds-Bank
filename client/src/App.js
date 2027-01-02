@@ -11,6 +11,7 @@ import FieldsPage from './pages/projects/FieldsPage';
 import ScorePlantsPage from './pages/projects/ScorePlantsPage';
 import SelectPlantsPage from './pages/projects/SelectPlantsPage';
 import AiPopulationPage from './pages/projects/AiPopulationPage';
+import AiGroupsPage from './pages/projects/AiGroupsPage';
 import FieldPage from './pages/projects/FieldPage';
 import AdminOverviewPage from './pages/admin/AdminOverviewPage';
 import AdminSectionPage from './pages/admin/AdminSectionPage';
@@ -71,6 +72,7 @@ function App() {
           <Route path='projects/:projectId/score' element={<ScorePlantsPage/>}/>
           <Route path='projects/:projectId/populations/:populationId/select' element={<SelectPlantsPage/>}/>
           <Route path='projects/:projectId/populations/:populationId/ai' element={<AiPopulationPage/>}/>
+          <Route path='projects/:projectId/populations/:populationId/groups' element={<AiGroupsPage/>}/>
           <Route path='fields' element={<FieldsIndexPage/>}/>
           {/* News and Climate are also public at /news and /climate; inside the app
               they keep the shell so signed-in users don't lose the rail. */}

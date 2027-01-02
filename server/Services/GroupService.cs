@@ -248,7 +248,11 @@ public class GroupService : IGroupService
 
         if (requested is null)
         {
-            g.Chosen = g.AllTraits.Where(t => !t.AiLessReliable).Take(MaxTraits).ToList();
+            // Only the traits some plant here has a value for: one the AI scored in another population of the project
+            // would make every plant here unsure. With no value at all yet, all of them (everything waits in unsure).
+            var reliable = g.AllTraits.Where(t => !t.AiLessReliable).ToList();
+            var used = await GroupValues.TraitsWithValuesAsync(_db, projectId, populationId, reliable.Select(t => t.Id).ToList());
+            g.Chosen = (used.Count == 0 ? reliable : reliable.Where(t => used.Contains(t.Id))).Take(MaxTraits).ToList();
         }
         else
         {

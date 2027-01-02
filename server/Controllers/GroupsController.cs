@@ -22,7 +22,8 @@ public class GroupsController : OwnedResourceControllerBase
         _groups = groups;
     }
 
-    // traitIds: comma-separated, at most 6 (default: the AI traits that are not marked less reliable).
+    // traitIds: comma-separated, at most 6 (default: the AI traits with a value in this population that
+    // are not marked less reliable).
     // 400 too many or bad ids, 404 population or trait not found.
     [HttpGet]
     public async Task<IActionResult> GetGroups(string userId, string projectId, int populationId, [FromQuery] string? traitIds = null)

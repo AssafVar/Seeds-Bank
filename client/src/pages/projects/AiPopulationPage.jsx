@@ -19,6 +19,7 @@ import useDocumentTitle from "../../hooks/useDocumentTitle";
 import useProjectOverview from "../../hooks/useProjectOverview";
 import useProjectTraits from "../../hooks/useProjectTraits";
 import { AI_LOAD_FAILED, AI_NOT_AVAILABLE } from "../../libs/aiNotice";
+import { groupsPath } from "../../libs/aiGroups";
 import { scorePlan, startErrorCopy } from "../../libs/aiPopulation";
 import { isIdParam, populationLabel } from "../../libs/selection";
 import { cancelAiRun, getAiRun, getLatestPopulationAiRun, getPopulationPhotoCounts, retryAiRun, startAiProposal, startAiScoring } from "../../services/serverCalls";
@@ -336,6 +337,7 @@ function AiPopulation({ populationId }) {
           onRetry={retry}
           onCarryOn={carryOn}
           linesTo={linesPath}
+          groupsTo={groupsPath(projectId, populationId)}
           onCheckTraits={() => {
             changeScreen();
             setChecking(true);

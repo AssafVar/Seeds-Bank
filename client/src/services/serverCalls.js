@@ -628,6 +628,24 @@ export const getPopulationPhotoCounts = async (userId, projectId, populationId) 
   return { totalPlants, withPhotos };
 };
 
+// The groups of the population by up to 6 AI traits (null: the server's default ones): { traits, traitIds, groups,
+// truncated, unsure, totalPlants, withPhotos, scoring }. 400 or 404 with a code: a trait cannot be used any more.
+export const getPopulationGroups = async (userId, projectId, populationId, traitIds = null) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/populations/${encodeURIComponent(populationId)}/groups`, {
+    params: cleanParams({ traitIds: traitIds?.join(",") }),
+  });
+  return response.data;
+};
+
+// The plants of one group: { items, page, pageSize, totalCount }. `key` is the group's key, sent back unchanged with
+// the traits it was made by. pageSize at most 100.
+export const getGroupPlants = async (userId, projectId, populationId, { traitIds, key, page = 1, pageSize = 25 }) => {
+  const response = await api.get(`${projectPath(userId, projectId)}/populations/${encodeURIComponent(populationId)}/groups/plants`, {
+    params: cleanParams({ traitIds: traitIds.join(","), key, page, pageSize }),
+  });
+  return response.data;
+};
+
 // ---- Breeding: traits ----
 // Rethrow so callers can read response.data.{message,field,code}.
 export const getProjectTraits = async (userId, projectId, { includeArchived = false } = {}) => {
