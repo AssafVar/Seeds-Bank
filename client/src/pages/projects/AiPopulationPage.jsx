@@ -20,7 +20,8 @@ import useProjectOverview from "../../hooks/useProjectOverview";
 import useProjectTraits from "../../hooks/useProjectTraits";
 import { AI_LOAD_FAILED, AI_NOT_AVAILABLE } from "../../libs/aiNotice";
 import { groupsPath } from "../../libs/aiGroups";
-import { scorePlan, startErrorCopy } from "../../libs/aiPopulation";
+import { markSeen, unmarkSeen } from "../../libs/aiSeen";
+import { isActiveStatus, scorePlan, startErrorCopy } from "../../libs/aiPopulation";
 import { isIdParam, populationLabel } from "../../libs/selection";
 import { cancelAiRun, getAiRun, getLatestPopulationAiRun, getPopulationPhotoCounts, retryAiRun, startAiProposal, startAiScoring } from "../../services/serverCalls";
 import NotFoundPage from "../notFound/NotFoundPage.jsx";
@@ -102,6 +103,15 @@ function AiPopulation({ populationId }) {
   }, [userId, projectId, populationId]);
 
   const { run, error: pollError } = usePopulationAiRun({ userId, projectId, seed });
+
+  // A result looked at here is not news on Home any more. A run that is going again will be.
+  const runId = run?.id;
+  const runStatus = run?.status;
+  useEffect(() => {
+    if (!runId) return;
+    if (["done", "done_with_errors", "failed"].includes(runStatus)) markSeen(runId);
+    else if (isActiveStatus(runStatus)) unmarkSeen(runId);
+  }, [runId, runStatus]);
 
   // The person just approved: the propose run is "approved" for a moment before the score run is the latest.
   const approvedId = run?.kind === "propose" && run.status === "approved" ? run.id : null;

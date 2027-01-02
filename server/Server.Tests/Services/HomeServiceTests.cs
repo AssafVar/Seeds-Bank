@@ -319,4 +319,66 @@ public class HomeServiceTests
         Assert.Equal(0, pB2.LineCount);
         Assert.Equal(2, home.PlantCount);
     }
+
+    private static async Task<AiRun> AddAiRunAsync(TestServices s, string project, string user, string status, int minutesAgo = 5, int? population = null, string kind = AiRunKinds.Score)
+    {
+        var at = DateTime.UtcNow.AddMinutes(-minutesAgo);
+        var run = new AiRun
+        {
+            Id = Guid.NewGuid(), ProjectId = project, UserId = user, Kind = kind, Status = status, TotalItems = 5, DoneItems = 3, SkippedItems = 1, FailedItems = 1,
+            PopulationId = population ?? await s.Db.Populations.Where(p => p.ProjectId == project).Select(p => p.Id).FirstAsync(),
+            QueuedAt = at, FinishedAt = AiRunStatuses.IsActive(status) ? null : at,
+        };
+        s.Db.AiRuns.Add(run);
+        await s.Db.SaveChangesAsync();
+        return run;
+    }
+
+    [Fact]
+    public async Task Ai_runs_are_only_the_callers_own_in_a_project_they_own()
+    {
+        var t = await TwoUsers.CreateAsync();
+        await AddAiRunAsync(t.S, TwoUsers.ProjectA, TwoUsers.UserA, AiRunStatuses.Done);
+        // A run that names B but sits in A's project, and one in B's project that names A: neither is B's to see.
+        await AddAiRunAsync(t.S, TwoUsers.ProjectA, TwoUsers.UserB, AiRunStatuses.Failed, minutesAgo: 1);
+        await AddAiRunAsync(t.S, TwoUsers.ProjectB2, TwoUsers.UserA, AiRunStatuses.Done);
+        var own = await AddAiRunAsync(t.S, TwoUsers.ProjectB, TwoUsers.UserB, AiRunStatuses.DoneWithErrors);
+
+        var run = Assert.Single((await t.S.Home.GetSummaryAsync(TwoUsers.UserB)).AiRuns);
+
+        Assert.Equal(own.Id, run.RunId);
+        Assert.Equal((5, 4, 1), (run.Total, run.Scored, run.Failed));
+        Assert.Equal(("Tomatoes", own.PopulationId), (run.ProjectName, (int?)run.PopulationId));
+        Assert.Empty((await t.S.Home.GetSummaryAsync("someone-else")).AiRuns);
+    }
+
+    [Fact]
+    public async Task Ai_runs_show_only_the_newest_of_a_population_and_never_one_that_is_going_or_stopped()
+    {
+        var t = await TwoUsers.CreateAsync();
+        async Task<List<HomeAiRunDto>> RunsAsync() => (await t.S.Home.GetSummaryAsync(TwoUsers.UserB)).AiRuns;
+
+        await AddAiRunAsync(t.S, TwoUsers.ProjectB, TwoUsers.UserB, AiRunStatuses.AwaitingApproval, minutesAgo: 50, kind: AiRunKinds.Propose);
+        Assert.Equal(AiRunStatuses.AwaitingApproval, Assert.Single(await RunsAsync()).Status);
+        await AddAiRunAsync(t.S, TwoUsers.ProjectB, TwoUsers.UserB, AiRunStatuses.Failed, minutesAgo: 40);
+        Assert.Equal(AiRunStatuses.Failed, Assert.Single(await RunsAsync()).Status);
+        await AddAiRunAsync(t.S, TwoUsers.ProjectB, TwoUsers.UserB, AiRunStatuses.Running, minutesAgo: 30);
+        Assert.Empty(await RunsAsync());
+        await AddAiRunAsync(t.S, TwoUsers.ProjectB, TwoUsers.UserB, AiRunStatuses.Cancelled, minutesAgo: 20);
+        Assert.Empty(await RunsAsync());
+    }
+
+    [Fact]
+    public async Task An_old_ai_result_leaves_home_but_a_run_waiting_for_approval_stays_and_comes_first()
+    {
+        var t = await TwoUsers.CreateAsync();
+        const int old = 31 * 24 * 60;
+        var waiting = await AddAiRunAsync(t.S, TwoUsers.ProjectB, TwoUsers.UserB, AiRunStatuses.AwaitingApproval, old, kind: AiRunKinds.Propose);
+        var done = await AddAiRunAsync(t.S, TwoUsers.ProjectB2, TwoUsers.UserB, AiRunStatuses.Done);
+        Assert.Equal([waiting.Id, done.Id], (await t.S.Home.GetSummaryAsync(TwoUsers.UserB)).AiRuns.Select(r => r.RunId));
+
+        done.FinishedAt = done.QueuedAt = DateTime.UtcNow.AddMinutes(-old);
+        await t.S.Db.SaveChangesAsync();
+        Assert.Equal([waiting.Id], (await t.S.Home.GetSummaryAsync(TwoUsers.UserB)).AiRuns.Select(r => r.RunId));
+    }
 }

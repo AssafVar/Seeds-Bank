@@ -338,6 +338,8 @@ public class AppDbContext : DbContext
             e.Property(r => r.SynthesisAttempts).HasDefaultValue((short)0);
             e.HasIndex(r => new { r.Status, r.QueuedAt });
             e.HasIndex(r => new { r.UserId, r.Status });
+            // The worker looks for emails to send on every step: only the runs that still owe one are in here.
+            e.HasIndex(r => r.FinishedAt).HasDatabaseName("IX_ai_runs_email_due").HasFilter("notify_email AND notified_at IS NULL");
             e.HasIndex(r => new { r.ProjectId, r.PopulationId, r.QueuedAt }).IsDescending(false, false, true);
             // One active population run at a time (a plant run is exempt).
             e.HasIndex(r => new { r.ProjectId, r.PopulationId }).IsUnique()

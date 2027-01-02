@@ -157,9 +157,12 @@ stands for `:`):
 | `Email__User` | `resend` |
 | `Email__Password` | a Resend API key with "Sending access", as a secret |
 | `Email__From` | an address on your domain verified in Resend, e.g. `noreply@your-domain.com` |
+| `Email__AppUrl` | the address people open the app at, e.g. `https://seeds-bank.onrender.com` (only scheme, host and port). Used for the link in emails; without it the "Email me when it is ready" email is not sent. |
 | `PORT` | `8080` (tells Render the port the image listens on) |
 
-The health check is `GET /api/health`. Without `Email__Host` the app runs but sends no email (nothing sends email yet).
+The health check is `GET /api/health`. Without `Email__Host` the app runs but sends no email. The one
+email it sends today is "Email me when it is ready" for AI runs: at most one per run, to the account's own address,
+with fixed text.
 
 If you turn AI on (`Ai__Enabled=true`), three things to know:
 

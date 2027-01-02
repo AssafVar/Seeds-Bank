@@ -524,4 +524,58 @@ public class AiRunsPostgresTests
         Assert.Equal(1, await read.AiRuns.CountAsync());
         Assert.Equal(AiRunStatuses.DoneWithErrors, (await read.AiRuns.SingleAsync()).Status);
     }
+
+    // ---- the "it is ready" email and Home (C5) ----
+
+    private sealed class CountingOutbox : SeedsBank.Server.Email.IEmailOutbox
+    {
+        private int _count;
+        public int Count => _count;
+        public void Enqueue(SeedsBank.Server.Email.EmailMessage message) => Interlocked.Increment(ref _count);
+    }
+
+    [PostgresFact]
+    public async Task Workers_that_look_at_the_same_moment_send_one_email_per_run_and_home_lists_the_run()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        var w = await WorldAsync(pg);
+        var run = Run(AiRunKinds.Score, AiRunStatuses.Done, w.Plant.PopulationId);
+        run.NotifyEmail = true;
+        run.FinishedAt = run.QueuedAt = w.Clock.GetUtcNow().UtcDateTime;
+        w.Db.AiRuns.Add(run);
+        await w.Db.SaveChangesAsync();
+        var outbox = new CountingOutbox();
+        var email = Microsoft.Extensions.Options.Options.Create(new SeedsBank.Server.Email.EmailOptions { Host = "smtp.example", AppUrl = "https://seeds.example" });
+
+        var sent = await Task.WhenAll(Enumerable.Range(0, 6).Select(async _ =>
+        {
+            await using var db = pg.NewContext();
+            return await new AiRunNotifier(db, w.ConsentOn(db), outbox, email, w.Clock,
+                Microsoft.Extensions.Logging.Abstractions.NullLogger<AiRunNotifier>.Instance).SendDueAsync(default);
+        }));
+
+        Assert.Equal(1, sent.Sum());
+        Assert.Equal(1, outbox.Count);
+
+        await w.Db.AiRuns.ExecuteUpdateAsync(u => u.SetProperty(r => r.FinishedAt, DateTime.UtcNow));
+        await using var homeDb = pg.NewContext();
+        var shown = Assert.Single((await new SeedsBank.Server.Services.HomeService(homeDb).GetSummaryAsync(AiWorld.User)).AiRuns);
+        Assert.Equal(run.Id, shown.RunId);
+    }
+
+    [PostgresFact]
+    public async Task The_notified_at_migration_keeps_existing_runs_both_ways()
+    {
+        using var pg = TestDbContextFactory.CreatePostgres();
+        var w = await WorldAsync(pg);
+        w.Db.AiRuns.Add(Run(AiRunKinds.Score, AiRunStatuses.Done, w.Plant.PopulationId));
+        await w.Db.SaveChangesAsync();
+        await using var db = pg.NewContext();
+        var migrator = db.GetService<IMigrator>();
+
+        await migrator.MigrateAsync("20261231235212_AllowHeldAiItems");
+        Assert.Equal(1L, (await Query<long>(db, "SELECT count(*) AS \"Value\" FROM ai_runs")).Single());
+        await migrator.MigrateAsync("20270102184113_AddAiRunNotifiedAt");
+        Assert.Equal(1L, (await Query<long>(db, "SELECT count(*) AS \"Value\" FROM ai_runs WHERE notified_at IS NULL")).Single());
+    }
 }

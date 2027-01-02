@@ -92,6 +92,7 @@ public sealed class AiRunWorker : BackgroundService
                     held ??= await TryTakeLockAsync(stoppingToken);
                     if (held is not null)
                     {
+                        await NotifyAsync(stoppingToken);
                         using var scope = _scopes.CreateScope();
                         handled = await scope.ServiceProvider.GetRequiredService<AiRunProcessor>().RunNextAsync(stoppingToken);
                     }
@@ -114,6 +115,20 @@ public sealed class AiRunWorker : BackgroundService
         finally
         {
             if (held is not null) await held.DisposeAsync();
+        }
+    }
+
+    // Emails for runs that ended since the last step. A failure here never holds up the queue.
+    private async Task NotifyAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var scope = _scopes.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<AiRunNotifier>().SendDueAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning("AI run emails failed ({ErrorType})", ex.GetType().Name);
         }
     }
 

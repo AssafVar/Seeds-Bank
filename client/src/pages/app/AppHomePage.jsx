@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import { useTheme } from "@mui/material/styles";
 import useMediaQuery from "@mui/material/useMediaQuery";
+import AiResults from "../../components/home/AiResults";
 import EmptyHome from "../../components/home/EmptyHome";
 import HomeError from "../../components/home/HomeError";
 import HomeHeader from "../../components/home/HomeHeader";
@@ -53,6 +54,7 @@ function AppHomePage() {
       <Box sx={{ display: "grid", gap: 3.5, gridTemplateColumns: isMobile ? "minmax(0,1fr)" : "minmax(0,1fr) 320px", alignItems: "start" }}>
         <Box sx={{ minWidth: 0 }}>
           <HomeHeader now={now} userName={userName} summary={data} isMobile={isMobile} onNewProject={() => setModalOpen(true)} />
+          <AiResults runs={data.aiRuns} />
           <ProjectsList projects={data.projects} projectCount={data.projectCount} isMobile={isMobile} now={now} />
           <RecentActivity activity={data.recentActivity} now={now} />
         </Box>

@@ -53,6 +53,8 @@ const AI_FILES = [
   "components/ai/GroupsTable.jsx",
   "components/ai/GroupMembers.jsx",
   "pages/projects/AiGroupsPage.jsx",
+  "libs/aiHome.js",
+  "components/home/AiResults.jsx",
 ];
 
 describe("AI calls and the offline machinery", () => {
@@ -132,6 +134,12 @@ describe("AI calls and the offline machinery", () => {
 
   it("the run poller and the population page keep no copy of a run in the browser", () => {
     ["hooks/usePopulationAiRun.js", "pages/projects/AiPopulationPage.jsx"].forEach((rel) => expect(read(rel)).not.toMatch(/Storage|indexedDB|caches\./));
+  });
+
+  it("only the list of seen run ids is kept on the phone, and nothing else reads or writes it", () => {
+    const text = read("libs/aiSeen.js");
+    expect(text.match(/localStorage\.\w+\(AI_SEEN_KEY/g)).toHaveLength(2);
+    expect(text).not.toMatch(/sessionStorage|indexedDB|caches\.|serverCalls/);
   });
 
   it("the offline bundle (OfflineTraitDto consumers) has no AI property on the client side", () => {

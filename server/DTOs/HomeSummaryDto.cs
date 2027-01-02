@@ -14,8 +14,35 @@ public class HomeSummaryDto
     // At most 10, newest first.
     public List<HomeActivityDto> RecentActivity { get; set; } = new();
 
+    // Population AI runs that wait for the breeder or have ended: the newest run of each population only.
+    public List<HomeAiRunDto> AiRuns { get; set; } = new();
+
     // Reserved for later ("needs observation", "ready to rank"); not built.
     public object? Work { get; set; }
+}
+
+public class HomeAiRunDto
+{
+    public Guid RunId { get; set; }
+    // awaiting_approval | done | done_with_errors | failed
+    public string Status { get; set; } = null!;
+    public string ProjectId { get; set; } = null!;
+    public string ProjectName { get; set; } = null!;
+    public int PopulationId { get; set; }
+    public string LineName { get; set; } = null!;
+    // P | F | S
+    public string? Kind { get; set; }
+    public int? Generation { get; set; }
+    public string? Season { get; set; }
+    public short? Year { get; set; }
+
+    // Plants: in the run, scored (or already confirmed), and not checked because of a failure.
+    public int Total { get; set; }
+    public int Scored { get; set; }
+    public int Failed { get; set; }
+
+    [JsonConverter(typeof(UtcDateTimeConverter))]
+    public DateTime FinishedAt { get; set; }
 }
 
 public class HomeProjectDto
