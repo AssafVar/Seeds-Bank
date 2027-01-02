@@ -108,6 +108,14 @@ function AiPopulation({ populationId }) {
     if (approvedId) loadLatest();
   }, [approvedId, loadLatest]);
 
+  // The approval screen's email tick starts from what the person chose when they started this run (also after a
+  // reload); they can still change it there.
+  const waitingId = run?.status === "awaiting_approval" ? run.id : null;
+  const choseEmail = run?.notifyByEmail;
+  useEffect(() => {
+    if (waitingId && typeof choseEmail === "boolean") setEmail(choseEmail);
+  }, [waitingId, choseEmail]);
+
   // Leaving approval when the run is no longer waiting for it.
   useEffect(() => {
     if (run?.status !== "awaiting_approval") setChecking(false);

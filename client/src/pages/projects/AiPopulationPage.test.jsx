@@ -355,6 +355,15 @@ describe("AI on a population: approve", () => {
     expect(api.approveAiProposal.mock.calls[0][3].notifyByEmail).toBe(false);
   });
 
+  it("the email tick starts from what was chosen for this run, and can still be changed", async () => {
+    mount({ latest: proposalRun({ notifyByEmail: true }) });
+    api.approveAiProposal.mockResolvedValue({ scoreRun: aiRun({ status: "queued" }), traitIds: [1, 2, 3] });
+    userEvent.click(await screen.findByRole("button", { name: "Check the traits" }));
+    expect(await screen.findByRole("checkbox", { name: "Email me when it is ready" })).toBeChecked();
+    userEvent.click(tick());
+    expect(tick()).not.toBeChecked();
+  });
+
   it("a name clash after approve shows inline and nothing is added", async () => {
     mount({ latest: proposalRun() });
     api.approveAiProposal.mockRejectedValue(httpError(409, { code: "name_taken", field: "traits[2].name", message: "raw" }));

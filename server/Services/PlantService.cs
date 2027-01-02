@@ -498,6 +498,7 @@ public class PlantService : IPlantService
 
         var latest = await LatestValues.LoadAsync(db: _db, projectId, ids);
         var photos = await PhotoSummaries.LoadAsync(_db, projectId, ids);
+        var suggestions = await PendingSuggestions.CountAsync(_db, projectId, ids);
 
         ParentRefDto? Ref(string? id, string? removedTag) =>
             id is not null
@@ -523,6 +524,7 @@ public class PlantService : IPlantService
             PhotoCount = photos.GetValueOrDefault(i.PlantId)?.Count ?? 0,
             CoverPhotoId = photos.GetValueOrDefault(i.PlantId)?.CoverPhotoId,
             Traits = latest.GetValueOrDefault(i.PlantId) ?? new List<LatestValueDto>(),
+            PendingSuggestions = suggestions.GetValueOrDefault(i.PlantId),
             Version = i.RowVersion,
             CreatedAt = i.CreatedAt,
         }).ToList();

@@ -459,6 +459,7 @@ public class AiApproveTests
         Assert.Equal((AiRunKinds.Score, AiRunStatuses.Queued, w.Pop(), 4, 1), (run.Kind, run.Status, run.PopulationId, run.Total, run.Skipped));
         Assert.Equal([w.Colour.Id, w.Ripe.Id], run.TraitIds);
         Assert.True((await w.RunAsync(run.Id)).NotifyEmail);
+        Assert.True(run.NotifyByEmail);
         Assert.Equal(AiItemStatuses.NoPhotos, (await w.ItemsAsync(run.Id)).Single(i => i.PlantId == bare.PlantId).Status);
         await w.DrainAsync();
         Assert.Equal(AiRunStatuses.Done, (await w.RunAsync(run.Id)).Status);

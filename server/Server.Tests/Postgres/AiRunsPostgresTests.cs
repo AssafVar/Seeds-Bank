@@ -190,6 +190,9 @@ public class AiRunsPostgresTests
         Assert.Equal(2, rows.Count);
         Assert.All(rows, o => Assert.Equal((ObservationSources.AiSuggested, false, "medium", run.Id), (o.Source, o.Confirmed, o.AiConfidence, o.AiRunId)));
         Assert.Equal(1, (await AiRunQueue.UsageTodayAsync(read, AiWorld.User, DateTime.UtcNow, default)).Done);
+        // The plant list counts both traits as waiting; its latest values stay empty.
+        var listed = (await w.S.Plants.GetPlantsAsync(AiWorld.Project, new PlantListQuery())).Items.Single(p => p.PlantId == w.Plant.PlantId);
+        Assert.Equal((2, 0), (listed.PendingSuggestions, listed.Traits.Count));
     }
 
     [PostgresFact]

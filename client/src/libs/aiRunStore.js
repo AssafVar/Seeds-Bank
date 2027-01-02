@@ -63,7 +63,8 @@ async function poll(key) {
     const next = await getAiRun(e.ctx.userId, e.ctx.projectId, run.id);
     if (token === e.token && next && typeof next === "object") {
       e.errors = 0;
-      publish(e, { run: next, error: false });
+      // A run that just ended wrote new suggestions: a count from before that no longer applies.
+      publish(e, isActiveRun(next.status) ? { run: next, error: false } : { run: next, error: false, pending: undefined });
     }
   } catch (err) {
     const status = err?.response?.status;
@@ -167,7 +168,7 @@ export const aiRunStore = {
     schedule(key);
   },
 
-  // How many suggestions wait for a decision (set by the sheet; the list chip reads it).
+  // How many suggestions wait for a decision (set by the sheet and by each plant the list loads; the chip reads it).
   setPending(key, pending) {
     const e = entryFor(key);
     if (e.snap.pending !== pending) publish(e, { pending });

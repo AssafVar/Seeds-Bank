@@ -97,6 +97,63 @@ public class AiUnconfirmedValuesTests
         Assert.True(value.Confirmed);
     }
 
+    // ---- how many suggestions wait (the "Suggestions ready" chip) ----
+
+    private static async Task<List<int>> PendingAsync(World w)
+    {
+        var list = await w.S.Plants.GetPlantsAsync(w.P, new PlantListQuery { PageSize = 100 });
+        return w.Plants.Select(p => list.Items.Single(i => i.PlantId == p.PlantId).PendingSuggestions).ToList();
+    }
+
+    private static async Task<TraitDefinition> AiOnAsync(World w, TraitDefinition trait, bool on = true)
+    {
+        trait.AiSuggest = on;
+        await w.S.Db.SaveChangesAsync();
+        return trait;
+    }
+
+    [Fact]
+    public async Task Each_plant_says_how_many_traits_have_a_suggestion_waiting()
+    {
+        var w = await NewAsync();
+        await AiOnAsync(w, w.Colour);
+        var shape = await AiOnAsync(w, await w.S.AddTraitAsync(w.P, "Shape", TraitTypes.Category, "Round", "Oval"));
+        await AddAiAsync(w, w.Plants[0], w.Colour, "Red", Old);
+        await AddAiAsync(w, w.Plants[0], w.Colour, "Yellow", Newer);   // the same trait twice is one decision
+        await AddAiAsync(w, w.Plants[0], shape, "Oval", Old);
+        await AddAiAsync(w, w.Plants[1], shape, "Round", Old);
+
+        Assert.Equal([2, 1, 0], await PendingAsync(w));
+        Assert.Equal(2, (await w.S.Plants.GetPlantAsync(w.P, w.Plants[0].PlantId))!.PendingSuggestions);
+    }
+
+    [Fact]
+    public async Task Confirmed_and_typed_values_are_not_waiting()
+    {
+        var w = await NewAsync();
+        await AiOnAsync(w, w.Colour);
+        await AddAiAsync(w, w.Plants[0], w.Colour, "Red", Old, confirmed: true);
+        await w.S.ScoreAsync(w.P, new[] { w.Plants[1] }, w.Colour, "Red", Old);
+
+        Assert.Equal([0, 0, 0], await PendingAsync(w));
+    }
+
+    [Fact]
+    public async Task Suggestions_of_an_archived_trait_or_one_with_AI_off_are_not_counted_because_the_sheet_does_not_show_them()
+    {
+        var w = await NewAsync();
+        await AiOnAsync(w, w.Colour);
+        await AddAiAsync(w, w.Plants[0], w.Colour, "Red", Old);
+        Assert.Equal([1, 0, 0], await PendingAsync(w));
+
+        await AiOnAsync(w, w.Colour, on: false);
+        Assert.Equal([0, 0, 0], await PendingAsync(w));
+
+        w.Colour.IsArchived = true;
+        await AiOnAsync(w, w.Colour);
+        Assert.Equal([0, 0, 0], await PendingAsync(w));
+    }
+
     // ---- offline bundle ----
 
     [Fact]

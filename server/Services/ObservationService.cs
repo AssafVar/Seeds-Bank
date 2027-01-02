@@ -591,6 +591,30 @@ public class ObservationService : IObservationService
     };
 }
 
+// How many AI suggestions wait for a decision, for a page of plants: one query
+// whatever the page size. Counts traits, not rows, and only the traits the
+// plant sheet shows a suggestion for (not archived, AI on), so a plant marked
+// "Suggestions ready" always has something to decide.
+internal static class PendingSuggestions
+{
+    public static async Task<Dictionary<string, int>> CountAsync(
+        AppDbContext db, string projectId, IReadOnlyCollection<string> plantIds)
+    {
+        if (plantIds.Count == 0) return new Dictionary<string, int>(StringComparer.Ordinal);
+
+        var rows = await (
+            from o in db.PlantObservations.AsNoTracking()
+            where o.ProjectId == projectId && plantIds.Contains(o.PlantId)
+                && o.Source == ObservationSources.AiSuggested && !o.Confirmed
+            join t in db.TraitDefinitions.AsNoTracking() on new { o.ProjectId, o.TraitId } equals new { t.ProjectId, TraitId = t.Id }
+            where !t.IsArchived && t.AiSuggest
+            select new { o.PlantId, o.TraitId }).Distinct().ToListAsync();
+
+        return rows.GroupBy(r => r.PlantId, StringComparer.Ordinal)
+            .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+    }
+}
+
 // The newest observation of every non-archived trait, for a page of plants:
 // one query whatever the page size. An AI suggestion the breeder has not
 // confirmed is not a value: it is ignored here, both as the row returned and as

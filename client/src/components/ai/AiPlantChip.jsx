@@ -4,10 +4,10 @@ import AutoAwesomeOutlinedIcon from "@mui/icons-material/AutoAwesomeOutlined";
 import ScheduleIcon from "@mui/icons-material/Schedule";
 import { useAiPlantChip } from "../../hooks/useAiRun";
 
-// "In queue", "AI is looking" or "Suggestions ready" beside a plant in the list, for a plant whose AI run this
-// page knows about. Neutral colours: it says where the run is, not whether the suggestions are any good.
+// "In queue" or "AI is looking" beside a plant whose AI run this page knows about, and "Suggestions ready" beside
+// every plant with suggestions waiting for a decision (the server counts them, so it also shows after a reload). Neutral colours: it says where the run is, not whether the suggestions are any good.
 export default function AiPlantChip({ plant }) {
-  const text = useAiPlantChip(plant.projectId, plant.plantId);
+  const text = useAiPlantChip(plant);
   if (!text) return null;
   return (
     <Chip
