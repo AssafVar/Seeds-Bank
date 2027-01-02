@@ -6,16 +6,18 @@ import CircularProgress from "@mui/material/CircularProgress";
 import Paper from "@mui/material/Paper";
 import Typography from "@mui/material/Typography";
 import { DECISIONS, decisionLabel } from "../../libs/selection";
+import { BOTTOM_NAV_HEIGHT } from "../../shell/constants";
 import { DECISION_ICONS } from "./decisionMeta.jsx";
 
-// Desktop only. Acts on the ticked rows of the current page by one bulk call.
-export default function BulkBar({ count, hasFlagged, busy, error, onDecide, onReview, onClear, onRetry }) {
+// Acts on the ticked rows of the current page by one bulk call. `aboveTabBar`: also used on phones, where it
+// sticks above the bottom tab bar (the Select page shows it on desktop only).
+export default function BulkBar({ count, hasFlagged, busy, error, onDecide, onReview, onClear, onRetry, aboveTabBar = false }) {
   return (
     <Paper
       role="region"
       aria-label="Bulk actions"
       variant="outlined"
-      sx={{ position: "sticky", bottom: 8, zIndex: 4, mt: 1, p: 1, borderRadius: 3, display: "grid", gap: 1, bgcolor: "background.paper" }}
+      sx={{ position: "sticky", bottom: aboveTabBar ? { xs: BOTTOM_NAV_HEIGHT + 8, md: 8 } : 8, zIndex: 4, mt: 1, p: 1, borderRadius: 3, display: "grid", gap: 1, bgcolor: "background.paper" }}
     >
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
         <Typography sx={{ fontWeight: 700, mr: 1 }}>{`${count} selected`}</Typography>

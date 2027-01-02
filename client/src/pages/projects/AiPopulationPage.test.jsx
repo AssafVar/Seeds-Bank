@@ -290,13 +290,18 @@ describe("AI on a population: reload and progress", () => {
     expect(screen.getByRole("button", { name: "Group with AI" })).toBeEnabled();
   });
 
-  it("done: all scored, groups are coming soon", async () => {
+  it("done: all scored, with the way to the groups and to the plants", async () => {
     mount({ latest: aiRun({ status: "done", done: 56 }) });
     expect(await screen.findByText("All plants scored")).toBeInTheDocument();
     expect(screen.getByText(/They stay “not confirmed” until you accept them/)).toBeInTheDocument();
-    expect(screen.queryByText(/coming soon/)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "See the groups" })).toHaveAttribute("href", "/app/projects/p1/populations/7/groups");
     expect(screen.getByRole("link", { name: "Check the plants" })).toHaveAttribute("href", "/app/projects/p1/lines");
     expect(screen.queryByRole("button", { name: "Stop" })).not.toBeInTheDocument();
+  });
+
+  it("while scoring, the groups so far can be opened once a plant is scored", async () => {
+    mount({ latest: aiRun({ status: "running", done: 10 }) });
+    expect(await screen.findByRole("link", { name: "See groups so far" })).toHaveAttribute("href", "/app/projects/p1/populations/7/groups");
   });
 
   it("done with gaps says how many could not be checked", async () => {

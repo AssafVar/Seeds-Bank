@@ -18,6 +18,18 @@ internal static class GroupValues
     public sealed record Row(
         string PlantId, int TraitId, int? OptionId, bool? Bool, bool Confirmed, long ObservationId, string? AiConfidence, string? AiReason);
 
+    // Which of the given traits have any value, confirmed or suggested, on a plant of the population. One query.
+    public static async Task<HashSet<int>> TraitsWithValuesAsync(
+        AppDbContext db, string projectId, int populationId, IReadOnlyCollection<int> traitIds)
+    {
+        if (traitIds.Count == 0) return new HashSet<int>();
+        var ids = await db.PlantObservations.AsNoTracking()
+            .Where(o => o.ProjectId == projectId && traitIds.Contains(o.TraitId)
+                && db.ProjectItems.Any(i => i.ProjectId == projectId && i.PopulationId == populationId && i.PlantId == o.PlantId))
+            .Select(o => o.TraitId).Distinct().ToListAsync();
+        return ids.ToHashSet();
+    }
+
     public static async Task<List<Row>> LoadAsync(
         AppDbContext db, string projectId, int populationId, IReadOnlyCollection<int> traitIds,
         IReadOnlyCollection<string>? plantIds = null, bool withAiDetail = false)

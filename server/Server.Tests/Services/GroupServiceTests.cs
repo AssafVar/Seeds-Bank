@@ -196,6 +196,22 @@ public class GroupServiceTests
     }
 
     [Fact]
+    public async Task A_trait_scored_only_in_another_population_is_not_a_default_trait_but_can_still_be_chosen()
+    {
+        var w = await NewAsync(3);
+        var founder = (await w.S.Plants.GetPlantsAsync(w.P, new PlantListQuery { PageSize = 100 })).Items.First(p => p.PopulationId != w.Pop);
+        await AddAsync(w, founder, w.Ripe, true, confirmed: false);
+        foreach (var plant in w.Plants) await AddAsync(w, plant, w.Colour, "Red", confirmed: false);
+
+        var dto = (await w.S.Groups.GetGroupsAsync(w.P, w.Pop, null))!;
+
+        Assert.Equal([w.Colour.Id], dto.TraitIds);
+        Assert.Equal((3, 0), (Assert.Single(dto.Groups).PlantCount, dto.Unsure.PlantCount));
+        Assert.Contains(dto.Traits, t => t.Id == w.Ripe.Id && !t.Selected);
+        Assert.Equal(3, (await w.S.Groups.GetGroupsAsync(w.P, w.Pop, Ids(w.Colour, w.Ripe)))!.Unsure.PlantCount);
+    }
+
+    [Fact]
     public async Task The_default_traits_are_the_AI_traits_that_are_not_less_reliable_at_most_six()
     {
         var w = await NewAsync(1);

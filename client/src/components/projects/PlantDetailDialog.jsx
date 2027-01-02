@@ -17,7 +17,8 @@ import { GenerationChip, ParentRemovedChip } from "./PedigreeChips.jsx";
 // parents or deleting it go through the page.
 //
 // `onNavigate(-1 | 1)` and `onSaveAndNext` move through the plants in the order
-// of the table; `hasPrev` / `hasNext` say whether there is one that way.
+// of the table; `hasPrev` / `hasNext` say whether there is one that way. Without `onDelete` or `onEditParents`
+// (a page that does not manage plants) those buttons are left out.
 export default function PlantDetailDialog({
   plant,
   lineName,
@@ -76,7 +77,7 @@ export default function PlantDetailDialog({
           </>
         }
         onClose={requestClose}
-        actions={
+        actions={onDelete &&
           <Button color="error" onClick={guarded(() => onDelete(plant))} sx={{ minHeight: 44 }}>
             Delete plant
           </Button>
@@ -85,18 +86,18 @@ export default function PlantDetailDialog({
         <Box component="dl" sx={{ m: 0, display: "grid", gridTemplateColumns: "auto 1fr", columnGap: 2, rowGap: 1, alignItems: "center" }}>
           <Typography component="dt" color="text.secondary">Mother</Typography>
           <Typography component="dd" sx={{ m: 0 }}>
-            {plant.mother?.removed ? <ParentRemovedChip onClick={guarded(() => onEditParents(plant))} /> : parentText(plant.mother)}
+            {plant.mother?.removed ? <ParentRemovedChip onClick={onEditParents && guarded(() => onEditParents(plant))} /> : parentText(plant.mother)}
           </Typography>
           <Typography component="dt" color="text.secondary">Father</Typography>
           <Typography component="dd" sx={{ m: 0 }}>
-            {plant.father?.removed ? <ParentRemovedChip onClick={guarded(() => onEditParents(plant))} /> : parentText(plant.father)}
+            {plant.father?.removed ? <ParentRemovedChip onClick={onEditParents && guarded(() => onEditParents(plant))} /> : parentText(plant.father)}
           </Typography>
           <Typography component="dt" color="text.secondary">Line</Typography>
           <Typography component="dd" sx={{ m: 0 }}>{lineName}</Typography>
           <Typography component="dt" color="text.secondary">Population</Typography>
           <Typography component="dd" sx={{ m: 0 }}>{populationName}</Typography>
         </Box>
-        {plant.mother || plant.father ? (
+        {onEditParents && (plant.mother || plant.father) ? (
           <Box>
             <Button onClick={guarded(() => onEditParents(plant))} sx={{ minHeight: 44 }}>
               Edit parents
