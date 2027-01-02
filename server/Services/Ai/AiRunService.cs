@@ -420,6 +420,7 @@ public partial class AiRunService : IAiRunService
             StartedAt = run.StartedAt,
             FinishedAt = run.FinishedAt,
             TraitIds = run.TraitIds.ToList(),
+            NotifyByEmail = run.NotifyEmail,
             Proposal = await ProposalOfAsync(run, ct),
         };
     }

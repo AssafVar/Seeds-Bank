@@ -52,6 +52,9 @@ public class AiRunDto
 
     public List<int> TraitIds { get; set; } = new();
 
+    // Whether the person ticked "Email me when it is ready" for this run.
+    public bool NotifyByEmail { get; set; }
+
     // A propose run's draft traits, only while it is awaiting approval (step 9, S4).
     public JsonElement? Proposal { get; set; }
 }

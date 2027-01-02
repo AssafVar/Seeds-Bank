@@ -197,9 +197,45 @@ describe("useAiRun", () => {
 });
 
 describe("useAiPlantChip", () => {
+  const listed = { projectId: "p1", plantId: "pl1" };
+
+  it("shows Suggestions ready from the server's count alone, and follows each fresh copy of the plant", () => {
+    const chip = renderHook(({ plant }) => useAiPlantChip(plant), { initialProps: { plant: { ...listed, pendingSuggestions: 2 } } });
+    expect(chip.result.current).toBe("Suggestions ready");
+    expect(api.getLatestPlantAiRun).not.toHaveBeenCalled(); // no call per listed plant
+    expect(api.getAiRun).not.toHaveBeenCalled();
+    chip.rerender({ plant: { ...listed, pendingSuggestions: 0 } });
+    expect(chip.result.current).toBeNull();
+    act(() => aiRunStore.setPending("p1|pl1", 1)); // the sheet counted one
+    expect(chip.result.current).toBe("Suggestions ready");
+    chip.rerender({ plant: { ...listed, pendingSuggestions: 0 } }); // the same number, but newer
+    expect(chip.result.current).toBeNull();
+  });
+
+  it("a finished run with nothing left to decide shows nothing", async () => {
+    api.getLatestPlantAiRun.mockResolvedValue(run({ status: "done", done: 1 }));
+    const plant = { ...listed, pendingSuggestions: 0 };
+    const chip = renderHook(() => useAiPlantChip(plant));
+    renderHook(() => useAiRun(args));
+    await flush();
+    expect(chip.result.current).toBeNull();
+  });
+
+  it("a count read before the run ended does not hide what the run wrote", async () => {
+    api.getLatestPlantAiRun.mockResolvedValue(run({ status: "running" }));
+    const plant = { ...listed, pendingSuggestions: 0 };
+    const chip = renderHook(() => useAiPlantChip(plant));
+    renderHook(() => useAiRun(args));
+    await flush();
+    expect(chip.result.current).toBe("AI is looking");
+    api.getAiRun.mockResolvedValue(run({ status: "done", done: 1 }));
+    await tick(5000);
+    expect(chip.result.current).toBe("Suggestions ready");
+  });
+
   it("names where the run is, and says nothing for a plant with none", async () => {
     api.getLatestPlantAiRun.mockResolvedValue(run({ status: "queued" }));
-    const chip = renderHook(() => useAiPlantChip("p1", "pl1"));
+    const chip = renderHook(() => useAiPlantChip(listed));
     expect(chip.result.current).toBeNull();
     const view = renderHook(() => useAiRun(args));
     await flush();
@@ -216,7 +252,7 @@ describe("useAiPlantChip", () => {
 
   it("a new check forgets the count of the last one, so 'Suggestions ready' shows when it ends while the sheet is closed", async () => {
     api.getLatestPlantAiRun.mockResolvedValue(run({ status: "done", done: 1 }));
-    const chip = renderHook(() => useAiPlantChip("p1", "pl1"));
+    const chip = renderHook(() => useAiPlantChip(listed));
     const view = renderHook(() => useAiRun(args));
     await flush();
     act(() => view.result.current.setPending(0)); // the sheet saw nothing waiting
@@ -234,7 +270,7 @@ describe("useAiPlantChip", () => {
 
   it("says In queue, not AI is looking, while the run waits for the AI or the daily limit", async () => {
     api.getLatestPlantAiRun.mockResolvedValue(run({ status: "waiting_for_ai" }));
-    const chip = renderHook(() => useAiPlantChip("p1", "pl1"));
+    const chip = renderHook(() => useAiPlantChip(listed));
     renderHook(() => useAiRun(args));
     await flush();
     expect(chip.result.current).toBe("In queue");
@@ -247,7 +283,7 @@ describe("useAiPlantChip", () => {
     api.getLatestPlantAiRun.mockResolvedValue(null);
     let release;
     api.startPlantSuggestions.mockReturnValue(new Promise((r) => (release = r)));
-    const chip = renderHook(() => useAiPlantChip("p1", "pl1"));
+    const chip = renderHook(() => useAiPlantChip(listed));
     const view = renderHook(() => useAiRun(args));
     await flush();
     let started;
@@ -276,7 +312,7 @@ describe("useAiPlantChip", () => {
 
   it("forgets every run when the store is reset (another person signs in)", async () => {
     api.getLatestPlantAiRun.mockResolvedValue(run({ status: "queued" }));
-    const chip = renderHook(() => useAiPlantChip("p1", "pl1"));
+    const chip = renderHook(() => useAiPlantChip(listed));
     renderHook(() => useAiRun(args));
     await flush();
     expect(chip.result.current).toBe("In queue");

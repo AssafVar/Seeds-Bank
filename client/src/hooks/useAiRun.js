@@ -71,18 +71,22 @@ export default function useAiRun({ userId, projectId, plantId, enabled = true })
   };
 }
 
-// For the plant list: "In queue", "AI is looking" or "Suggestions ready" for a plant whose run this page knows.
-export function useAiPlantChip(projectId, plantId) {
-  const key = aiRunKey(projectId, plantId);
+// For the plant list: "In queue" or "AI is looking" while a run this page knows is under way, else "Suggestions
+// ready" when suggestions wait for a decision. `plant` is the server's PlantDto: each fresh copy of it brings a
+// fresh pendingSuggestions, which replaces what this page counted before (the newest count wins).
+export function useAiPlantChip(plant) {
+  const key = aiRunKey(plant.projectId, plant.plantId);
+  useEffect(() => {
+    if (Number.isInteger(plant.pendingSuggestions)) aiRunStore.setPending(key, plant.pendingSuggestions);
+  }, [key, plant]);
   const subscribe = useCallback((cb) => aiRunStore.subscribe(key, cb), [key]);
   const snap = useSyncExternalStore(subscribe, () => aiRunStore.getSnapshot(key));
   const status = snap.run?.status;
   // Waiting for the AI or for the daily limit to reset is still waiting in line: the AI is not looking yet.
   if (status === "queued" || status === "waiting_for_ai" || status === "paused_cap") return "In queue";
   if (status === "running") return "AI is looking";
-  if (status === "done" || status === "done_with_errors") {
-    const waiting = snap.pending === undefined ? (snap.run.done ?? 0) > 0 : snap.pending > 0;
-    if (waiting) return "Suggestions ready";
-  }
-  return null;
+  if (snap.pending !== undefined) return snap.pending > 0 ? "Suggestions ready" : null;
+  // A run that just ended and nobody has counted yet: what it finished is the best guess.
+  const finished = status === "done" || status === "done_with_errors";
+  return finished && (snap.run.done ?? 0) > 0 ? "Suggestions ready" : null;
 }

@@ -33,6 +33,8 @@ public class AiProposeRunTests
         Assert.NotNull(run.EstimatedMinutes);
         var stored = await w.RunAsync(run.Id);
         Assert.True(stored.NotifyEmail);
+        Assert.True(run.NotifyByEmail);
+        Assert.True((await w.Runs.LatestPopulationRunAsync(AiWorld.Project, w.Pop(), default))!.NotifyByEmail);   // read back after a reload
         Assert.Equal(w.Options.Model, stored.Model);
         var items = await w.ItemsAsync(run.Id);
         Assert.Equal(5, items.Count);

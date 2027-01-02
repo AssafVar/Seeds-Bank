@@ -338,17 +338,19 @@ describe("Suggestions in the trait rows", () => {
     };
 
     it("waits about 6 seconds behind an Undo, then deletes the suggestion", async () => {
-      await reject();
+      const { props } = await reject();
       expect(screen.getByText("Rejected. Nothing saved.")).toBeInTheDocument();
       expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
       await act(async () => {
         jest.advanceTimersByTime(5500);
       });
       expect(api.deleteObservation).not.toHaveBeenCalled();
+      expect(props.onRefresh).not.toHaveBeenCalled();
       await act(async () => {
         jest.advanceTimersByTime(700);
       });
       expect(api.deleteObservation).toHaveBeenCalledWith("u1", "p1", "pl-1", 50);
+      expect(props.onRefresh).toHaveBeenCalledTimes(1); // the list's chip follows
       await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument());
       expect(api.confirmObservation).not.toHaveBeenCalled();
     });
@@ -365,9 +367,10 @@ describe("Suggestions in the trait rows", () => {
     });
 
     it("closing the sheet inside the Undo window still sends the reject", async () => {
-      const { unmount } = await reject();
+      const { unmount, props } = await reject();
       unmount();
       expect(api.deleteObservation).toHaveBeenCalledWith("u1", "p1", "pl-1", 50);
+      await waitFor(() => expect(props.onRefresh).toHaveBeenCalledTimes(1));
     });
 
     it("a reject the server refused brings the suggestion back with a message", async () => {

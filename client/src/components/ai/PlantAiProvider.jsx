@@ -59,15 +59,20 @@ function Active({ userId, projectId, plant, traits, onRefresh, showToast, announ
     loadSuggestions();
   }, [loadSuggestions]);
 
+  // Refetches the plant, so the list's "Suggestions ready" chip and latest values follow.
+  const refreshPlant = useCallback(() => Promise.resolve(ctx.current.onRefresh?.()).catch(() => null), []);
+
   // Sends every reject still inside its Undo window now (the person asked for them).
   const flushRejects = useCallback(() => {
     const pending = timers.current;
-    pending.forEach(({ timer }, obsId) => {
+    if (pending.size === 0) return;
+    const calls = [...pending].map(([obsId, { timer }]) => {
       clearTimeout(timer);
-      deleteObservation(ctx.current.userId, ctx.current.projectId, ctx.current.plantId, obsId).catch(() => null);
+      return deleteObservation(ctx.current.userId, ctx.current.projectId, ctx.current.plantId, obsId).then(() => true, () => false);
     });
     pending.clear();
-  }, []);
+    Promise.all(calls).then((sent) => sent.some(Boolean) && refreshPlant());
+  }, [refreshPlant]);
 
   // `mounted` is set again at the start: StrictMode runs this effect, its cleanup and then the effect once more.
   // A window closed inside the Undo period still sends the reject the person asked for.
@@ -90,8 +95,9 @@ function Active({ userId, projectId, plant, traits, onRefresh, showToast, announ
     lastStatus.current = runStatus;
     if (before !== runStatus && isActiveRun(before) && FINISHED_STATUSES.includes(runStatus)) setWatchedEnd(run.id);
     if (before !== runStatus && runStatus && !isActiveRun(runStatus)) loadSuggestions();
+    if (isActiveRun(before) && runStatus && !isActiveRun(runStatus)) refreshPlant();
     if (runStatus === "paused_cap" && before !== runStatus) refetchStatus();
-  }, [runStatus, run, loadSuggestions, refetchStatus]);
+  }, [runStatus, run, loadSuggestions, refetchStatus, refreshPlant]);
 
   const aiIds = useMemo(() => new Set(aiTraits.map((t) => t.id)), [aiTraits]);
   const pendingRows = useMemo(() => {
@@ -140,8 +146,8 @@ function Active({ userId, projectId, plant, traits, onRefresh, showToast, announ
 
   const settle = useCallback(async () => {
     await loadSuggestions();
-    Promise.resolve(ctx.current.onRefresh?.()).catch(() => null);
-  }, [loadSuggestions]);
+    refreshPlant();
+  }, [loadSuggestions, refreshPlant]);
 
   // ---- Start, retry, cancel ----
   const [focusReq, setFocusReq] = useState(null); // { kind: "panel" | "accept" | "line", traitId? }
@@ -292,13 +298,14 @@ function Active({ userId, projectId, plant, traits, onRefresh, showToast, announ
             return;
           }
         }
+        refreshPlant();
         if (!mounted.current) return;
         setDecisions((d) => ({ ...d, [trait.id]: { kind: "rejected", obsId: obs.id, undoable: false } }));
         loadSuggestions();
       }, UNDO_MS);
       timers.current.set(obs.id, { timer, traitId: trait.id });
     },
-    [userId, projectId, plantId, announce, loadSuggestions]
+    [userId, projectId, plantId, announce, loadSuggestions, refreshPlant]
   );
 
   const undoReject = useCallback((trait) => {
