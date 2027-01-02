@@ -22,6 +22,7 @@ import { getPlant } from "../../services/serverCalls";
 import { errorInfo, lineChips, lineNameMap, pluralPlants, visibleLines } from "../../libs/pedigree";
 import Toast, { useToast } from "../common/Toast.jsx";
 import PopulationMenu from "../selection/PopulationMenu.jsx";
+import AiGroupButton from "../ai/AiGroupButton.jsx";
 import { plantedPopulations, selectPath } from "../../libs/selection";
 import { readHiddenTraitIds, saveHiddenTraitIds, visibleTraits } from "../../libs/traits";
 import useProjectTraits from "../../hooks/useProjectTraits";
@@ -396,6 +397,7 @@ export default function PlantsTab({ pedigree: p, userId, projectId, pageSize, on
           {crossButton}
           {rankButton}
         </Box>
+        {totalPlants > 0 && <Box sx={{ width: { xs: "100%", md: "auto" }, order: { md: 2 }, "&:empty": { display: "none" } }}><AiGroupButton projectId={projectId} lines={lines} /></Box>}
         {!isEmptyProject && (
           <TextField
             size="small"
